@@ -3,6 +3,7 @@
 // operation a tap runs — the client never sends an operation of its own.
 
 import type { ProgressMoment } from '../../services/moments/types.js';
+import type { Surface } from '../genui/core.js';
 
 export type CardPattern = 'glance' | 'logged' | 'setting' | 'proposal' | 'ask' | 'capture' | 'draft' | 'confirm' | 'flow' | 'handoff' | 'review' | 'away';
 export type CardRule = 'show' | 'log_undo' | 'change_undo' | 'propose' | 'draft_send' | 'confirm_delete' | 'handoff';
@@ -124,6 +125,8 @@ export interface Card {
   invite?: { trainer: string; practice: string; logoUrl?: string | null; expiresAt?: string };
   /** A progress moment (MOM-01, or a logged batch): the congratulation and its share cards. */
   moment?: ProgressMoment;
+  /** Open-form generative UI (render_ui): an A2UI 1.0 surface from the Axiom catalog, validated server-side. */
+  surface?: Surface;
   state?: CardState;
 }
 

@@ -24,6 +24,8 @@ import { NEEDS_SUPPORT_ADDENDUM } from '../prompts/safety.js';
 import { runAgentTask, AGENT_TASKS, type AgentTaskId } from '../agent/tasks.js';
 import { applyProgramUpdate, applyExerciseSwap } from '../agent/applyTools.js';
 import '../agent/toolkits/index.js';
+import { AguiEncoder, sseFrame, messageFromRunInput } from '../agent/genui/agui.js';
+import { recentCards, uiActionCard } from '../agent/cards/store.js';
 
 const router = Router();
 
@@ -195,16 +197,54 @@ router.get('/coach/agent/memory', requireAuth, requireAgentAccess, async (req, r
 // /coach/chat/stream UX (token stream) so the web client doesn't sit on a
 // 5-20s blank wait. Emits: status (thinking/tool), delta (text tokens), done.
 router.post('/coach/agent/stream', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, checkAgentRateLimit, async (req, res) => {
-  const sentAt = new Date().toISOString();
   let parsed;
   try {
     parsed = turnSchema.parse(req.body);
   } catch (err: any) {
     return res.status(400).json({ error: 'Invalid request', details: err?.errors });
   }
+  // X-UI-Protocol: ag-ui → AG-UI 1.0 events with cards as A2UI surfaces (agent/genui/agui.ts).
+  // Old builds send nothing and keep the frames below.
+  await streamTurn(req, res, parsed, req.get('X-UI-Protocol') === 'ag-ui' ? 'ag-ui' : 'legacy');
+});
+
+// POST /api/coach/agent/ag-ui — a plain AG-UI endpoint: takes RunAgentInput
+// (what @ag-ui/client's HttpAgent and CopilotKit send), streams AG-UI events.
+// A tap on a surface arrives as forwardedProps.a2uiAction.userAction and goes
+// through the same server-side check as /cards/:id/ui-action.
+const runInputSchema = z.object({
+  threadId: z.string().max(200).optional(),
+  runId: z.string().max(200).optional(),
+  messages: z.array(z.object({ role: z.string().max(20).optional(), content: z.unknown() }).passthrough()).max(200).default([]),
+  forwardedProps: z.object({
+    a2uiAction: z.object({ userAction: z.object({ name: z.string().max(64), surfaceId: z.string().max(64), sourceComponentId: z.string().max(64), context: z.record(z.string().max(64), z.unknown()).optional() }).passthrough() }).optional(),
+    resetConversation: z.boolean().optional(),
+  }).passthrough().optional(),
+}).passthrough();
+
+router.post('/coach/agent/ag-ui', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, checkAgentRateLimit, async (req, res) => {
+  let input;
+  try { input = runInputSchema.parse(req.body); } catch (err: any) { return res.status(400).json({ error: 'Invalid RunAgentInput', details: err?.errors }); }
+  let message = messageFromRunInput(input as any);
+  const tap = input.forwardedProps?.a2uiAction?.userAction;
+  if (tap) {
+    try {
+      const card = (await recentCards(req.user!.id, 60)).find((c) => c.surface?.surfaceId === tap.surfaceId);
+      if (!card) return res.status(404).json({ error: 'That card is no longer available.' });
+      const context = Object.fromEntries(Object.entries(tap.context ?? {}).filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))) as Record<string, string | number | boolean | null>;
+      message = (await uiActionCard(req.user!.id, card.id, { name: tap.name, sourceComponentId: tap.sourceComponentId, context })).sendAsMessage;
+    } catch (e: any) { return res.status(e?.status ?? 400).json({ error: e?.message ?? 'Could not send that' }); }
+  }
+  if (!message.trim()) return res.status(400).json({ error: 'No user message in RunAgentInput' });
+  await streamTurn(req, res, { message: message.slice(0, 40000), resetConversation: input.forwardedProps?.resetConversation }, 'ag-ui', { threadId: input.threadId, runId: input.runId });
+});
+
+async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>, protocol: 'legacy' | 'ag-ui', ids: { threadId?: string; runId?: string } = {}) {
+  const sentAt = new Date().toISOString();
   const userId = req.user!.id;
   const mod = await moderateTurn(parsed.message, userId);
   if (mod.blocked) return res.status(400).json({ error: mod.blocked, code: 'moderation_blocked' });
+  const agui = protocol === 'ag-ui' ? new AguiEncoder(ids.threadId || `axiom-${userId}`, ids.runId || undefined) : null;
   // One turn at a time; the app waits on the running one instead (GET /coach/agent/turn-status).
   const run = startRun(userId, parsed.message, (step) => send({ type: 'receipt', id: step.id, verb: step.verb as any, text: step.text, final: !/ing$/.test(step.verb) } as any));
   if (!run) return res.status(409).json({ error: 'Anakin is still working on your last message.', code: 'turn_running' });
@@ -215,14 +255,17 @@ router.post('/coach/agent/stream', requireAuth, requireAgentAccess, requireAgent
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no'); // disable nginx proxy buffering
   res.flushHeaders?.();
+  const write = (chunk: string) => { if (!res.writableEnded) res.write(chunk); };
+  if (agui) agui.start().forEach((e) => write(sseFrame(e)));
 
   function send(e: AgentStreamEvent) {
     // The turn's steps are kept for an app that comes back to it later.
     if ((e as any).type === 'receipt') noteStep(run!, { id: (e as any).id, verb: (e as any).verb, text: (e as any).text });
-    if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`);
+    if (agui) agui.map(e).forEach((ev) => write(sseFrame(ev)));
+    else write(`data: ${JSON.stringify(e)}\n\n`);
   }
   // A comment every 12 s keeps a quiet stream (a 30–45 s program write) from looking dead to proxies and phones.
-  const beat = setInterval(() => { if (!res.writableEnded) res.write(': working\n\n'); }, 12_000);
+  const beat = setInterval(() => write(': working\n\n'), 12_000);
 
   try {
     if (parsed.resetConversation) await clearConversation(userId);
@@ -230,24 +273,26 @@ router.post('/coach/agent/stream', requireAuth, requireAgentAccess, requireAgent
     const photos = await photosForTurn(userId, parsed.photoIds);
     if (photos.note) turn.message = `${photos.note}\n\n${turn.message}`;
     // Contract 2 = agent-first cards (server ids, several per reply). Old
-    // builds don't send the header and keep the single legacy card.
-    const cardContract = req.get('X-Card-Contract') === '2' ? 2 : 1;
+    // builds don't send the header and keep the single legacy card. AG-UI
+    // clients render cards as surfaces, so they always get contract 2.
+    const cardContract = agui || req.get('X-Card-Contract') === '2' ? 2 : 1;
     const t0 = Date.now();
     const result = await inRun(run, () => streamAgentTurn(userId, turn.message, send, { history: turn.history, cardContract, systemAddendum: mod.addendum }));
     await appendTurn(userId, parsed.message, result.reply, (result.cards ?? []).map(cardRef), photos.ids, sentAt);
     afterTurn(userId);
-    console.log(`[agent] stream user=${userId.slice(0, 8)} ms=${Date.now() - t0} tools=${JSON.stringify((result as any).toolsUsed ?? [])}`);
-    track(userId, 'agent_turn', { ms: Date.now() - t0, tools: (result as any).toolsUsed ?? [], tool_count: ((result as any).toolsUsed ?? []).length, card_count: (result.cards ?? []).length, stream: true });
+    console.log(`[agent] stream user=${userId.slice(0, 8)} ms=${Date.now() - t0} protocol=${protocol} tools=${JSON.stringify((result as any).toolsUsed ?? [])}`);
+    track(userId, 'agent_turn', { ms: Date.now() - t0, tools: (result as any).toolsUsed ?? [], tool_count: ((result as any).toolsUsed ?? []).length, card_count: (result.cards ?? []).length, stream: true, protocol });
   } catch (err: any) {
     console.error('[agent] stream failed:', err?.message ?? err);
-    track(userId, 'agent_turn_failed', { stream: true });
+    track(userId, 'agent_turn_failed', { stream: true, protocol });
     send({ type: 'error', error: err?.message ?? 'Agent error' });
   } finally {
     clearInterval(beat);
     finishRun(run);
-    if (!res.writableEnded) { res.write('event: end\ndata: {}\n\n'); res.end(); }
+    if (agui) { agui.finish().forEach((e) => write(sseFrame(e))); if (!res.writableEnded) res.end(); }
+    else if (!res.writableEnded) { res.write('event: end\ndata: {}\n\n'); res.end(); }
   }
-});
+}
 
 // GET /api/coach/agent/turn-status — is Anakin still working on the last
 // message? The app shows the steps so far and fetches the reply when done,

@@ -58,6 +58,8 @@ export async function promoteTools(userId: string, tools: AgentTool[]): Promise<
   const [{ rehabOn }, { swapOn }] = await Promise.all([import('../services/rehab/flag.js'), import('../services/swap/flag.js')]);
   if (await rehabOn(userId).catch(() => false)) names.add('propose_rehab_program');
   if (await swapOn(userId).catch(() => false)) names.add('find_exercise_swaps');
+  const { genuiOn } = await import('../services/genui/flag.js');
+  if (await genuiOn(userId).catch(() => false)) names.add('render_ui');
   if (!names.size) return tools;
   return tools.map((t) => (names.has(t.name) && !t.core ? { ...t, core: true } : t));
 }

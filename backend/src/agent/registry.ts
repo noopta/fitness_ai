@@ -57,6 +57,8 @@ export const V1_PROPOSALS = new Set(['propose_workout_swap', 'propose_exercise_s
 // Legacy tools only the classic app gets (its Strength "Apply to your program"
 // diff comes from propose_program_update). Proposals only — never a direct write.
 const V1_LEGACY = new Set(['propose_program_update']);
+/** Card contract 2 only (no classic rendering). */
+const V2_ONLY = new Set(['render_ui']);
 /** Never offered on any contract: direct writes with no card. */
 export const DIRECT_APPLY_TOOLS = new Set(['adjust_macros', 'apply_program_update']);
 let cachedV1: AgentTool[] | null = null;
@@ -65,7 +67,8 @@ export function toolsFor(contract: 1 | 2): AgentTool[] {
   if (!cachedV1) {
     const all = [...AGENT_TOOLS];
     const legacy = LEGACY.filter((t) => V1_LEGACY.has(t.name) && !DIRECT_APPLY_TOOLS.has(t.name)).map((t) => ({ ...t, kind: 'propose' as AgentTool['kind'], core: true }));
-    cachedV1 = [...all.filter((t) => !DIRECT_APPLY_TOOLS.has(t.name) && (['read', 'log', 'set'].includes(t.kind ?? 'read') || V1_PROPOSALS.has(t.name))), ...legacy];
+    // render_ui's surface card has no classic rendering.
+    cachedV1 = [...all.filter((t) => !DIRECT_APPLY_TOOLS.has(t.name) && !V2_ONLY.has(t.name) && (['read', 'log', 'set'].includes(t.kind ?? 'read') || V1_PROPOSALS.has(t.name))), ...legacy];
   }
   return cachedV1;
 }
