@@ -110,5 +110,9 @@ SQLite via Prisma. Schema at `backend/prisma/schema.prisma`. Key models:
 - Changes merge through Entire trails (`entire trail create`, `entire trail merge`); `main` accepts only server-side merges once setup is done.
 - CI/CD runs on Depot CI from `.depot/workflows/` (CI on every push, Deploy after green CI on main, Mobile OTA on main/dev/backport). `.github/workflows/` is legacy and goes away once Depot is connected.
 - One-time setup that needs a human: `scripts/entire-cicd-setup.sh`.
+
+### Security hardening per feature (Compound Security plugin)
+- Before a trail is ready, run the Compound Security loop on its diff: `/compound-security:cs-audit` → `cs-plan` → `cs-fix` → `cs-verify` → `cs-compound` (or `cs-lfg`). Raw audit records stay in `~/.compound-security/`; regression tests go in the normal suites; sanitized lessons in `docs/solutions/security/`.
+- CI job `security` checks lessons, the vendored validators, and the advisory ratchet (`security/advisory-baseline.json`). See `docs/SECURITY_WORKFLOW.md`.
 - When making any backend or front end bulk changes, push to Entire when done by default.
 

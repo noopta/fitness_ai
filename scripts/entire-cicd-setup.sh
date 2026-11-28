@@ -22,7 +22,7 @@ CONF="$HOME/.config/axiom-deploy"
 DEPLOY="/home/ubuntu/fitness_ai_repo/scripts/deploy.sh"
 say() { printf '\n── %s\n' "$*"; }
 
-say "1/6 Depot CLI"
+say "1/7 Depot CLI"
 command -v depot >/dev/null || curl -L https://depot.dev/install-cli.sh | sh
 depot --version
 depot login            # browser or token prompt
@@ -30,7 +30,7 @@ depot org list
 read -rp "Depot org id to use: " ORG && depot org switch "$ORG"
 depot ci migrate preflight --forge=entire   # confirms the Entire connection covers this repo
 
-say "2/6 Entire service account for prod deploys (read-only)"
+say "2/7 Entire service account for prod deploys (read-only)"
 entire service-account get "$SA" >/dev/null 2>&1 || entire service-account create axiom-training prod-deployer
 entire service-account grant "$SA" --repo axiom --role reader
 mkdir -p "$CONF" && chmod 700 "$CONF"
@@ -40,7 +40,7 @@ fi
 ENTIRE_TOKEN="$(cat "$CONF/entire-token")" git -C /home/ubuntu/fitness_ai_repo fetch --dry-run entire main && echo "✓ deployer token can fetch main"
 echo "   Token expires in 365 days: re-run step 2 after deleting $CONF/entire-token to rotate."
 
-say "3/6 Deploy key: may run deploy.sh and nothing else"
+say "3/7 Deploy key: may run deploy.sh and nothing else"
 if [ ! -f "$CONF/depot_deploy_ed25519" ]; then
   ssh-keygen -q -t ed25519 -N '' -C depot-ci-deploy@fitness-ai -f "$CONF/depot_deploy_ed25519"
 fi
@@ -49,7 +49,7 @@ LINE="command=\"$DEPLOY\",restrict $PUB"
 grep -qF "$PUB" ~/.ssh/authorized_keys || { cp ~/.ssh/authorized_keys ~/.ssh/authorized_keys.bak-$(date +%s); echo "$LINE" >> ~/.ssh/authorized_keys; }
 echo "✓ forced-command key installed"
 
-say "4/6 Depot secrets"
+say "4/7 Depot secrets"
 TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
 HOST=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
 printf '%s' "$HOST"   | depot ci secrets add DEPLOY_SSH_HOST
@@ -58,14 +58,18 @@ depot ci secrets add DEPLOY_SSH_PRIVATE_KEY < "$CONF/depot_deploy_ed25519"
 read -rsp "Expo access token (input hidden): " EXPO && echo && printf '%s' "$EXPO" | depot ci secrets add EXPO_TOKEN
 unset EXPO
 
-say "5/6 Protect main: it moves only through an Entire trail merge"
+say "5/7 Protect main: it moves only through an Entire trail merge"
 entire repo protection add "$REPO" main --server-side-merge-only
 entire repo protection add "$REPO" dev
 
-say "6/6 Done. Next:"
+say "6/7 Entire security-review agent on every trail (free credit)"
+entire project agent add security-review --project et/axiom-training || echo "   (already added, or add it in Entire → Agents)"
+
+say "7/7 Done. Next:"
 cat <<'NEXT'
   - Entire → axiom → Settings → Gates: require the CI checks
-    (Backend, Mobile, Frontend, Deploy script guards) before merge.
+    (Backend, Mobile, Frontend, Deploy script guards, Security) and the
+    security-review agent's signal before merge.
   - Push a branch to `entire`, then: depot ci run list
   - Once a Depot run is green, delete .github/workflows/ (GitHub no longer
     receives pushes) and remove the GitHub deploy key from authorized_keys

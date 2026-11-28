@@ -1,0 +1,1695 @@
+{
+  "note": "Known high/critical advisories, each deferred with an owner and a review date. Remove an entry when it is fixed; CI fails on new ones and on expired ones.",
+  "advisories": [
+    {
+      "app": "backend",
+      "id": "GHSA-27r3-jxmh-p828",
+      "package": "body-parser",
+      "severity": "high",
+      "title": "body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-28wg-ghj8-5hjv",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: non-secure generators can loop indefinitely with negative size",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-2m5v-pch6-74hx",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-2v37-7h3g-55p8",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: custom generators can loop indefinitely when size is zero",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-2x7j-588g-ccc2",
+      "package": "nodemailer",
+      "severity": "high",
+      "title": "Nodemailer: Quadratic (O(n²)) time complexity in addressparser allows remote denial of service via a crafted address list",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-35jp-ww65-95wh",
+      "package": "axios",
+      "severity": "high",
+      "title": "axios Vulnerable to Full Man-in-the-Middle via Prototype Pollution Gadget in `config.proxy`",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-37ch-88jc-xwx2",
+      "package": "path-to-regexp",
+      "severity": "high",
+      "title": "path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-38f7-945m-qr2g",
+      "package": "effect",
+      "severity": "high",
+      "title": "Effect `AsyncLocalStorage` context lost/contaminated inside Effect fibers under concurrent load with RPC",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-3g43-6gmg-66jw",
+      "package": "axios",
+      "severity": "high",
+      "title": "axios Vulnerable to Credential Theft and Response Hijacking via Prototype Pollution Gadget in Config Merge",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-3jxr-9vmj-r5cp",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-3pq3-5fj3-cg6v",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: HTTP/2 adapter bypasses configured DNS lookup and proxy controls",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-4cwx-7wf7-3272",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to cross-user information disclosure and parse-time crash via degenerate private cache directives",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-4w7w-5xrc-9h26",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-535w-7cp7-47q4",
+      "package": "multer",
+      "severity": "high",
+      "title": "multer vulnerable to Denial of Service via oversized array index in field names",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-542g-h47m-68v8",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: Denial of Service via Unhandled 'error' Event in HTTP/2 ClientHttp2Session Initialization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-587h-7wmj-h5pm",
+      "package": "vite",
+      "severity": "high",
+      "title": "launch-editor: `fs.existsSync()` existence check can be bypassed on Windows",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-5xrq-8626-4rwp",
+      "package": "vitest",
+      "severity": "critical",
+      "title": "When Vitest UI server is listening, arbitrary file can be read and executed",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-68fv-2mgg-jv7q",
+      "package": "source-map-js",
+      "severity": "high",
+      "title": "source-map-js allows event-loop denial of service through indexed source-map section offsets",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-6chq-wfr3-2hj9",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: Header Injection via Prototype Pollution",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-6g55-p6wh-862q",
+      "package": "postcss",
+      "severity": "high",
+      "title": "PostCSS: Arbitrary file read and information disclosure via attacker-controlled sourceMappingURL in CSS comments",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-6j4f-fj2g-mc7p",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-72gw-mp4g-v24j",
+      "package": "multer",
+      "severity": "high",
+      "title": "Multer vulnerable to Denial of Service via deeply nested field names",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-737v-mqg7-c878",
+      "package": "defu",
+      "severity": "high",
+      "title": "defu: Prototype pollution via `__proto__` key in defaults argument",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-7589-6fvf-x4pw",
+      "package": "effect",
+      "severity": "high",
+      "title": "Effect: ReDoS in Schema.TemplateLiteral compiled regex",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-777c-7fjr-54vf",
+      "package": "axios",
+      "severity": "high",
+      "title": "Allocation of Resources Without Limits or Throttling in Axios",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-c2c7-rcm5-vvqj",
+      "package": "picomatch",
+      "severity": "high",
+      "title": "Picomatch has a ReDoS vulnerability via extglob quantifiers",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-ggr8-5vv4-36mx",
+      "package": "deepmerge-ts",
+      "severity": "high",
+      "title": "DeepmergeTS has stack exhaustion when merging recursive object graphs",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-hfxv-24rg-xrqf",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: Regular Expression Denial of Service (ReDoS) via Cookie Name Injection",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-hmw2-7cc7-3qxx",
+      "package": "form-data",
+      "severity": "high",
+      "title": "form-data: CRLF injection in form-data via unescaped multipart field names and filenames",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-j5f8-grm9-p9fc",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-jqcg-44mw-7w3h",
+      "package": "proxy-addr",
+      "severity": "critical",
+      "title": "proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-mh99-v99m-4gvg",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "severity": "high",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-mw96-cpmx-2vgc",
+      "package": "rollup",
+      "severity": "high",
+      "title": "Rollup 4 has Arbitrary File Write via Path Traversal",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-p6gq-j5cr-w38f",
+      "package": "nodemailer",
+      "severity": "high",
+      "title": "Nodemailer: Message-level raw option bypasses disableFileAccess/disableUrlAccess, enabling arbitrary file read and full-response SSRF in the",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-p92q-9vqr-4j8v",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-p9ff-h696-f583",
+      "package": "vite",
+      "severity": "high",
+      "title": "Vite Vulnerable to Arbitrary File Read via Vite Dev Server WebSocket",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-pf86-5x62-jrwf",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: Prototype Pollution Gadgets - Response Tampering, Data Exfiltration, and Request Hijacking",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-pmwg-cvhr-8vh7",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios: Incomplete Fix for CVE-2025-62718 — NO_PROXY Protection Bypassed via RFC 1122 Loopback Subnet (127.0.0.0/8) in Axios 1.15.0",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-q7qp-rjg7-q26m",
+      "package": "multer",
+      "severity": "high",
+      "title": "multer vulnerable to Denial of Service via a pending asynchronous fileFilter after request teardown",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-q8qp-cvcw-x6jj",
+      "package": "axios",
+      "severity": "high",
+      "title": "Axios has prototype pollution read-side gadgets in HTTP adapter that allow credential injection and request hijacking",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-qhr7-859c-m2p7",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-qrxm-fqhp-jwvm",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-r28c-9q8g-f849",
+      "package": "postcss",
+      "severity": "high",
+      "title": "PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-r7g4-qg5f-qqm2",
+      "package": "nodemailer",
+      "severity": "high",
+      "title": "Nodemailer: Improper TLS Certificate Validation in OAuth2 Token Fetch Enables Credential Interception",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-rfgv-xxqx-mfg5",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to Denial of Service via unrequested WebSocket subprotocol",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-rgw5-rvv9-x895",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-v2wj-q39q-566r",
+      "package": "vite",
+      "severity": "high",
+      "title": "Vite: `server.fs.deny` bypassed with queries",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-v53p-9fqp-m79j",
+      "package": "nodemailer",
+      "severity": "high",
+      "title": "Nodemailer: Quadratic backtracking in the addressparser free-text fallback allows remote denial of service",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-w293-vg96-wgc3",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to TLS certificate validation bypass via dropped connect options in BalancedPool",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-wc9g-mqfw-jrwm",
+      "package": "multer",
+      "severity": "high",
+      "title": "multer vulnerable to Denial of Service via crafted multipart field names",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-xjj6-f33q-929c",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "backend",
+      "id": "GHSA-xwg4-73v4-xw9w",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: Integer Overflow or Wraparound",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-27r3-jxmh-p828",
+      "package": "body-parser",
+      "severity": "high",
+      "title": "body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-28wg-ghj8-5hjv",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: non-secure generators can loop indefinitely with negative size",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-2m5v-pch6-74hx",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-2v37-7h3g-55p8",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: custom generators can loop indefinitely when size is zero",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-3jxr-9vmj-r5cp",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-4cwx-7wf7-3272",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to cross-user information disclosure and parse-time crash via degenerate private cache directives",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-4w7w-5xrc-9h26",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-587h-7wmj-h5pm",
+      "package": "vite",
+      "severity": "high",
+      "title": "launch-editor: `fs.existsSync()` existence check can be bypassed on Windows",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-5xrq-8626-4rwp",
+      "package": "vitest",
+      "severity": "critical",
+      "title": "When Vitest UI server is listening, arbitrary file can be read and executed",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-66ff-xgx4-vchm",
+      "package": "protobufjs",
+      "severity": "high",
+      "title": "protobuf.js: Code injection through bytes field defaults in generated toObject code",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-685m-2w69-288q",
+      "package": "protobufjs",
+      "severity": "high",
+      "title": "protobuf.js: Denial of service through unbounded protobuf recursion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-68fv-2mgg-jv7q",
+      "package": "source-map-js",
+      "severity": "high",
+      "title": "source-map-js allows event-loop denial of service through indexed source-map section offsets",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-6g55-p6wh-862q",
+      "package": "postcss",
+      "severity": "high",
+      "title": "PostCSS: Arbitrary file read and information disclosure via attacker-controlled sourceMappingURL in CSS comments",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-6j4f-fj2g-mc7p",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-6q6h-j7hj-3r64",
+      "package": "happy-dom",
+      "severity": "high",
+      "title": "Happy DOM ECMAScriptModuleCompiler: unsanitized export names are interpolated as executable code",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-73wf-gq98-2v4g",
+      "package": "browserslist",
+      "severity": "high",
+      "title": "Browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats)",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-75px-5xx7-5xc7",
+      "package": "protobufjs",
+      "severity": "high",
+      "title": "protobuf.js: Code generation gadget after prototype pollution",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-834v-8h66-3h79",
+      "package": "happy-dom",
+      "severity": "high",
+      "title": "Happy DOM: Incomplete fix for CVE-2026-33943: unsanitized import alias leads to host code execution",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-96hv-2xvq-fx4p",
+      "package": "ws",
+      "severity": "high",
+      "title": "ws: Memory exhaustion DoS from tiny fragments and data chunks",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-c2c7-rcm5-vvqj",
+      "package": "picomatch",
+      "severity": "high",
+      "title": "Picomatch has a ReDoS vulnerability via extglob quantifiers",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-c83g-rgw3-j3cx",
+      "package": "browserslist",
+      "severity": "high",
+      "title": "Browserslist: Unbounded memory growth (no cache eviction) via distinct query results, leading to eventual OOM",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-c8p4-j97h-3vg8",
+      "package": "happy-dom",
+      "severity": "high",
+      "title": "Happy DOM: SSRF via iframe and link stylesheet when parsing untrusted HTML",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-f269-vfmq-vjvj",
+      "package": "undici",
+      "severity": "high",
+      "title": "Undici: Malicious WebSocket 64-bit length overflows parser and crashes the client",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-gpj5-g38j-94v9",
+      "package": "drizzle-orm",
+      "severity": "high",
+      "title": "Drizzle ORM has SQL injection via improperly escaped SQL identifiers",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-j3q9-mxjg-w52f",
+      "package": "path-to-regexp",
+      "severity": "high",
+      "title": "path-to-regexp vulnerable to Denial of Service via sequential optional groups",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-jqcg-44mw-7w3h",
+      "package": "proxy-addr",
+      "severity": "critical",
+      "title": "proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-jvwf-75h9-cwgg",
+      "package": "protobufjs",
+      "severity": "high",
+      "title": "protobuf.js: Process-wide denial of service through unsafe option paths",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-mh99-v99m-4gvg",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "severity": "high",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-mw96-cpmx-2vgc",
+      "package": "rollup",
+      "severity": "high",
+      "title": "Rollup 4 has Arbitrary File Write via Path Traversal",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-p9ff-h696-f583",
+      "package": "vite",
+      "severity": "high",
+      "title": "Vite Vulnerable to Arbitrary File Read via Vite Dev Server WebSocket",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-qhr7-859c-m2p7",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-qrxm-fqhp-jwvm",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-r28c-9q8g-f849",
+      "package": "postcss",
+      "severity": "high",
+      "title": "PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-r5fr-rjxr-66jc",
+      "package": "lodash",
+      "severity": "high",
+      "title": "lodash vulnerable to Code Injection via `_.template` imports key names",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-rfgv-xxqx-mfg5",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to Denial of Service via unrequested WebSocket subprotocol",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-rgw5-rvv9-x895",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-v2wj-q39q-566r",
+      "package": "vite",
+      "severity": "high",
+      "title": "Vite: `server.fs.deny` bypassed with queries",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-v9p9-hfj2-hcw8",
+      "package": "undici",
+      "severity": "high",
+      "title": "Undici has Unhandled Exception in WebSocket Client Due to Invalid server_max_window_bits Validation",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-vrm6-8vpv-qv8q",
+      "package": "undici",
+      "severity": "high",
+      "title": "Undici has Unbounded Memory Consumption in WebSocket permessage-deflate Decompression",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-vxpw-j846-p89q",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici WebSocket client vulnerable to denial of service via fragment count bypass",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-w4gp-fjgq-3q4g",
+      "package": "happy-dom",
+      "severity": "high",
+      "title": "Happy DOM's fetch credentials include uses page-origin cookies instead of target-origin cookies",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-wcpc-wj8m-hjx6",
+      "package": "protobufjs",
+      "severity": "high",
+      "title": "protobufjs: Denial of service through unbounded Any expansion during JSON conversion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-xjj6-f33q-929c",
+      "package": "undici",
+      "severity": "high",
+      "title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-xq3m-2v4x-88gg",
+      "package": "protobufjs",
+      "severity": "critical",
+      "title": "protobufjs has an arbitrary code execution issue",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "frontend-v2",
+      "id": "GHSA-xwg4-73v4-xw9w",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: Integer Overflow or Wraparound",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-2328-f5f3-gj25",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge has a basicConstraints bypass in its certificate chain verification (RFC 5280 violation)",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-23c5-xmqv-rm74",
+      "package": "minimatch",
+      "severity": "high",
+      "title": "minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expressions",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-23hp-3jrh-7fpw",
+      "package": "tar",
+      "severity": "critical",
+      "title": "node-tar: Decompression/parse DoS via unlimited input",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-27p8-2357-5qqv",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: DocType `name` Injection Bypasses requireWellFormed",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-2883-xcg3-v3hh",
+      "package": "js-yaml",
+      "severity": "high",
+      "title": "js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-28wg-ghj8-5hjv",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: non-secure generators can loop indefinitely with negative size",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-2v35-w6hq-6mfw",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: Uncontrolled recursion in XML serialization leads to DoS",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-2v37-7h3g-55p8",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: custom generators can loop indefinitely when size is zero",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-395f-4hp3-45gv",
+      "package": "shell-quote",
+      "severity": "high",
+      "title": "shell-quote: Quadratic-complexity Denial of Service in `parse()` (CWE-407)",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-3jxr-9vmj-r5cp",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-3ppc-4f35-3m26",
+      "package": "minimatch",
+      "severity": "high",
+      "title": "minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-4528-x5fx-h6hg",
+      "package": "joi",
+      "severity": "high",
+      "title": "joi: quadratic-time split in `string().email({ multiple: true })` allows denial of service",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-4c8g-83qw-93j6",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to host confusion via failed IDN canonicalization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-4w3w-2rp5-g8jm",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: Attribute name injection via setAttribute() bypasses requireWellFormed",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-52cp-r559-cp3m",
+      "package": "js-yaml",
+      "severity": "high",
+      "title": "js-yaml: YAML merge-key chains can force quadratic CPU consumption",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-554w-wpv2-vw27",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "node-forge has ASN.1 Unbounded Recursion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-5gfm-wpxj-wjgq",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "node-forge has an Interpretation Conflict vulnerability via its ASN.1 Validator Desynchronization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-5m6q-g25r-mvwx",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge has Denial of Service via Infinite Loop in BigInteger.modInverse() with Zero Input",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-5p2g-fcmc-qvqq",
+      "package": "image-size",
+      "severity": "high",
+      "title": "image-size: JXL and HEIF parsers allow denial of service through infinite loops",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-5p4m-2wfm-xmqj",
+      "package": "js-yaml",
+      "severity": "high",
+      "title": "JS-YAML: Quadratic CPU consumption in !!omap resolution (3.x and 4.x) — CVE-2026-59870 fix not backported",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-5x38-2vff-x55p",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge: X.509 basicConstraints bypass in verifyCertificateChain() via deprecated extension OIDs 2.5.29.10 and 2.5.29.13",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-68fv-2mgg-jv7q",
+      "package": "source-map-js",
+      "severity": "high",
+      "title": "source-map-js allows event-loop denial of service through indexed source-map section offsets",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-6h2x-m376-mqjq",
+      "package": "joi",
+      "severity": "high",
+      "title": "joi: Quadratic regular-expression backtracking in `Joi.string().isoDate()`",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-6j4f-fj2g-mc7p",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-6qrw-m8cv-hcxf",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge: RSA PKCS#1 v1.5 signature forgery via non-canonical DigestInfo encoding",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-73wf-gq98-2v4g",
+      "package": "browserslist",
+      "severity": "high",
+      "title": "Browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats)",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-7p8r-x3mc-p8w7",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to host confusion via backslash authority introducer",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-7r86-cg39-jmmj",
+      "package": "minimatch",
+      "severity": "high",
+      "title": "minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBSTAR segments",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-7wch-p9px-956x",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge: Regular expression denial of service in PEM decoding (pem.decode)",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-8344-3jmq-59r6",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: Quadratic-time attribute deduplication",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-83g3-92jg-28cx",
+      "package": "tar",
+      "severity": "high",
+      "title": "Arbitrary File Read/Write via Hardlink Target Escape Through Symlink Chain in node-tar Extraction",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-86w9-cpqp-85rv",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "node-forge RSA PKCS#1 v1.5 signature verification accepts extra nested DigestAlgorithm elements",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-8hrf-8g6f-7xwp",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge: Denial of service in TLS record processing via a record interleaved with a fragmented handshake message",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-8x88-c5mf-7j5w",
+      "package": "tar",
+      "severity": "high",
+      "title": "node-tar: Negative tar entry size causes infinite loop in archive replace",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-93r5-fhx6-vmg9",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: Quadratic-time parsing via the malformed-input recovery path — `parseElementStartPart` re-scan and `normalize()` adjacent-text merge",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-965w-775f-mr7g",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: Quadratic-memory consumption",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-9ppj-qmqm-q256",
+      "package": "tar",
+      "severity": "high",
+      "title": "node-tar Symlink Path Traversal via Drive-Relative Linkpath",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-c2c7-rcm5-vvqj",
+      "package": "picomatch",
+      "severity": "high",
+      "title": "Picomatch has a ReDoS vulnerability via extglob quantifiers",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-c7q8-3ch8-vqpv",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: Processing Instruction Target Injection Bypasses requireWellFormed",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-c83g-rgw3-j3cx",
+      "package": "browserslist",
+      "severity": "high",
+      "title": "Browserslist: Unbounded memory growth (no cache eviction) via distinct query results, leading to eventual OOM",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-f65p-4m7j-42xc",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to server-side request forgery via malformed IPv6 normalization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-f6ww-3ggp-fr8h",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom has XML injection through unvalidated DocumentType serialization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-hmw2-7cc7-3qxx",
+      "package": "form-data",
+      "severity": "high",
+      "title": "form-data: CRLF injection in form-data via unescaped multipart field names and filenames",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-hqq3-7jhf-c5jx",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge: Denial of service in TLS record processing via call stack exhaustion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-j759-j44w-7fr8",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom has XML node injection through unvalidated comment serialization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-jc66-7q78-782g",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge: PKCS#12 MAC forgery and constant-key PBE via zero iteration count",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-jqff-g426-hqxp",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to host confusion via percent-encoded scheme normalization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-mh99-v99m-4gvg",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "severity": "high",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-ppp5-5v6c-4jwp",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge has signature forgery in RSA-PKCS due to ASN.1 extra field  ",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-q3j6-qgpj-74h6",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to path traversal via percent-encoded dot segments",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-q67f-28xg-22rw",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge has signature forgery in Ed25519 due to missing S > L check",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-qffp-2rhf-9h96",
+      "package": "tar",
+      "severity": "high",
+      "title": "tar has Hardlink Path Traversal via Drive-Relative Linkpath",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-qhr7-859c-m2p7",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-qr28-fpjm-wq7f",
+      "package": "decode-uri-component",
+      "severity": "high",
+      "title": "decode-uri-component vulnerable to denial of service via quadratic replacement of percent-encoded runs",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-qw65-cvwx-89v3",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to authority injection via an unvalidated port in serialize",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-r28c-9q8g-f849",
+      "package": "postcss",
+      "severity": "high",
+      "title": "PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-r292-9mhp-454m",
+      "package": "tar",
+      "severity": "high",
+      "title": "node-tar: Uncontrolled recursion in mapHas/filesFilter allows uncatchable stack-overflow DoS via crafted long-path tar with member selection",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-rgw5-rvv9-x895",
+      "package": "brace-expansion",
+      "severity": "high",
+      "title": "brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-rhr8-3pm8-cq29",
+      "package": "node-forge",
+      "severity": "high",
+      "title": "Forge: ASN.1 resource exhaustion via BIT STRING decoding in asn1.fromDer",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-v2hh-gcrm-f6hx",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to host confusion via literal backslash authority delimiter",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-v39h-62p7-jpjc",
+      "package": "fast-uri",
+      "severity": "high",
+      "title": "fast-uri vulnerable to host confusion via percent-encoded authority delimiters",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-vc2v-76pw-4v95",
+      "package": "compression",
+      "severity": "high",
+      "title": "compression vulnerable to Denial of Service via memory leak on premature response close",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-w2rr-34g9-rvrj",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: Element name injection via createElement() bypasses requireWellFormed",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-w3rx-r6r6-pgpr",
+      "package": "image-size",
+      "severity": "high",
+      "title": "image-size: ICNS parser allows denial of service through an infinite loop",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-w7jw-789q-3m8p",
+      "package": "shell-quote",
+      "severity": "critical",
+      "title": "shell-quote quote() does not escape newlines in object .op values",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-wh4c-j3r5-mjhp",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: XML injection via unsafe CDATA serialization allows attacker-controlled markup insertion",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-x4fp-j954-r2f4",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom: End-tag Whitespace-Trim Regex ReDoS — quadratic backtracking in the 0.8.x end-tag parser",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-x6wf-f3px-wcqx",
+      "package": "@xmldom/xmldom",
+      "severity": "high",
+      "title": "xmldom has XML node injection through unvalidated processing instruction serialization",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    },
+    {
+      "app": "mobileAlt",
+      "id": "GHSA-xwg4-73v4-xw9w",
+      "package": "nanoid",
+      "severity": "high",
+      "title": "nanoid: Integer Overflow or Wraparound",
+      "owner": "unassigned",
+      "reason": "Present when the gate was introduced; triage via cs-dependencies / cs-patch",
+      "review_by": "2027-01-15"
+    }
+  ]
+}
