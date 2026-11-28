@@ -1,0 +1,159 @@
+# Mobile OTA + store builds on Depot CI (Entire). Ported from
+# .github/workflows/mobile.yml on 2026-11-28. Needs secret EXPO_TOKEN in Depot.
+# Commit subjects come from git (no GitHub push payload here).
+
+name: Mobile CI/CD
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+      # Older store runtimes (e.g. backport/3.1.0-*) — main's JS can't run on
+      # those binaries, so their OTAs publish from their own branch.
+      - 'backport/**'
+    paths:
+      - 'mobileAlt/**'
+      # Bundled into the app as source (Metro): a change there is an app change.
+      - 'packages/agent-ui-core/**'
+      - 'packages/diagnostic-core/**'
+      - 'packages/personal-training-core/**'
+      - '.depot/workflows/mobile.yml'
+  workflow_dispatch:
+    inputs:
+      build_production:
+        description: 'Trigger full production build + TestFlight submit'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+jobs:
+  # ── Dev branch: instant OTA update ────────────────────────────────────────
+  ota-dev:
+    name: OTA Update → dev channel
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 30
+    if: github.ref == 'refs/heads/dev'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobileAlt/package-lock.json
+      - name: Install dependencies
+        working-directory: mobileAlt
+        run: npm ci
+      - name: Native dependency guard
+        working-directory: mobileAlt
+        # Fails when a native dependency changed without a runtimeVersion bump:
+        # the OTA would reach binaries that don't contain it (scripts/check-native-deps.js).
+        run: node scripts/check-native-deps.js
+      - name: Push OTA → dev
+        working-directory: mobileAlt
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_SKIP_AUTO_FINGERPRINT: '1'
+        run: |
+          npx eas-cli update --branch dev --message "$(git log -1 --format=%s)" --non-interactive
+
+  # ── Main branch: OTA to production channel (instant, no build needed) ─────
+  ota-production:
+    name: OTA Update → production channel
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 30
+    if: github.ref == 'refs/heads/main' && github.event.inputs.build_production != 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobileAlt/package-lock.json
+      - name: Install dependencies
+        working-directory: mobileAlt
+        run: npm ci
+      - name: Native dependency guard
+        working-directory: mobileAlt
+        # Fails when a native dependency changed without a runtimeVersion bump:
+        # the OTA would reach binaries that don't contain it (scripts/check-native-deps.js).
+        run: node scripts/check-native-deps.js
+      - name: Push OTA → production
+        working-directory: mobileAlt
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_SKIP_AUTO_FINGERPRINT: '1'
+        run: |
+          # Unsigned (Nov 2026): EAS Update code signing needs the Production
+          # plan, which we don't have, so signing was removed from app.json in
+          # 3.2.2. Build 173 (3.2.1) still carries the certificate and gets no
+          # updates; every other build takes these.
+          npx eas-cli update --branch production --message "$(git log -1 --format=%s)" --non-interactive
+
+  # ── Backport branches: OTA for an older store runtime ─────────────────────
+  # The runtime comes from the branch's own app.json, so a 3.1.0 backport only
+  # reaches 3.1.0 binaries. iOS only — Android backports are published by hand
+  # when wanted. Bundling here (not on the EC2 box, which also serves prod and
+  # thrashes on Metro's ~1.8 GB peak) is the point of this job.
+  ota-backport:
+    name: OTA Update → production (backport runtime, iOS)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 30
+    if: startsWith(github.ref, 'refs/heads/backport/')
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobileAlt/package-lock.json
+      - name: Install dependencies
+        working-directory: mobileAlt
+        run: npm ci
+      - name: Native dependency guard
+        working-directory: mobileAlt
+        # Fails when a native dependency changed without a runtimeVersion bump:
+        # the OTA would reach binaries that don't contain it (scripts/check-native-deps.js).
+        run: node scripts/check-native-deps.js
+      - name: Push OTA → production (iOS)
+        working-directory: mobileAlt
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_SKIP_AUTO_FINGERPRINT: '1'
+        run: |
+          # Unsigned (Nov 2026): EAS Update code signing needs the Production
+          # plan, which we don't have, so signing was removed from app.json in
+          # 3.2.2. Build 173 (3.2.1) still carries the certificate and gets no
+          # updates; every other build takes these.
+          npx eas-cli update --branch production --platform ios --message "$(git log -1 --format=%s)" --non-interactive
+
+  # ── Manual trigger only: full build + TestFlight submit ───────────────────
+  build-and-submit:
+    name: Build & Submit → TestFlight
+    runs-on: depot-ubuntu-latest
+    if: github.event.inputs.build_production == 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobileAlt/package-lock.json
+      - name: Install dependencies
+        working-directory: mobileAlt
+        run: npm ci
+      - name: Build iOS production
+        working-directory: mobileAlt
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx eas-cli build --platform ios --profile production --non-interactive --wait
+      - name: Submit to TestFlight
+        working-directory: mobileAlt
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx eas-cli submit --platform ios --latest --non-interactive

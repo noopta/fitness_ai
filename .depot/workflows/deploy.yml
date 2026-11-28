@@ -1,0 +1,62 @@
+# Deploy on Depot CI (Entire): after CI succeeds on main, SSH to the EC2 box
+# and run scripts/deploy.sh, which fetches main from Entire and restarts.
+# Ported from .github/workflows/deploy.yml on 2026-11-28.
+#
+# Secrets (Depot → Settings → Secrets, scoped to this repo):
+#   DEPLOY_SSH_HOST         public IP or hostname of the EC2 box
+#   DEPLOY_SSH_USER         "ubuntu"
+#   DEPLOY_SSH_PRIVATE_KEY  ed25519 key whose public half sits in the box's
+#                           authorized_keys behind a forced command, so it can
+#                           run deploy.sh and nothing else
+#                           (scripts/entire-cicd-setup.sh writes that line).
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: SSH → EC2 → scripts/deploy.sh
+    runs-on: depot-ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - name: Install SSH key
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          USER_NAME: ${{ secrets.DEPLOY_SSH_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          cat >> ~/.ssh/config <<CFG
+          Host deploy-target
+            HostName $HOST
+            User $USER_NAME
+            IdentityFile ~/.ssh/deploy_key
+            StrictHostKeyChecking accept-new
+            BatchMode yes
+            ServerAliveInterval 30
+          CFG
+
+      - name: Run deploy script on EC2
+        # The key's forced command runs deploy.sh whatever is asked; the
+        # commit to deploy travels as the requested command and is checked there.
+        run: ssh deploy-target "deploy ${{ github.event.workflow_run.head_sha }}"
+
+      - name: Post-deploy health check
+        run: |
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://api.airthreads.ai:4009/health || true)
+            if [ "$code" = "200" ]; then echo "✓ /health 200 on attempt $i"; exit 0; fi
+            echo "Attempt $i — /health returned $code, retrying…"; sleep 5
+          done
+          echo "ERROR: /health never returned 200 after restart"; exit 1
