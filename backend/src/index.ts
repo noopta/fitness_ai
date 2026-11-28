@@ -4,6 +4,7 @@
 // import by side-effect — see instrument.ts header for why this is OK.
 import 'dotenv/config';
 import './instrument.js';
+import { assertEnv, backgroundJobsEnabled, appEnv } from './config/runtime.js';
 import * as Sentry from '@sentry/node';
 import express from 'express';
 import cors from 'cors';
@@ -94,6 +95,7 @@ import { globalLimiter } from './middleware/rateLimiter.js';
 import OpenAI from 'openai';
 
 dotenv.config();
+assertEnv();
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -385,124 +387,131 @@ async function clearCoachThreads() {
   }
 }
 
-// Run once on startup (clears any stale threads), then every 24 hours
-clearCoachThreads();
-setInterval(clearCoachThreads, 24 * 60 * 60 * 1000);
+// Background jobs: schedulers, sweeps, payouts, digests. Off outside production
+// unless BACKGROUND_JOBS=on (src/config/runtime.ts) — a dev copy of the data
+// must never pay affiliates or message real users.
+if (backgroundJobsEnabled()) {
+  // Run once on startup (clears any stale threads), then every 24 hours
+  clearCoachThreads();
+  setInterval(clearCoachThreads, 24 * 60 * 60 * 1000);
 
-// Sweep orphaned 'pending' form-analysis rows every 2 minutes. Marks rows
-// that have been pending >10m as failed so the polling client gets a clean
-// terminal state instead of an infinite spinner after a server restart.
-sweepStalePendingFormAnalyses().catch((err) => console.error('[form-analysis sweep] startup:', err));
-setInterval(() => {
-  sweepStalePendingFormAnalyses().catch((err) => console.error('[form-analysis sweep] tick:', err));
-}, 2 * 60 * 1000);
+  // Sweep orphaned 'pending' form-analysis rows every 2 minutes. Marks rows
+  // that have been pending >10m as failed so the polling client gets a clean
+  // terminal state instead of an infinite spinner after a server restart.
+  sweepStalePendingFormAnalyses().catch((err) => console.error('[form-analysis sweep] startup:', err));
+  setInterval(() => {
+    sweepStalePendingFormAnalyses().catch((err) => console.error('[form-analysis sweep] tick:', err));
+  }, 2 * 60 * 1000);
 
-// Program rescue: users who finished intake >30m ago but never generated a
-// program get one built server-side + a "your program is ready" push. First
-// pass 3 minutes after boot (picks up anyone stranded during downtime),
-// then every 30 minutes.
-setTimeout(() => {
-  runProgramRescueSweep().catch((err) => console.error('[program-rescue] startup:', err));
-}, 3 * 60 * 1000);
-setInterval(() => {
-  runProgramRescueSweep().catch((err) => console.error('[program-rescue] tick:', err));
-}, 30 * 60 * 1000);
+  // Program rescue: users who finished intake >30m ago but never generated a
+  // program get one built server-side + a "your program is ready" push. First
+  // pass 3 minutes after boot (picks up anyone stranded during downtime),
+  // then every 30 minutes.
+  setTimeout(() => {
+    runProgramRescueSweep().catch((err) => console.error('[program-rescue] startup:', err));
+  }, 3 * 60 * 1000);
+  setInterval(() => {
+    runProgramRescueSweep().catch((err) => console.error('[program-rescue] tick:', err));
+  }, 30 * 60 * 1000);
 
-// Personal-training dashboard: deliver sent drafts once their undo window
-// closes, run check-in schedules, record trainer notifications, and have
-// each trainer's briefing ready by 6 AM their time.
-startPersonalTrainingJobs();
+  // Personal-training dashboard: deliver sent drafts once their undo window
+  // closes, run check-in schedules, record trainer notifications, and have
+  // each trainer's briefing ready by 6 AM their time.
+  startPersonalTrainingJobs();
 
-// Ops watchdog: Telegram alerts for quiet degradation (LLM fallbacks, slow or
-// abandoned routes, thin provider coverage). OPS_ALERTS=0 turns it off.
-startOpsWatch();
+  // Ops watchdog: Telegram alerts for quiet degradation (LLM fallbacks, slow or
+  // abandoned routes, thin provider coverage). OPS_ALERTS=0 turns it off.
+  startOpsWatch();
 
-// ── Notification schedulers ────────────────────────────────────────────────
-// Nightly at 8pm ET: contextual push notifications (session reminders, re-engagement, streaks)
-// Weekly on Sunday at 8pm ET: weekly progress summary
+  // ── Notification schedulers ────────────────────────────────────────────────
+  // Nightly at 8pm ET: contextual push notifications (session reminders, re-engagement, streaks)
+  // Weekly on Sunday at 8pm ET: weekly progress summary
 
-function scheduleAt(hour: number, dayOfWeek: number | null, fn: () => void) {
-  function getNextMs() {
-    const now = new Date();
-    const target = new Date();
-    target.setHours(hour, 0, 0, 0);
-    if (dayOfWeek !== null) {
-      const diff = (dayOfWeek - now.getDay() + 7) % 7;
-      target.setDate(now.getDate() + (diff === 0 && now >= target ? 7 : diff));
-    } else if (now >= target) {
-      target.setDate(target.getDate() + 1);
+  function scheduleAt(hour: number, dayOfWeek: number | null, fn: () => void) {
+    function getNextMs() {
+      const now = new Date();
+      const target = new Date();
+      target.setHours(hour, 0, 0, 0);
+      if (dayOfWeek !== null) {
+        const diff = (dayOfWeek - now.getDay() + 7) % 7;
+        target.setDate(now.getDate() + (diff === 0 && now >= target ? 7 : diff));
+      } else if (now >= target) {
+        target.setDate(target.getDate() + 1);
+      }
+      return target.getTime() - now.getTime();
     }
-    return target.getTime() - now.getTime();
+    function schedule() {
+      setTimeout(() => { fn(); schedule(); }, getNextMs());
+    }
+    schedule();
   }
-  function schedule() {
-    setTimeout(() => { fn(); schedule(); }, getNextMs());
+
+  // Hourly: each user gets their evening reminder at their own reminder hour
+  // (default 8 pm) in their own timezone — the old 20:00 run was server time
+  // (UTC), i.e. 4 pm Eastern.
+  function scheduleHourly(fn: () => void) {
+    const next = () => { const d = new Date(); d.setMinutes(0, 5, 0); d.setHours(d.getHours() + 1); return d.getTime() - Date.now(); };
+    const loop = () => setTimeout(() => { fn(); loop(); }, next());
+    loop();
   }
-  schedule();
+  scheduleHourly(() => runNightlyNotifications().catch(err => console.error('[scheduler] nightly error:', err)));
+  // Affiliate payouts — 1st of each month, 14:00 UTC (10am ET). Idempotent:
+  // commissions flip to 'paid' as they're bundled into a payout, so a re-run
+  // (or the admin pressing the button the same day) can never pay twice.
+  scheduleAt(14, null, () => {
+    if (new Date().getDate() !== 1) return;
+    import('./services/affiliateService.js')
+      .then(m => m.runMonthlyPayouts())
+      .then(r => {
+        if (r.affiliatesPaid === 0 && r.errors.length === 0) return;
+        const msg = `[affiliates] monthly payout run: ${r.affiliatesPaid} affiliate(s) paid, $${(r.totalCents / 100).toFixed(2)} total${r.errors.length ? `, ERRORS: ${r.errors.join('; ')}` : ''}`;
+        console.log(msg);
+        import('./services/smsService.js').then(sms => sms.sendCoachSMS(`💸 ${msg}`)).catch(() => {});
+      })
+      .catch(err => console.error('[scheduler] affiliate payout error:', err));
+  });
+  // Weekly wins: Sunday 6 pm in each user's time zone (chat recap, push, email).
+  // Replaced runWeeklySummary (Sunday 20:00 server time, legacy protein table).
+  // Proactive coach: the morning sweep (per-user local 7 am), card expiry, safety checks, photo retention.
+  scheduleHourly(() => { import('./proactive/index.js').then((m) => m.runProactiveHour()).catch((err) => console.error('[scheduler] proactive sweep error:', err)); });
+  scheduleHourly(() => { import('./services/weeklyWinsJob.js').then((m) => m.runWeeklyWinsHour()).catch((err) => console.error('[scheduler] weekly wins error:', err)); });
+  // Freestyle log-trend sweep — Mondays 10:00 server time (UTC). Plateaus,
+  // systemic fatigue, volume balance, phase confirm. Per-user flag-gated inside
+  // (no-op while LOG_ADAPTATION / PHASE_INFERENCE are off); never pushes.
+  scheduleAt(10, 1, () => {
+    import('./adaptation/weeklySweep.js')
+      .then(m => m.runWeeklyAdaptationSweep())
+      .catch(err => console.error('[scheduler] adaptation weekly sweep error:', err));
+  });
+  scheduleAt(18, null, () => runReengagementCheck().catch(err => console.error('[scheduler] reengagement error:', err)));
+  // Streak-at-risk loss-aversion pass — runs at 7pm and 9pm so we cover both
+  // "evening loggers" and "late-night loggers" without waking up the early crowd.
+  scheduleAt(19, null, () => runStreakAtRiskCheck().catch(err => console.error('[scheduler] streak-at-risk 19h error:', err)));
+  scheduleAt(21, null, () => runStreakAtRiskCheck().catch(err => console.error('[scheduler] streak-at-risk 21h error:', err)));
+  // Research/article feed — fetch new content daily at 6am
+  scheduleAt(6,  null, () => runDailyFeedFetch().catch(err => console.error('[scheduler] feed fetch error:', err)));
+  // Anakin group accountability — drops into every opted-in group chat each
+  // morning at 8am with a check-in. runAnakinGroupCheckin gates on
+  // anakinDailyEnabled and only posts when there's something worth saying.
+  scheduleAt(8,  null, () => runAnakinGroupSweep().catch(err => console.error('[scheduler] anakin group sweep error:', err)));
+  // Train Together — morning-of reminder for confirmed partner workouts today.
+  scheduleAt(8,  null, () => runPartnerWorkoutMorningReminders().catch(err => console.error('[scheduler] partner workout reminders error:', err)));
+
+  // Growth digest — 13:00 UTC = 8am EST. Idempotent per day (the runner
+  // upserts on date, no-op if today's digest is already sent).
+  if (growth) scheduleAt(13, null, () => growth.runDailyDigest().catch(err => console.error('[scheduler] growth digest error:', err)));
+
+  // Auto-ship sweep — 14:00 UTC, after the digest has been read and any
+  // approvals have come in via Telegram. Reads approved recs and either
+  // opens an auto-ship PR or drafts a spec PR. Always non-merging.
+  if (growth) scheduleAt(14, null, () => growth.runAutoShipSweep().catch(err => console.error('[scheduler] auto-ship sweep error:', err)));
+
+  // Impact measurement — 15:00 UTC. Snapshots shipped recs at 7d / 30d so
+  // the next digest can compare predicted vs actual delta and adjust.
+  if (growth) scheduleAt(15, null, () => growth.runImpactSweep().catch(err => console.error('[scheduler] impact sweep error:', err)));
+  // Run once on startup to seed the feed if empty
+  runDailyFeedFetch().catch(err => console.error('[feedService] initial fetch error:', err));
+  console.log('✓ Notification schedulers registered (nightly + Sunday weekly summary + 6pm reengagement + 7pm/9pm streak-at-risk + 6am feed fetch + 8am Anakin group check-in)');
+} else {
+  console.log(`[config] background jobs OFF (APP_ENV=${appEnv()}) — schedulers not registered`);
 }
-
-// Hourly: each user gets their evening reminder at their own reminder hour
-// (default 8 pm) in their own timezone — the old 20:00 run was server time
-// (UTC), i.e. 4 pm Eastern.
-function scheduleHourly(fn: () => void) {
-  const next = () => { const d = new Date(); d.setMinutes(0, 5, 0); d.setHours(d.getHours() + 1); return d.getTime() - Date.now(); };
-  const loop = () => setTimeout(() => { fn(); loop(); }, next());
-  loop();
-}
-scheduleHourly(() => runNightlyNotifications().catch(err => console.error('[scheduler] nightly error:', err)));
-// Affiliate payouts — 1st of each month, 14:00 UTC (10am ET). Idempotent:
-// commissions flip to 'paid' as they're bundled into a payout, so a re-run
-// (or the admin pressing the button the same day) can never pay twice.
-scheduleAt(14, null, () => {
-  if (new Date().getDate() !== 1) return;
-  import('./services/affiliateService.js')
-    .then(m => m.runMonthlyPayouts())
-    .then(r => {
-      if (r.affiliatesPaid === 0 && r.errors.length === 0) return;
-      const msg = `[affiliates] monthly payout run: ${r.affiliatesPaid} affiliate(s) paid, $${(r.totalCents / 100).toFixed(2)} total${r.errors.length ? `, ERRORS: ${r.errors.join('; ')}` : ''}`;
-      console.log(msg);
-      import('./services/smsService.js').then(sms => sms.sendCoachSMS(`💸 ${msg}`)).catch(() => {});
-    })
-    .catch(err => console.error('[scheduler] affiliate payout error:', err));
-});
-// Weekly wins: Sunday 6 pm in each user's time zone (chat recap, push, email).
-// Replaced runWeeklySummary (Sunday 20:00 server time, legacy protein table).
-// Proactive coach: the morning sweep (per-user local 7 am), card expiry, safety checks, photo retention.
-scheduleHourly(() => { import('./proactive/index.js').then((m) => m.runProactiveHour()).catch((err) => console.error('[scheduler] proactive sweep error:', err)); });
-scheduleHourly(() => { import('./services/weeklyWinsJob.js').then((m) => m.runWeeklyWinsHour()).catch((err) => console.error('[scheduler] weekly wins error:', err)); });
-// Freestyle log-trend sweep — Mondays 10:00 server time (UTC). Plateaus,
-// systemic fatigue, volume balance, phase confirm. Per-user flag-gated inside
-// (no-op while LOG_ADAPTATION / PHASE_INFERENCE are off); never pushes.
-scheduleAt(10, 1, () => {
-  import('./adaptation/weeklySweep.js')
-    .then(m => m.runWeeklyAdaptationSweep())
-    .catch(err => console.error('[scheduler] adaptation weekly sweep error:', err));
-});
-scheduleAt(18, null, () => runReengagementCheck().catch(err => console.error('[scheduler] reengagement error:', err)));
-// Streak-at-risk loss-aversion pass — runs at 7pm and 9pm so we cover both
-// "evening loggers" and "late-night loggers" without waking up the early crowd.
-scheduleAt(19, null, () => runStreakAtRiskCheck().catch(err => console.error('[scheduler] streak-at-risk 19h error:', err)));
-scheduleAt(21, null, () => runStreakAtRiskCheck().catch(err => console.error('[scheduler] streak-at-risk 21h error:', err)));
-// Research/article feed — fetch new content daily at 6am
-scheduleAt(6,  null, () => runDailyFeedFetch().catch(err => console.error('[scheduler] feed fetch error:', err)));
-// Anakin group accountability — drops into every opted-in group chat each
-// morning at 8am with a check-in. runAnakinGroupCheckin gates on
-// anakinDailyEnabled and only posts when there's something worth saying.
-scheduleAt(8,  null, () => runAnakinGroupSweep().catch(err => console.error('[scheduler] anakin group sweep error:', err)));
-// Train Together — morning-of reminder for confirmed partner workouts today.
-scheduleAt(8,  null, () => runPartnerWorkoutMorningReminders().catch(err => console.error('[scheduler] partner workout reminders error:', err)));
-
-// Growth digest — 13:00 UTC = 8am EST. Idempotent per day (the runner
-// upserts on date, no-op if today's digest is already sent).
-if (growth) scheduleAt(13, null, () => growth.runDailyDigest().catch(err => console.error('[scheduler] growth digest error:', err)));
-
-// Auto-ship sweep — 14:00 UTC, after the digest has been read and any
-// approvals have come in via Telegram. Reads approved recs and either
-// opens an auto-ship PR or drafts a spec PR. Always non-merging.
-if (growth) scheduleAt(14, null, () => growth.runAutoShipSweep().catch(err => console.error('[scheduler] auto-ship sweep error:', err)));
-
-// Impact measurement — 15:00 UTC. Snapshots shipped recs at 7d / 30d so
-// the next digest can compare predicted vs actual delta and adjust.
-if (growth) scheduleAt(15, null, () => growth.runImpactSweep().catch(err => console.error('[scheduler] impact sweep error:', err)));
-// Run once on startup to seed the feed if empty
-runDailyFeedFetch().catch(err => console.error('[feedService] initial fetch error:', err));
-console.log('✓ Notification schedulers registered (nightly + Sunday weekly summary + 6pm reengagement + 7pm/9pm streak-at-risk + 6am feed fetch + 8am Anakin group check-in)');

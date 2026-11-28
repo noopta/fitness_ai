@@ -9,6 +9,7 @@
 
 import sgMail from '@sendgrid/mail';
 import nodemailer from 'nodemailer';
+import { outboundMessagingEnabled } from '../config/runtime.js';
 
 // Production sets EMAIL_FROM. The fallback is a legacy domain: senders should
 // match the brand domain users recognise (axiomtraining.io) for CAN-SPAM
@@ -74,6 +75,11 @@ export async function sendEmail({ to, subject, html, text, from, replyTo, header
   const fromAddr = from || FROM;
   const headers = sanitizeHeaders(rawHeaders);
   const plain = text ?? html.replace(/<[^>]*>/g, '');
+
+  if (!outboundMessagingEnabled()) {
+    console.log(`[mail] outbound off — not sent: "${subject}"`);
+    return { sent: false, provider: null, reason: 'outbound messaging off' };
+  }
 
   if (useSendGrid) {
     try {

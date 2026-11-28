@@ -7,8 +7,9 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 git init -q --bare "$T/remote.git"
 git init -q "$T/work" && cd "$T/work"
 git -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
-git remote add entire "$T/remote.git" && git push -q entire HEAD:main
+git remote add entire "$T/remote.git" && git push -q entire HEAD:main HEAD:dev
 SHA="$(git rev-parse HEAD)"
+mkdir -p "$T/fakebin"; printf '#!/bin/sh\necho "npm stub"; exit 1\n' > "$T/fakebin/npm"; chmod +x "$T/fakebin/npm"
 fail=0
 check() { # name, expected exit, expected output fragment, env..., -- args...
   local name="$1" want="$2" frag="$3"; shift 3
@@ -19,6 +20,22 @@ check "ssh: anything but deploy is refused"    2 "only 'deploy <sha>'" SSH_ORIGI
 check "ssh: a non-sha is refused"              2 "not a commit sha"    SSH_ORIGINAL_COMMAND='deploy $(id)' bash "$HERE/deploy.sh"
 check "arg: a non-sha is refused"              2 "not a commit sha"    bash "$HERE/deploy.sh" 'main;id'
 check "stale sha: skipped, prod untouched"     0 "skip: requested"     SSH_ORIGINAL_COMMAND="deploy 0000000" bash "$HERE/deploy.sh"
-# The head sha passes the guard and reaches step 2 (then cd backend fails: the fixture has no backend/).
-check "head sha: passes the guard"             1 "HEAD is now at" SSH_ORIGINAL_COMMAND="deploy ${SHA:0:12}" bash "$HERE/deploy.sh"
+# The head sha passes the guard and reaches the prod-env preflight.
+mkdir -p "$T/work/backend"
+check "head sha: no prod env file, refused"   3 "does not resolve to production" SSH_ORIGINAL_COMMAND="deploy ${SHA:0:12}" bash "$HERE/deploy.sh"
+printf 'NODE_ENV=production\nBACKGROUND_JOBS=off\n' > "$T/prod.env"
+check "prod env with jobs off: refused"        3 "does not resolve to production" ENV_FILE="$T/prod.env" SSH_ORIGINAL_COMMAND="deploy ${SHA:0:12}" bash "$HERE/deploy.sh"
+printf 'NODE_ENV=production\nAPP_ENV=development\n' > "$T/prod.env"
+check "prod env marked development: refused"   3 "does not resolve to production" ENV_FILE="$T/prod.env" SSH_ORIGINAL_COMMAND="deploy ${SHA:0:12}" bash "$HERE/deploy.sh"
+# A good env passes the preflight and reaches npm ci (which fails: the fixture has no package.json).
+printf 'NODE_ENV=production\n' > "$T/prod.env"
+check "prod env ok: passes to npm ci"          1 "2/5 npm ci" ENV_FILE="$T/prod.env" SSH_ORIGINAL_COMMAND="deploy ${SHA:0:12}" PATH="$T/fakebin:$PATH" bash "$HERE/deploy.sh"
+# Dev target: same repo fixture as the dev checkout, its own env rules.
+D="DEV_REPO_DIR=$T/work"
+check "dev: a production env is refused"       3 "not a development env" $D ENV_FILE="$T/prod.env" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
+printf 'APP_ENV=development\nBACKGROUND_JOBS=on\nOUTBOUND_MESSAGING=off\n' > "$T/dev.env"
+check "dev: jobs on is refused"                3 "not a development env" $D ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
+printf 'APP_ENV=development\nBACKGROUND_JOBS=off\nOUTBOUND_MESSAGING=off\n' > "$T/dev.env"
+check "dev: good env passes to npm ci"         1 "2/5 npm ci" $D ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" PATH="$T/fakebin:$PATH" bash "$HERE/deploy.sh"
+check "dev: stale sha skipped"                 0 "skip: requested" $D SSH_ORIGINAL_COMMAND="deploy-dev 0000000" bash "$HERE/deploy.sh"
 exit $fail

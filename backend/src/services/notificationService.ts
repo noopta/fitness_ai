@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import { bodyWeightKg, displayWeight, lbToKg, normalizePreference, unitLabel, type UnitPreference } from './weightUnits.js';
 import { parseJsonObjectColumn } from './jsonColumn.js';
 import { sessionAt } from './programPhaseService.js';
+import { outboundMessagingEnabled } from '../config/runtime.js';
 
 const prisma = new PrismaClient();
 
@@ -37,6 +38,7 @@ interface ExpoTicket {
 // ─── Core send function ───────────────────────────────────────────────────────
 
 export async function sendPushNotification(message: PushMessage): Promise<void> {
+  if (!outboundMessagingEnabled()) { console.log(`[push] outbound off — not sent: ${message.title ?? ''}`); return; }
   try {
     const res = await fetch(EXPO_PUSH_URL, {
       method: 'POST',
@@ -114,6 +116,7 @@ export async function sendPushToUsers(
     .filter((u): u is { expoPushToken: string; notificationPrefsJson: string | null } => !!u.expoPushToken)
     .map((u) => ({ to: u.expoPushToken, title, body, data, sound: 'default' as const }));
   if (messages.length === 0) return;
+  if (!outboundMessagingEnabled()) { console.log(`[push] outbound off — ${messages.length} not sent`); return; }
   for (let i = 0; i < messages.length; i += 100) {
     const batch = messages.slice(i, i + 100);
     try {
@@ -173,6 +176,7 @@ async function sendToAll(
   }
 
   // Send in batches of 100 (Expo limit)
+  if (!outboundMessagingEnabled()) { console.log(`[push] outbound off — ${messages.length} not sent`); return; }
   for (let i = 0; i < messages.length; i += 100) {
     const batch = messages.slice(i, i + 100);
     try {
