@@ -12,7 +12,8 @@
 #   3. prisma generate so any schema changes regenerate the client.
 #   4. Build BEFORE restart — if build fails we keep the old process alive.
 #   5. systemctl restart last; only happens when everything else succeeded.
-# Schema changes (prisma db push) stay manual: dry-run + row counts first.
+# Prod schema changes (prisma db push) stay manual: dry-run + row counts first.
+# The dev sandbox follows its branch's schema automatically.
 
 set -euo pipefail
 
@@ -79,6 +80,13 @@ npm ci --no-audit --no-fund
 
 echo "── 3/5 prisma generate"
 npx prisma generate
+if [ "$WANT_ENV" = development ]; then
+  # Dev only: the sandbox db follows the branch's schema. Prod schema changes
+  # stay manual (migrate diff dry-run + row counts first).
+  echo "   dev: prisma db push (sandbox)"
+  set -a; . "$ENV_FILE"; set +a
+  npx prisma db push --skip-generate --accept-data-loss
+fi
 
 echo "── 4/5 build"
 npm run build

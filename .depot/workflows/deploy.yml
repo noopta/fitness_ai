@@ -1,5 +1,6 @@
-# Deploy on Depot CI (Entire): after CI succeeds on main, SSH to the EC2 box
-# and run scripts/deploy.sh, which fetches main from Entire and restarts.
+# Deploy on Depot CI (Entire): after CI succeeds on main (prod) or dev (the
+# dev API), SSH to the EC2 box and run scripts/deploy.sh, which fetches that
+# branch from Entire, checks the env file matches the target, and restarts.
 # Ported from .github/workflows/deploy.yml on 2026-11-28.
 #
 # Secrets (Depot → Settings → Secrets, scoped to this repo):
@@ -16,7 +17,7 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
+    branches: [main, dev]
 
 concurrency:
   group: deploy-production
@@ -50,12 +51,20 @@ jobs:
       - name: Run deploy script on EC2
         # The key's forced command runs deploy.sh whatever is asked; the
         # commit to deploy travels as the requested command and is checked there.
-        run: ssh deploy-target "deploy ${{ github.event.workflow_run.head_sha }}"
+        # main → prod, dev → the dev API (https://api.airthreads.ai/dev).
+        run: |
+          case "${{ github.event.workflow_run.head_branch }}" in
+            main) VERB=deploy ;;
+            dev)  VERB=deploy-dev ;;
+            *) echo "not a deploy branch"; exit 0 ;;
+          esac
+          ssh deploy-target "$VERB ${{ github.event.workflow_run.head_sha }}"
 
       - name: Post-deploy health check
         run: |
           for i in $(seq 1 10); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://api.airthreads.ai:4009/health || true)
+            [ "${{ github.event.workflow_run.head_branch }}" = dev ] && URL=https://api.airthreads.ai/dev/health || URL=https://api.airthreads.ai/health
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$URL" || true)
             if [ "$code" = "200" ]; then echo "✓ /health 200 on attempt $i"; exit 0; fi
             echo "Attempt $i — /health returned $code, retrying…"; sleep 5
           done

@@ -41,7 +41,7 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
     OUTBOUND_MESSAGING: 'off',
     PORT: String(port),
     HOST: '127.0.0.1',
-    DATABASE_URL: 'file:./dev-sandbox.db',
+    DATABASE_URL: 'file:./dev-sandbox.db', // relative to prisma/, like prod's file:./dev.db
     FRONTEND_URL: web,
     APP_BASE_URL: web,
     API_PUBLIC_URL: publicApi,

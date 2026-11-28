@@ -5,11 +5,12 @@
 # for long). Nothing is swapped in unless verification is clean.
 #
 #   scripts/dev-db/refresh.sh [prod.db] [out.db]
-# defaults: /home/ubuntu/fitness_ai_repo/backend/prisma/dev.db → /home/ubuntu/axiom-dev/backend/dev-sandbox.db
+# defaults: /home/ubuntu/fitness_ai_repo/backend/prisma/dev.db → /home/ubuntu/axiom-dev/backend/prisma/dev-sandbox.db
+# (Prisma resolves file:./dev-sandbox.db relative to prisma/, like prod's file:./dev.db)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROD="${1:-/home/ubuntu/fitness_ai_repo/backend/prisma/dev.db}"
-OUT="${2:-/home/ubuntu/axiom-dev/backend/dev-sandbox.db}"
+OUT="${2:-/home/ubuntu/axiom-dev/backend/prisma/dev-sandbox.db}"
 LOGIN_FILE="${DEV_LOGIN_FILE:-$HOME/.config/axiom-dev/dev-login}"
 BACKEND="$(cd "$HERE/../.." && pwd)"
 [ -f "$PROD" ] || { echo "no prod db at $PROD"; exit 1; }
