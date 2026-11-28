@@ -33,7 +33,7 @@ beforeEach(() => {
   db.user = [{ id: 'u1', timezone: 'UTC', coachProfile: null, coachGoal: null, trainingAge: null, equipment: null, coachBudget: null, constraintsText: null, name: 'Rish Ramez', username: null }];
 });
 
-const ask = async () => { const r: any = await next.execute({}, 'u1', {} as any); return { r, card: next.card!({}, r) as any }; };
+const ask = async () => { const r: any = await next.execute({}, 'u1'); return { r, card: next.card!({}, r, {} as any) as any }; };
 const answer = (key: string, value: string) => ops.executeOp('u1', 'profile.intake_answer', { key, value });
 
 describe('chat intake: one question at a time', () => {
@@ -103,9 +103,9 @@ describe('the two ways to build', () => {
 
 describe('change my username', () => {
   it('without a new name, the card asks for it (with suggestions) instead of a question in words', async () => {
-    const r: any = await updateAccount.execute({ field: 'username' }, 'u1', {} as any);
+    const r: any = await updateAccount.execute({ field: 'username' }, 'u1');
     expect(r.askValue).toBe(true);
-    const card: any = updateAccount.card!({ field: 'username' }, r);
+    const card: any = updateAccount.card!({ field: 'username' }, r, {} as any);
     expect(card.pattern).toBe('ask');
     expect(card.ask.typeInstead).toBe(true);
     expect(card.ask.options.length).toBeGreaterThan(0);

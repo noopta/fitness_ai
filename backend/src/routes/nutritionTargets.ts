@@ -99,7 +99,8 @@ router.post('/nutrition/day-targets/quick', requireAuth, async (req, res) => {
     // Fill height / weight if they were missing.
     if (!u?.heightCm || !u?.weightKg) await prisma.user.update({ where: { id: userId }, data: { ...(u?.heightCm ? {} : { heightCm: a.heightCm }), ...(u?.weightKg ? {} : { weightKg: a.weightKg }) } });
     // With a program plan, the plan's macros take the new numbers (as chat would).
-    res.json({ targets: await writeTargets(userId, t, { answers: a }) });
+    const edit: TargetEdit = Object.fromEntries(Object.entries(t).filter(([, v]) => typeof v === 'number')) as TargetEdit;
+    res.json({ targets: await writeTargets(userId, edit, { answers: a }) });
   } catch (err: any) {
     if (err?.name === 'ZodError') return res.status(400).json({ error: err.errors?.[0]?.message ?? 'Check your answers' });
     if (err?.status) return res.status(err.status).json({ error: err.message });

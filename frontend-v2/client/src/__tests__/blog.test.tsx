@@ -35,7 +35,7 @@ import { slugify } from '@/lib/blogApi';
 const POST = {
   id: 'p1', slug: 'launch-week', title: 'Launch week', excerpt: 'We shipped.', category: 'Update',
   published: true, publishedAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z',
-  createdAt: '2026-08-30T00:00:00.000Z', readingMinutes: 2,
+  createdAt: '2026-08-30T00:00:00.000Z', readingMinutes: 2, emailedAt: null, emailedCount: 0,
 };
 
 beforeEach(() => {

@@ -30,7 +30,7 @@ vi.mock('@prisma/client', () => ({
 vi.mock('../middleware/requireAuth.js', () => ({
   requireAuth: (req: any, _res: any, next: any) => { req.user = { id: req.headers['x-test-user'], email: null, tier: 'free' }; next(); },
 }));
-const moderateText = vi.fn(async (..._a: any[]) => ({ allowed: true, message: null, blockedCategory: null }));
+const moderateText = vi.fn(async (..._a: any[]): Promise<{ allowed: boolean; message: string | null; blockedCategory: string | null }> => ({ allowed: true, message: null, blockedCategory: null }));
 vi.mock('../services/moderationService.js', () => ({ moderateText: (...a: any[]) => moderateText(...a) }));
 
 let app: express.Express;

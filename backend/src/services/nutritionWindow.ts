@@ -79,10 +79,10 @@ export const LEUCINE_PER_G_PROTEIN = 0.08;
 export const TRYPTOPHAN_PER_G_PROTEIN = 0.012;
 
 export function mealRowToNutrientMap(m: WindowMealRow): Record<string, number> {
-  const open = parseJsonObject<Record<string, number>>(m.nutrientMapJson);
+  const open = parseJsonObject<Record<string, number>>(m.nutrientMapJson ?? null);
   const out: Record<string, number> = {};
   if (!open || Object.keys(open).length === 0) {
-    const micros = parseJsonObject<Record<string, number>>(m.nutrientsJson) ?? {};
+    const micros = parseJsonObject<Record<string, number>>(m.nutrientsJson ?? null) ?? {};
     for (const [k, v] of Object.entries(micros)) if (typeof v === 'number' && v) out[k] = v;
   } else {
     Object.assign(out, open);

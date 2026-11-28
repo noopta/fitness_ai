@@ -1,6 +1,6 @@
 // Flow D1 (Home event block) and D2 (Today note before you start), plus the
 // away-card rule from A1: an unanswered proactive Ask is never folded.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@prisma/client', async () => ({ PrismaClient: (await import('./helpers/memPrisma.js')).PrismaClient }));
 vi.mock('../services/cacheService.js', () => ({ cacheDelete: vi.fn(), cacheClearByPrefix: vi.fn(), cacheGet: vi.fn(), cacheSet: vi.fn(), cacheMarkStale: vi.fn() }));
@@ -31,6 +31,9 @@ describe('D1 · event countdown', () => {
 });
 
 describe('D2 · note before you start', () => {
+  // "Quiet N weeks" is measured from the real clock: pin it to the fixtures' day.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-30T13:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
   it('only when a thread touches an exercise in this session; two inline answers', () => {
     const n = Sc.todayNote([row({})], ['Chest-supported row', 'Weighted pull-up', 'Face pull'])!;
     expect(n).toMatchObject({ threadId: 't', exercise: 'Chest-supported row', options: ['Got it', 'It\'s fine now'] });

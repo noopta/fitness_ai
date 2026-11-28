@@ -202,7 +202,7 @@ function SessionCard({
 
           <div className="flex items-center gap-2 flex-shrink-0">
             {s.isPublic && (
-              <Share2 className="h-3.5 w-3.5 text-muted-foreground" title="Shared publicly" />
+              <span title="Shared publicly"><Share2 className="h-3.5 w-3.5 text-muted-foreground" aria-label="Shared publicly" /></span>
             )}
             <Badge
               variant={s.status === 'completed' ? 'default' : 'secondary'}

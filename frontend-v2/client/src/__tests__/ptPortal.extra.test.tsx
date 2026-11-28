@@ -205,6 +205,9 @@ describe('intake chat', () => {
 });
 
 describe('trainer program', () => {
+  // The screen opens on the current week of a program that starts 2026-10-12: pin "today" inside week 1.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-16T12:00:00')); });
+  afterEach(() => { vi.useRealTimers(); });
   it('renders blocks with labels, loads and a skip marker, and switches weeks', async () => {
     const user = userEvent.setup();
     renderPortal('?tab=program');

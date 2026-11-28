@@ -53,14 +53,11 @@ jobs:
         run: npm test
 
   # ── Mobile (Expo / React Native) ─────────────────────────────────────────
-  # NOTE: typecheck currently has ~10 pre-existing errors in social.tsx /
-  # analytics.ts / BottomSheet.tsx that predate this workflow. The job is
-  # advisory (continue-on-error) until those are cleaned up — at which
-  # point flip the flag back so regressions actually block merge.
+  # Blocking since 2026-11-28 (the pre-existing errors are fixed): a mobile
+  # type error now stops the merge and the deploy.
   mobile:
-    name: Mobile (typecheck — advisory)
+    name: Mobile (typecheck)
     runs-on: ubuntu-latest
-    continue-on-error: true
     defaults:
       run:
         working-directory: mobileAlt
@@ -81,17 +78,10 @@ jobs:
         run: npx tsc --noEmit
 
   # ── Frontend (Vite web app) ──────────────────────────────────────────────
-  # NOTE: typecheck currently has ~25 pre-existing errors — testing-library
-  # type augmentations not wired (toBeInTheDocument / toBeDisabled),
-  # framer-motion v11 API drift in signup.tsx, lucide-react `title` prop
-  # drift, social-feed UserResult shape drift, downlevelIteration off, an
-  # `await` outside an async fn in admin-affiliates. All predate this
-  # workflow. Marked advisory until cleaned up — at which point flip
-  # continue-on-error back to false so regressions actually block merge.
+  # Blocking since 2026-11-28: type errors and failing web tests stop the merge.
   frontend:
-    name: Frontend (typecheck + test — advisory)
+    name: Frontend (typecheck + test)
     runs-on: ubuntu-latest
-    continue-on-error: true
     defaults:
       run:
         working-directory: frontend-v2

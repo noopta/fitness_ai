@@ -83,7 +83,7 @@ async function runOutcomes(userId: string, ctx: NonNullable<Awaited<ReturnType<t
     const ok = await postInitiatedTurn(userId, { text, cards: [outcomeCard(input, r, { threadId: t.id, changeId, eventId: ev.id })], receipts: outcomeReceipts(input) });
     if (ok) {
       posted++;
-      ctx.recent.push({ kind: 'outcome', topic: t.title.toLowerCase(), threadId: t.id, channel: 'chat', createdAt: now.toISOString(), outcome: null });
+      ctx.recent.push({ kind: 'outcome', text, topic: t.title.toLowerCase(), threadId: t.id, channel: 'chat', createdAt: now.toISOString(), outcome: null });
       // Too few sessions: look again in two weeks without asking. Otherwise the card's decision moves the thread.
       await updateThread(userId, t.id, { checkBackAt: r.state === 'too_few' ? addDaysIso(ctx.today, 14) : addDaysIso(ctx.today, 7), status: 'running' });
     }

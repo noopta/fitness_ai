@@ -19,7 +19,7 @@ import { useUnits } from '../../src/context/UnitsContext';
 import { colors, fontSize, fontWeight, radius, spacing } from '../../src/constants/theme';
 import { trackScreen, trackScreenTime, Analytics } from '../../src/lib/analytics';
 import { PostCard } from '../../src/components/social/PostCard';
-import { FeedItemCard, type FeedItem } from '../../src/components/social/FeedItemCard';
+import { FeedItemCard, type FeedItem as ResearchFeedItem } from '../../src/components/social/FeedItemCard';
 import { ErrorBoundary } from '../../src/components/ErrorBoundary';
 import { FunRefreshIndicator } from '../../src/components/social/FunRefreshIndicator';
 import { getCached, setCached, invalidateCache } from '../../src/lib/cache';
@@ -624,7 +624,8 @@ function SocialScreenInner() {
 
   // Helper to keep latestPostAtRef in sync with what's currently in the feed.
   const updateLatestPostAt = useCallback((items: FeedItem[]) => {
-    const firstPost = items.find((it: any) => it.kind === 'post')?.data;
+    // Feed rows are { kind, data } wrappers at runtime.
+    const firstPost = (items as any[]).find((it: any) => it.kind === 'post')?.data;
     const createdAt = firstPost?.createdAt;
     if (createdAt) latestPostAtRef.current = createdAt;
   }, []);
@@ -1099,7 +1100,7 @@ function SocialScreenInner() {
                 // error to PostHog (boundary_label social:feed-item) so we can
                 // pinpoint the offending field.
                 if (item.kind === 'research') {
-                  const fi = item.data as FeedItem;
+                  const fi = item.data as ResearchFeedItem;
                   return (
                     <ErrorBoundary key={fi?.id ?? `r${index}`} label="social:feed-item" message="This post couldn't be displayed.">
                       <FeedItemCard

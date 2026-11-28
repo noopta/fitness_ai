@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, StyleSheet, Pressable, Dimensions, ViewStyle } from 'react-native';
+import { Modal, StyleSheet, Pressable, Dimensions, ViewStyle, type DimensionValue } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, Easing, runOnJS,
 } from 'react-native-reanimated';
@@ -48,7 +48,7 @@ export function BottomSheet({ visible, onClose, children, height = '75%', style 
         pointerEvents="none"
       />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-      <Animated.View style={[bs.sheet, { height }, sheetAnim, style]}>
+      <Animated.View style={[bs.sheet, { height: height as DimensionValue }, sheetAnim, style]}>
         {children}
       </Animated.View>
     </Modal>

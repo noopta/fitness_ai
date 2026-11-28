@@ -141,7 +141,7 @@ export const SOCIAL_TOOLS = [
     input_schema: schema({ postId: { type: 'string' } }),
     receipt: () => ({ verb: 'Read', text: 'Post to delete' }),
     execute: async (input, userId) => {
-      const post = str(input.postId) ? await prisma.sharedItem.findFirst({ where: { id: str(input.postId), sharerId: userId } }) : await prisma.sharedItem.findFirst({ where: { sharerId: userId, recipientId: null }, orderBy: { createdAt: 'desc' } });
+      const post = str(input.postId) ? await prisma.sharedItem.findFirst({ where: { id: str(input.postId), sharerId: userId } }) : await prisma.sharedItem.findFirst({ where: { sharerId: userId, recipientId: userId }, orderBy: { createdAt: 'desc' } });
       if (!post) throw new Error('That isn’t one of your posts.');
       const p = parseJson<any>(post.payload as any, {});
       return { id: post.id, what: String(post.caption ?? p.text ?? post.itemType).slice(0, 80) };

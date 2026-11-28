@@ -1,3 +1,4 @@
+import type { JSX } from 'react';
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
@@ -194,7 +195,7 @@ export default function Diagnostic() {
           content: msg.content ?? msg.message ?? '',
         }));
         setMessages([messages[0], ...loadedMessages]);
-        setQuestionCount(existingMessages.filter(m => m.role === 'user').length);
+        setQuestionCount(existingMessages.filter((m: any) => m.role === 'user').length);
       } else {
         await getFirstQuestion(sessionId);
       }

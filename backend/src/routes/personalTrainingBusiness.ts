@@ -27,7 +27,7 @@ const handle = (name: string, fn: Handler): RequestHandler => async (req, res) =
   try {
     await fn(req, res);
   } catch (err: any) {
-    if (err instanceof BillingError || err instanceof ScheduleError || err instanceof TeamError || err instanceof LeadError) return void (res.headersSent || res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) }));
+    if (err instanceof BillingError || err instanceof ScheduleError || err instanceof TeamError || err instanceof LeadError) return void (res.headersSent || res.status(err.status).json({ error: err.message, ...((err as any).code ? { code: (err as any).code } : {}) }));
     console.error(`[personal-training] ${name}`, err);
     if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
   }

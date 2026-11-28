@@ -117,7 +117,7 @@ export async function atRisk(practiceId: string, trainerId: string, now: Date = 
 export async function draftOutreach(practiceId: string, trainerId: string, clientId: string, now: Date = new Date()): Promise<Draft> {
   const row = (await atRisk(practiceId, trainerId, now)).find((r) => r.clientId === clientId);
   const client = row?.client ?? (await prisma.user.findUnique({ where: { id: clientId }, select: { name: true } }).then((u) => ({ name: u?.name ?? 'there' })));
-  const first = client.name.split(' ')[0];
+  const first = (client?.name ?? 'there').split(' ')[0];
   const trainer = await prisma.user.findUnique({ where: { id: trainerId }, select: { name: true } });
   const fallback = row?.intervention.kind === 'billing'
     ? `Hi ${first}, a quick heads-up that your last payment didn't go through. No stress. You can update your card from your page whenever suits.`

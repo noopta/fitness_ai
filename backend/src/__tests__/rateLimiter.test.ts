@@ -17,7 +17,7 @@ function mockReqRes(overrides: Record<string, any> = {}) {
     status(code: number) { this.statusCode = code; return this; },
     json(payload: any) { this.body = payload; return this; },
     on(event: string, cb: () => void) { if (event === 'finish') this._finishHandlers.push(cb); },
-    finish() { this._finishHandlers.forEach((cb) => cb()); },
+    finish() { this._finishHandlers.forEach((cb: () => void) => cb()); },
   };
   const req: any = { ip: '1.2.3.4', user: undefined, ...overrides };
   return { req, res };

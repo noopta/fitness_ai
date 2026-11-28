@@ -81,7 +81,7 @@ export interface ItemLookupResult {
   size: string | null;
   status: 'found' | 'estimated';
   /** Which check answered: your scans, verified records, a food database, the web — or an estimate. */
-  step?: 'history' | 'records' | 'database' | 'web' | 'estimate';
+  step?: 'chain' | 'correction' | 'history' | 'records' | 'database' | 'web' | 'estimate';
   /** Why an item stayed an estimate (timeout, ungrounded, gated:…, size_mismatch…). */
   reason?: string;
   /** Domain of the first source, e.g. "starbucks.ca", when found. */
@@ -403,7 +403,7 @@ export function applyBrandedLookups(
       out.fatG += r.facts.fatG * k - item.estimate.fatG;
       lookups.push({ brand: item.brand, product: item.product, size: item.size, status: 'found', ...(steps[i] ? { step: steps[i] } : {}), sourceDomain: sourceLabel(r.facts.sources[0]), sourceUrl: domainOf(r.facts.sources[0]?.uri) ? r.facts.sources[0].uri : null, calories: Math.round(r.facts.calories * k) });
     } else {
-      lookups.push({ brand: item.brand, product: item.product, size: item.size, status: 'estimated', step: 'estimate', ...(r && r.kind !== 'found' ? { reason: r.reason } : {}), sourceDomain: null, sourceUrl: null, calories: Math.round(item.estimate.calories) });
+      lookups.push({ brand: item.brand, product: item.product, size: item.size, status: 'estimated', step: 'estimate', ...(r ? { reason: r.reason } : {}), sourceDomain: null, sourceUrl: null, calories: Math.round(item.estimate.calories) });
     }
   });
   const r1 = (x: number) => Math.max(0, Math.round(x * 10) / 10);

@@ -40,7 +40,7 @@ function pickCopy(): { title: string; body: string } {
 export async function scheduleDailyReminder(hour: number = DEFAULT_HOUR): Promise<string | null> {
   try {
     // Permission gate — without it the schedule call silently drops.
-    const perm = await Notifications.getPermissionsAsync();
+    const perm = (await Notifications.getPermissionsAsync()) as unknown as { status: string };
     if (perm.status !== 'granted') return null;
 
     // Cancel the previous schedule so the new one fully replaces it.

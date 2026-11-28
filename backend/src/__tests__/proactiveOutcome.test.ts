@@ -4,11 +4,12 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@prisma/client', async () => ({ PrismaClient: (await import('./helpers/memPrisma.js')).PrismaClient }));
 vi.mock('../services/cacheService.js', () => ({ cacheDelete: vi.fn(), cacheClearByPrefix: vi.fn(), cacheGet: vi.fn(), cacheSet: vi.fn(), cacheMarkStale: vi.fn() }));
 
+import type * as OT from '../proactive/outcome.js';
 const O = await import('../proactive/outcome.js');
 
 const kg = (lb: number) => lb / 2.20462;
 const pts = (start: string, vals: number[]) => vals.map((v, i) => ({ date: new Date(Date.parse(`${start}T00:00:00Z`) + i * 3 * 86_400_000).toISOString().slice(0, 10), e1rmKg: kg(v) }));
-const base = (over: Partial<O.OutcomeInput> = {}): O.OutcomeInput => ({
+const base = (over: Partial<OT.OutcomeInput> = {}): OT.OutcomeInput => ({
   title: 'the second pull day', lift: 'Chest-supported row', unit: 'lb', startDate: '2026-10-09', today: '2026-10-30',
   before: pts('2026-09-18', [137, 139, 138, 140, 139, 140]), after: pts('2026-10-10', [141, 143, 144, 146, 147, 148]),
   needed: 6, flagsAfter: 0, flagsBefore: 1, confounders: [], ...over,
@@ -62,7 +63,7 @@ describe('copy and card', () => {
     expect(O.outcomeSub(conf, O.classifyOutcome(conf))).toMatch(/I can't separate the two/);
   });
   it('the decision per state: Keep it / Revert · Give it 2 weeks / Drop it · Keep it / What else · Apply / Not this week · Keep both / Tell me more', () => {
-    const labels = (i: O.OutcomeInput) => O.outcomeCard(i, O.classifyOutcome(i), { threadId: 't', changeId: null, eventId: 'e' }).actions!.map((a) => a.label);
+    const labels = (i: OT.OutcomeInput) => O.outcomeCard(i, O.classifyOutcome(i), { threadId: 't', changeId: null, eventId: 'e' }).actions!.map((a) => a.label);
     expect(labels(base())).toEqual(['Keep it', 'Revert']);
     expect(labels(base({ after: pts('2026-10-10', [141, 143]) }))).toEqual(['Give it 2 weeks', 'Drop it']);
     expect(labels(base({ after: pts('2026-10-10', [139, 141, 140, 141, 140, 141]) }))).toEqual(['Keep it', 'What else could I try?']);

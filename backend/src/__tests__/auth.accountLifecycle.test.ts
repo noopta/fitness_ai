@@ -62,7 +62,7 @@ const posthog = { identify: vi.fn(), capture: vi.fn(), captureException: vi.fn()
 vi.mock('../services/posthogClient.js', () => ({ default: posthog }));
 const cancelActiveSubscriptions = vi.fn(async () => 1);
 vi.mock('../services/stripeService.js', () => ({ cancelActiveSubscriptions, liveSubscriptionEnd: vi.fn(async () => null) }));
-const moderateText = vi.fn(async (_t: string, _s: string) => ({ allowed: true, message: null }));
+const moderateText = vi.fn(async (_t: string, _s: string): Promise<{ allowed: boolean; message: string | null }> => ({ allowed: true, message: null }));
 vi.mock('../services/moderationService.js', () => ({
   moderateText: (t: string, s: string) => moderateText(t, s),
   moderateImageBase64: vi.fn(async () => ({ allowed: true })),

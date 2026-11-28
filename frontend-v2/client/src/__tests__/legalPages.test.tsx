@@ -1,3 +1,4 @@
+import type { JSX } from 'react';
 /**
  * Legal pages (2026-10 audit): each policy renders with its title and the
  * shared "Last updated" date, links to the companion policies, and leaves
@@ -32,7 +33,7 @@ describe('legal pages', () => {
   it.each(PAGES)('%s renders title, date and placeholders', (_slug, Page, title) => {
     const { container, unmount } = render(<Page />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
-    expect(container.textContent).toContain('Last updated: 16 October 2026');
+    expect(container.textContent).toContain('Last updated: 20 October 2026');
     expect(container.textContent).toContain('[POSTAL ADDRESS]');
     // Footer always carries the MHMDA link.
     expect(container.querySelector('a[href="/health-data"]')).not.toBeNull();

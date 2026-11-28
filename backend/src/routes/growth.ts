@@ -99,7 +99,7 @@ router.get('/growth/recommendations', requireGrowthAuth, async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : 'pending';
   const recs = await prisma.recommendation.findMany({
     where: { status },
-    orderBy: [{ digest: { date: 'desc' } }, { createdAt: 'asc' }],
+    orderBy: [{ digest: { date: 'desc' } }, { id: 'asc' }],
     take: 50,
     include: { digest: { select: { date: true } } },
   });

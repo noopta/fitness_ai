@@ -5,9 +5,10 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@prisma/client', async () => ({ PrismaClient: (await import('./helpers/memPrisma.js')).PrismaClient }));
 vi.mock('../services/cacheService.js', () => ({ cacheDelete: vi.fn(), cacheClearByPrefix: vi.fn(), cacheGet: vi.fn(), cacheSet: vi.fn(), cacheMarkStale: vi.fn() }));
 
+import type * as FT from '../proactive/formCheck.js';
 const F = await import('../proactive/formCheck.js');
 
-const analysis: F.FormAnalysisLike = {
+const analysis: FT.FormAnalysisLike = {
   exercise: 'Back squat', formScore: 7.5, repCount: 5,
   strengths: ['Depth is good on all five', 'Bar path stays within 3 cm'],
   weaknesses: [

@@ -54,7 +54,7 @@ export function makeKeyFn(dbCanonical?: Map<string, string>): KeyFn {
   };
 }
 
-interface RawLoggedExercise {
+export interface RawLoggedExercise {
   name: string;
   sets?: number;
   reps?: number | string;

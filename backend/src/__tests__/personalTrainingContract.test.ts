@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 // The web and mobile views read these types from the shared package; the
 // backend keeps a copy because its build compiles src/ only. If one side is
 // edited without the other, the API and its clients silently disagree.
-const MARKER = 'export type ClientStatus =';
+// Line-anchored: the backend copy's header comment mentions the marker too.
+const MARKER = '\nexport type ClientStatus =';
 const read = (rel: string) => {
   const text = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
   return text.slice(text.indexOf(MARKER));

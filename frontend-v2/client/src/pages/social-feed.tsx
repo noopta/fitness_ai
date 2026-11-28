@@ -102,6 +102,8 @@ interface UserResult {
   id: string;
   name: string | null;
   email: string | null;
+  username?: string | null;
+  avatarBase64?: string | null;
 }
 
 function initials(name: string | null, email: string | null): string {
@@ -539,7 +541,7 @@ function ResearchCard({
                     <Avatar className="h-8 w-8">
                       {f.avatarBase64
                         ? <AvatarImage src={toImageSrc(f.avatarBase64)} />
-                        : <AvatarFallback>{initials(f.name, f.username)}</AvatarFallback>}
+                        : <AvatarFallback>{initials(f.name, f.username ?? null)}</AvatarFallback>}
                     </Avatar>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium truncate">

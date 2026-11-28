@@ -286,7 +286,7 @@ export const NUTRITION_TOOLS = [
       } else {
         if (!explicit && !str(input.name)) throw new Error('Tell me what you ate.');
         // Numbers the user gave: clamp only (a partial set, like calories alone, is normal).
-        const safe = sanitizeMealMacros({ calories: numOr(input.calories, 0), proteinG: numOr(input.proteinG, 0), carbsG: numOr(input.carbsG, 0), fatG: numOr(input.fatG, 0) }, { atwater: false });
+        const safe = sanitizeMealMacros({ calories: numOr(input.calories, 0) ?? 0, proteinG: numOr(input.proteinG, 0) ?? 0, carbsG: numOr(input.carbsG, 0) ?? 0, fatG: numOr(input.fatG, 0) ?? 0 }, { atwater: false });
         meal = { date, name: str(input.name) || str(input.description) || 'Meal', mealType: slotOf(input.mealType, ctx.tz), calories: safe.calories, proteinG: safe.proteinG, carbsG: safe.carbsG, fatG: safe.fatG, source: 'agent-manual' };
         // Their macros, but still the food's micronutrients (20 Oct: "homemade noodles…" with
         // the user's own numbers saved every micro as 0). Scaled to their calories.

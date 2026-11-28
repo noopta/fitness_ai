@@ -439,8 +439,10 @@ export const PROGRAM_TOOLS = [
       const p = await transcribeCoachProgram({ text: str(input.program), coach: 'Anakin · research-based rehab' });
       if (!p.phases.length) return { error: 'Couldn’t read a program in that — write it as phases, days and exercises with sets × reps.', unclear: p.unclear };
       // Opens on the phase they're in, "daily" is every day, and every entry is a dose — or it goes back to be rewritten.
-      p.phases = fromCurrentWeek(p.phases, week).map((ph) => ({ ...ph, trainingDays: expandDaily(ph.trainingDays) }));
-      const notYet = prescriptionProblem(p.phases, week);
+      // The rehab helpers take loose phase/day shapes (index signatures); CoachPhase is a closed interface, same fields.
+      type RehabPhases = Parameters<typeof prescriptionProblem>[0];
+      p.phases = fromCurrentWeek(p.phases as unknown as RehabPhases, week).map((ph) => ({ ...ph, trainingDays: expandDaily(ph.trainingDays) })) as unknown as typeof p.phases;
+      const notYet = prescriptionProblem(p.phases as unknown as RehabPhases, week);
       if (notYet) return { error: notYet, week };
       // Saved like a coach's program: faithful, and never auto-progressed (proposalService skips source 'coach').
       const program = { ...toSavedProgram(p, { goal: `${meta.area} rehab` }), rehab: meta, sourceText: str(input.program).slice(0, 20_000) };

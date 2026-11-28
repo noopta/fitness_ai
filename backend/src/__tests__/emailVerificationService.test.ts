@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
     upsert: vi.fn(),
     update: vi.fn(),
   },
-  sendEmail: vi.fn(async () => ({ sent: true, provider: 'sendgrid' as const })),
+  sendEmail: vi.fn(async (_msg: any): Promise<{ sent: boolean; provider: 'sendgrid' | null; reason?: string }> => ({ sent: true, provider: 'sendgrid' })),
 }));
 
 vi.mock('@prisma/client', () => {
@@ -65,7 +65,7 @@ describe('requestCode', () => {
     expect(ttlMs).toBeLessThan((CODE_TTL_MINUTES + 1) * 60_000);
 
     // The mail body must contain the 6-digit code in plain form.
-    const mailArg = mocks.sendEmail.mock.calls[0][0];
+    const mailArg = mocks.sendEmail.mock.calls[0]![0];
     expect(mailArg.to).toBe(EMAIL);
     expect(mailArg.subject).toMatch(/\d{6}/);
   });

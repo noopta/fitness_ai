@@ -12,6 +12,7 @@ vi.mock('../services/llmService.js', () => ({
 const { enrichMealDetailHybrid } = await import('../services/nutritionEnrichmentService.js');
 
 const detail = (nutrients: Record<string, number>) => ({
+  nutrientMap: {} as Record<string, number>,
   name: 'Chicken shawarma with rice',
   calories: 617, proteinG: 42, carbsG: 61, fatG: 19,
   mealType: 'lunch' as const, confidence: 'high' as const, notes: '',

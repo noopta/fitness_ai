@@ -63,7 +63,7 @@ export function resetUser() {
 // ─── Screen tracking ──────────────────────────────────────────────────────────
 
 export function trackScreen(screenName: string, properties?: Record<string, unknown>) {
-  posthog.screen(screenName, properties);
+  posthog.screen(screenName, properties as Parameters<typeof posthog.screen>[1]);
 }
 
 // ─── Page time tracking ───────────────────────────────────────────────────────
@@ -237,7 +237,7 @@ export const Analytics = {
 
   // ── Coach — Life Happened ─────────────────────────────────────────────────
   lifeHappenedSubmitted: (disruptionType?: string) =>
-    posthog.capture('life_happened_submitted', { disruption_type: disruptionType }),
+    posthog.capture('life_happened_submitted', disruptionType ? { disruption_type: disruptionType } : {}),
 
   // ── Coach — Workouts ──────────────────────────────────────────────────────
   workoutLogged: (props: {

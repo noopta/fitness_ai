@@ -101,13 +101,14 @@ describe('log tools put the log on the day the user named', () => {
     expect(JSON.parse(saved[0].logTrace)).toMatchObject({ basis: 'context' });
   });
 
-  it('two days named and the model picked neither: nothing saved, the model asks', async () => {
+  // Contract since 5141f30: dates are inferred, never asked; two days named = the latest of them.
+  it('two days named and the model picked neither: it goes on the latest named day, no question', async () => {
     vi.setSystemTime(new Date('2026-10-27T17:31:00Z'));
     turn('Monday I lifted and Sunday I ran 5k', '2026-10-27T17:30:50Z');
     const r: any = await tool('log_conditioning').execute({ activity: 'Run', minutes: 30, date: '2026-10-27' }, U);
-    expect(r.logged).toBeNull();
-    expect(r.ask).toMatch(/Ask which day/);
-    expect(saved).toHaveLength(0);
+    expect(r.ask).toBeUndefined();
+    expect(saved).toHaveLength(1);
+    expect(r.date).toBe('2026-10-26');
   });
 });
 

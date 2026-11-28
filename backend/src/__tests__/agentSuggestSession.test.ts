@@ -42,6 +42,9 @@ const RECENT = [
 ];
 
 beforeEach(() => {
+  // Rest-day logic compares the fixtures' dates with today: pin today to the day after the last fixture.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-05T15:00:00Z'));
   Object.values(mocks).forEach((m) => Object.values(m).forEach((fn: any) => fn.mockReset()));
   adapt.lastForExercises.mockReset().mockResolvedValue([]);
   flags.on = true;

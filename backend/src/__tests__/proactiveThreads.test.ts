@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@prisma/client', async () => ({ PrismaClient: (await import('./helpers/memPrisma.js')).PrismaClient }));
 vi.mock('../services/cacheService.js', () => ({ cacheDelete: vi.fn(), cacheClearByPrefix: vi.fn(), cacheGet: vi.fn(), cacheSet: vi.fn(), cacheMarkStale: vi.fn() }));
 
+import type * as TT from '../proactive/threads.js';
 const T = await import('../proactive/threads.js');
 
 const transcript = [
@@ -12,7 +13,7 @@ const transcript = [
   'Got a fight coming up, amateur, Nov 22.',
   'Should I take creatine during the cut?',
 ];
-const row = (over: Partial<T.ThreadRow>): T.ThreadRow => ({
+const row = (over: Partial<TT.ThreadRow>): TT.ThreadRow => ({
   id: 't', userId: 'u1', kind: 'symptom', title: 'Left elbow on heavy rows', status: 'watching', sourceQuote: transcript[0], sourceAt: new Date('2026-10-08T10:00:00Z'), sourceRole: 'user',
   read: 'Quiet 3 weeks', checkBackAt: '2026-11-06', eventDate: null, affectsJson: '["rows","curls"]', metricJson: null, historyJson: '[]', raisedCount: 0, ignoredCount: 0, lastRaisedAt: null, mutedUntil: null,
   resolution: null, resolvedAt: null, createdAt: new Date('2026-10-08T10:00:00Z'), updatedAt: new Date(), ...over,

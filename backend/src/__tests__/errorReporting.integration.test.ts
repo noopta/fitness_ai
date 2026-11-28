@@ -12,7 +12,7 @@ const alertServerError = vi.fn(async () => {});
 const captureException = vi.fn();
 
 vi.mock('../services/errorAlertService.js', () => ({
-  alertServerError: (...a: any[]) => alertServerError(...a),
+  alertServerError: (...a: any[]) => (alertServerError as any)(...a),
 }));
 vi.mock('../services/posthogClient.js', () => ({
   default: { captureException: (...a: any[]) => captureException(...a) },

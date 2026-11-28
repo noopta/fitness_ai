@@ -99,11 +99,11 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   scroll: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xxl },
   title: { fontSize: 32, fontWeight: fontWeight.bold, color: colors.foreground, letterSpacing: -0.8, lineHeight: 36, marginBottom: 6 },
-  subtitle: { fontSize: fontSize.md, color: colors.mutedForeground, marginBottom: spacing.xl, lineHeight: 22 },
+  subtitle: { fontSize: fontSize.base, color: colors.mutedForeground, marginBottom: spacing.xl, lineHeight: 22 },
   input: { marginBottom: spacing.md },
   error: { fontSize: fontSize.sm, color: colors.destructive ?? '#b91c1c', marginBottom: spacing.md },
   pill: { height: 52, borderRadius: radius.full ?? 999, backgroundColor: colors.foreground, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
-  pillText: { color: colors.background, fontSize: fontSize.md, fontWeight: fontWeight.semibold },
+  pillText: { color: colors.background, fontSize: fontSize.base, fontWeight: fontWeight.semibold },
   link: { alignItems: 'center', paddingVertical: spacing.md },
   muted: { fontSize: fontSize.sm, color: colors.mutedForeground },
 });

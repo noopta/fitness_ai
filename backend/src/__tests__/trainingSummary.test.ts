@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   wellnessCheckin: { findFirst: vi.fn() },
   agentMemory: { findUnique: vi.fn() },
   adaptationProposal: { findMany: vi.fn() },
+  // Context build checks recent messages for an allergy question.
+  agentConversation: { findUnique: vi.fn(async () => null) },
 }));
 const flags = vi.hoisted(() => ({ freestyle: false, logAdaptation: false, phase: false }));
 vi.mock('@prisma/client', () => ({ PrismaClient: vi.fn(function (this: any) { Object.assign(this, mocks); }) }));

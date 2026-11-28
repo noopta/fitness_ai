@@ -203,13 +203,13 @@ export async function listManualPayouts(affiliateId: string) {
   const payouts = rows.map(serializeManualPayout).sort(
     (a: any, b: any) => Date.parse(b.paidAt ?? b.createdAt) - Date.parse(a.paidAt ?? a.createdAt),
   );
-  return { payouts, totals: totalsOf(rows) };
+  return { payouts, totals: totalsOf(rows as Array<{ status: string; amountCents: number }>) };
 }
 
 /** Totals for the dashboard tile. Never fails the dashboard. */
 export async function manualPayoutTotals(affiliateId: string) {
   try {
-    return totalsOf(await repo.listManualPayoutRows(affiliateId));
+    return totalsOf((await repo.listManualPayoutRows(affiliateId)) as Array<{ status: string; amountCents: number }>);
   } catch (err: any) {
     console.error('[affiliates] manual payout totals failed:', err?.message ?? err);
     return { paidCents: 0, pendingCents: 0 };

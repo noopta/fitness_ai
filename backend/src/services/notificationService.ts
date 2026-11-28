@@ -237,7 +237,7 @@ export async function runNightlyNotifications(): Promise<void> {
           const phases = program.phases || [];
           let totalDays = 0;
           for (const phase of phases) {
-            const trainingDays: Array<{ day: string; focus: string }> = phase.trainingDays || [];
+            const trainingDays: Array<{ day: string; focus: string; exercises?: unknown[] }> = phase.trainingDays || [];
             const phaseDays = (phase.durationWeeks || 1) * 7;
             if (dayOffset < totalDays + phaseDays) {
               const dayInWeek = dayOffset % 7;

@@ -6,7 +6,7 @@ import express from 'express';
 import request from 'supertest';
 
 const store = vi.hoisted(() => ({ users: [] as any[], posts: [] as any[], subs: [] as any[] }));
-const mail = vi.hoisted(() => ({ sendEmail: vi.fn(async () => ({ sent: true, provider: 'sendgrid' as const })) }));
+const mail = vi.hoisted(() => ({ sendEmail: vi.fn(async (_msg: any): Promise<{ sent: boolean; provider: 'sendgrid' | null; reason?: string }> => ({ sent: true, provider: 'sendgrid' })) }));
 
 vi.mock('@prisma/client', () => ({
   PrismaClient: vi.fn(function (this: any) {
