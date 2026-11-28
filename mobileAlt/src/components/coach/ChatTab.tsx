@@ -12,7 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fontSize, fontWeight, spacing, radius } from '../../constants/theme';
 import { KeyboardAvoider } from '../ui/KeyboardAvoider';
-import { coachApi, getToken } from '../../lib/api';
+import { coachApi, getToken, API_BASE } from '../../lib/api';
 import { Analytics } from '../../lib/analytics';
 import { recoverAgentReply } from '../../lib/agentRecovery';
 import { invalidateCache } from '../../lib/cache';
@@ -44,7 +44,6 @@ const MUTATING_AGENT_TOOLS = new Set([
   'log_wellness',
 ]);
 
-const API_BASE = 'https://api.airthreads.ai/api';
 
 // Shape of the proposal the agent returns. Discriminated union — new kinds
 // added on the backend can be ignored gracefully (we just don't render

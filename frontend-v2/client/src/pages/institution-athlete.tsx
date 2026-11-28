@@ -6,8 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Building2, MessageCircle, Loader2, UserRound } from 'lucide-react';
 import { authFetch } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 interface CoachInfo {
   id: string;

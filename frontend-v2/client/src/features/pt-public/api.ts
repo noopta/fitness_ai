@@ -2,8 +2,9 @@
 // cookies, no Authorization header — nothing here may carry an Axiom session.
 
 import { createPublicApi, PersonalTrainingApiError, type Fetcher } from '@axiom/personal-training-core';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-export const API_BASE: string = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+export const API_BASE: string = API_BASE_URL;
 
 export function makePublicFetcher(opts: { base?: string; fetchImpl?: typeof fetch } = {}): Fetcher {
   const base = opts.base ?? API_BASE;

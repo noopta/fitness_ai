@@ -8,8 +8,9 @@ import { PRO_PRICE, AUTO_RENEW_DISCLOSURE } from '@/lib/pricing';
 import { checkoutBody } from '@/lib/checkout';
 import { getStoredReferralCode } from '@/lib/referral';
 import { ReferralCodeField } from '@/components/ReferralCodeField';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 const PRICE = PRO_PRICE;
 
 function applePayAvailable(): boolean {

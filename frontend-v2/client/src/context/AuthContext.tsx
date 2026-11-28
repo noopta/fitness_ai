@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 const AUTH_BASE = API_BASE.replace(/\/api$/, '');
 
 export interface InstitutionMembership {

@@ -7,6 +7,7 @@ import {
   createPortalApi, createPortalApiExtra, estimateMealPath, PersonalTrainingApiError,
   type Fetcher, type MealEstimate, type PortalApi,
 } from '@axiom/personal-training-core';
+import { API_BASE_URL } from '@/lib/apiBase';
 
 /** A meal photo read into editable numbers. Nothing is logged by this call. */
 type EstimateApi = { estimateMeal: (imageBase64: string, mimeType?: string) => Promise<{ estimate: MealEstimate }> };
@@ -14,7 +15,7 @@ type EstimateApi = { estimateMeal: (imageBase64: string, mimeType?: string) => P
 /** Everything the portal calls: the base routes plus intake, meals, the program, paying and booking. */
 export type FullPortalApi = PortalApi & ReturnType<typeof createPortalApiExtra> & EstimateApi;
 
-export const API_BASE: string = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+export const API_BASE: string = API_BASE_URL;
 
 /** The link was never valid, or the trainer revoked it. */
 export function isInactiveLinkError(err: unknown): boolean {

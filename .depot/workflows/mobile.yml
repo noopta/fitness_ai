@@ -55,6 +55,7 @@ jobs:
       - name: Push OTA → dev
         working-directory: mobileAlt
         env:
+          EXPO_PUBLIC_API_URL: https://api.airthreads.ai/dev/api
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_SKIP_AUTO_FINGERPRINT: '1'
         run: |
@@ -84,6 +85,7 @@ jobs:
       - name: Push OTA → production
         working-directory: mobileAlt
         env:
+          EXPO_PUBLIC_API_URL: https://api.airthreads.ai/api
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_SKIP_AUTO_FINGERPRINT: '1'
         run: |
@@ -121,6 +123,7 @@ jobs:
       - name: Push OTA → production (iOS)
         working-directory: mobileAlt
         env:
+          EXPO_PUBLIC_API_URL: https://api.airthreads.ai/api
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_SKIP_AUTO_FINGERPRINT: '1'
         run: |

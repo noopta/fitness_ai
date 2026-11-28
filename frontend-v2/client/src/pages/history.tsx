@@ -8,8 +8,9 @@ import { useAuth } from '@/context/AuthContext';
 import { Loader2, History, ArrowRight, Dumbbell, ChevronRight, Share2 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { authFetch } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 interface HistorySession {
   id: string;

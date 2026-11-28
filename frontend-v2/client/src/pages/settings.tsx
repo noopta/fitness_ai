@@ -23,8 +23,9 @@ import { getStoredReferralCode } from '@/lib/referral';
 import { ReferralCodeField } from '@/components/ReferralCodeField';
 import { authFetch } from '@/lib/api';
 import { useUnits, type UnitPreference } from '@/lib/units';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 export default function SettingsPage() {
   const { user, logout, consent, updateConsent, clearSession } = useAuth();

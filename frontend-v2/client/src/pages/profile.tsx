@@ -10,8 +10,9 @@ import { UserPlus, MessageCircle, Settings, Users, Loader2, UserCheck, Clock } f
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 interface ProfileData {
   user: {

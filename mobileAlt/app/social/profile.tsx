@@ -5,12 +5,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getToken, socialApi } from '../../src/lib/api';
+import { getToken, socialApi, API_BASE } from '../../src/lib/api';
 import { userSafetyMenu } from '../../src/lib/moderation';
 import { ContributionGraph } from '../../src/components/ContributionGraph';
 import { colors, fontSize, fontWeight, radius, spacing } from '../../src/constants/theme';
 
-const API_BASE = 'https://api.airthreads.ai/api';
 
 interface ProfileUser {
   id: string;

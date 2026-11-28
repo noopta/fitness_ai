@@ -7,6 +7,7 @@
 
 import { useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { API_BASE_URL } from '@/lib/apiBase';
 
 export type UnitPreference = 'metric' | 'imperial';
 
@@ -48,7 +49,7 @@ export function toKg(value: number | null | undefined, pref: UnitPreference): nu
   return pref === 'metric' ? value : lbToKg(value);
 }
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 /**
  * Bind unit helpers to the logged-in user's preference. `setUnit` persists the

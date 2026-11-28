@@ -9,8 +9,9 @@ import { CoachSources, CoachUpgradeCta } from '@/components/CoachSources';
 import { CoachMarkdown } from '@/components/CoachMarkdown';
 import { WebAnalytics } from '@/lib/analytics';
 import { MedicalDisclaimer } from '@/components/MedicalDisclaimer';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 interface Message {
   role: 'user' | 'assistant';

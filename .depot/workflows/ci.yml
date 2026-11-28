@@ -79,6 +79,8 @@ jobs:
       # No `test` script in mobileAlt yet — typecheck-only for now.
       - name: Type check
         run: npx tsc --noEmit
+      - name: API base per environment
+        run: node scripts/check-api-base.js
 
   # ── Frontend (Vite web app) ──────────────────────────────────────────────
   # Blocking since 2026-11-28: type errors and failing web tests stop the merge.

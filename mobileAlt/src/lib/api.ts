@@ -9,7 +9,8 @@ if (Platform.OS !== 'web') {
   SecureStore = require('expo-secure-store');
 }
 
-export const API_BASE = 'https://api.airthreads.ai/api';
+import { API_BASE } from './apiBase';
+export { API_BASE };
 const TOKEN_KEY = 'liftoff_auth_token';
 
 /**

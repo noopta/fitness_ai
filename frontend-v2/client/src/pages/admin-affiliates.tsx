@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { AdminAffiliateExtras } from '@/components/AdminAffiliateExtras';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API = API_BASE_URL;
 
 interface Affiliate {
   id: string;

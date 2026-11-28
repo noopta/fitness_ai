@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
-import { getToken } from '../lib/api';
+import { getToken, API_BASE } from '../lib/api';
 import { colors, fontSize, fontWeight, radius, spacing } from '../constants/theme';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -111,7 +111,7 @@ export const ContributionGraph = React.memo(function ContributionGraph({ userId 
       try {
         const token = await getToken();
         const url =
-          'https://api.airthreads.ai/api/activity/heatmap' +
+          `${API_BASE}/activity/heatmap` +
           (userId ? `?userId=${encodeURIComponent(userId)}` : '');
 
         const res = await fetch(url, {

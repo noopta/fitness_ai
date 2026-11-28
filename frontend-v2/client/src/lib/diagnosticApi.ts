@@ -7,8 +7,9 @@ import type {
   Verdict,
 } from '@axiom/diagnostic-core';
 import { authFetch } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 const base = (id: string) => `${API_BASE}/lift-diagnostics/${id}`;
 
 async function json<T>(res: Response): Promise<T> {

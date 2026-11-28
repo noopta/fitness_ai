@@ -1,8 +1,9 @@
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/api';
 import { getStoredReferralCode, normaliseReferralCode } from '@/lib/referral';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 /**
  * Start a Stripe Checkout session via `/payments/create-checkout` and redirect

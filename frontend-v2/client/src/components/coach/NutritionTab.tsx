@@ -15,8 +15,9 @@ import { ProteinCelebration } from './ProteinCelebration';
 import { ProgressShareModal } from './ProgressShareModal';
 import { Share2 } from 'lucide-react';
 import { WebAnalytics } from '@/lib/analytics';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 interface NutritionLog {
   id: string;

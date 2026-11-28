@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Navbar } from '@/components/Navbar';
 import { MedicalDisclaimer } from '@/components/MedicalDisclaimer';
 import { Loader2, Shield, CheckCircle2, Target, Sparkles, ArrowRight } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 function formatLiftName(id: string): string {
   return id.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');

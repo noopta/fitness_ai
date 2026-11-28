@@ -7,8 +7,9 @@ import {
   cad, PAYOUT_KIND_LABELS, PLAN_LABELS, TRAINER_STATUS_LABELS,
   type PersonalTerms, type AutoSignup,
 } from '@/components/AffiliateExtras';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API = API_BASE_URL;
 
 async function adminJson(path: string, method = 'GET', body?: unknown) {
   const res = await fetch(`${API}${path}`, {

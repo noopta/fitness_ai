@@ -21,8 +21,9 @@ import { Navbar } from "@/components/Navbar";
 import { SEO } from "@/components/SEO";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { useAuth } from "@/context/AuthContext";
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || "https://api.airthreads.ai:4009/api";
+const API_BASE = API_BASE_URL;
 export const PT_ROSTER_PATH = "/personal-training/clients";
 
 // ─── Form model ──────────────────────────────────────────────────────────────

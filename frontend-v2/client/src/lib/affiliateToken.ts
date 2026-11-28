@@ -1,9 +1,10 @@
+import { API_BASE_URL } from '@/lib/apiBase';
 // Affiliate invite token = the affiliate's credential. It travels only in the
 // X-Affiliate-Token header (never a query string, which leaks into logs,
 // Referer headers and browser history) and lives in sessionStorage so it does
 // not outlive the tab.
 
-const API = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API = API_BASE_URL;
 const KEY = 'affiliateToken';
 
 export function getAffiliateToken(): string {

@@ -4,8 +4,9 @@
 
 import { createApi, createEventParser, PersonalTrainingApiError, type Fetcher } from '@axiom/personal-training-core';
 import { authFetch } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/apiBase';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 /**
  * Tells the API this client can draw the "Not joined" status. A query

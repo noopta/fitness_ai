@@ -1,9 +1,10 @@
+import { API_BASE_URL } from '@/lib/apiBase';
 // Affiliate referral codes on the web. Affiliates tell people to type their
 // code (e.g. SAEED10) at checkout; a ?ref= link only pre-fills it. The code
 // lives in localStorage `axiom_referral` so it survives sign-up and travels
 // into POST /payments/create-checkout (which applies 20% off for life + a
 // 30-day trial) and POST /auth/register (stored as referredByCode).
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.airthreads.ai:4009/api';
+const API_BASE = API_BASE_URL;
 
 export const REFERRAL_STORAGE_KEY = 'axiom_referral';
 const CODE_RE = /^[A-Z0-9_-]{2,32}$/;
