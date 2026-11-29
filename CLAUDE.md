@@ -108,7 +108,8 @@ SQLite via Prisma. Schema at `backend/prisma/schema.prisma`. Key models:
 ### Source control and CI/CD: Entire, not GitHub (since 2026-11-28)
 - The repo lives on Entire: remote `entire` = `et/axiom-training/axiom`. Push there, not to GitHub `origin`. `git-remote-entire` needs `~/.local/bin` on PATH.
 - Changes merge through Entire trails (`entire trail create`, `entire trail merge`); `main` accepts only server-side merges once setup is done.
-- CI/CD runs on Depot CI from `.depot/workflows/` (CI on every push, Deploy after green CI on main, Mobile OTA on main/dev/backport). `.github/workflows/` is legacy and goes away once Depot is connected.
+- CI/CD runs on Depot CI from `.depot/workflows/` (CI on every push, Deploy after green CI on main, Mobile OTA on main/dev/backport). The old GitHub Actions workflows are disabled (`.github/workflows/*.yml.disabled`).
+- GitHub `main` (noopta/fitness_ai, which Jam reads) is a read-only copy: `axiom-github-sync.timer` fast-forwards it to Entire's `main` every 5 minutes (`scripts/github-sync.sh`, installed as `/usr/local/bin/axiom-github-sync`). It runs from its own hook-less clone, never pushes over GitHub-only commits, and refuses while an active GitHub workflow is on `main`. Never push to GitHub by hand from a clone with Entire's hooks: they upload agent transcripts on push.
 - One-time setup that needs a human: `scripts/entire-cicd-setup.sh`.
 
 ### Security hardening per feature (Compound Security plugin)

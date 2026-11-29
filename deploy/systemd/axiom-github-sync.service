@@ -1,0 +1,15 @@
+# Fast-forward GitHub's main (noopta/fitness_ai, read by Jam) to Entire's main.
+# Installed by: sudo install -m 755 scripts/github-sync.sh /usr/local/bin/axiom-github-sync
+#               sudo install -m 644 deploy/systemd/axiom-github-sync.* /etc/systemd/system/
+#               sudo systemctl daemon-reload && sudo systemctl enable --now axiom-github-sync.timer
+[Unit]
+Description=Sync GitHub main from Entire main (fast-forward only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/bin/bash /usr/local/bin/axiom-github-sync
+Nice=10
+TimeoutStartSec=300
