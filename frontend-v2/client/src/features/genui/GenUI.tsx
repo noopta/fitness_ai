@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { A2UIProvider, A2UIRenderer, useA2UI } from '@copilotkit/a2ui-renderer';
 import { A2UI_VERSION, cardToSurface, toA2uiMessages } from '@axiom/genui-core';
 import { axiomCatalog, axiomSurfaceStyle, GenUICardContext } from './catalog';
-import { runCardAction } from './agui';
+import { runCardAction, runCardUndo } from './agui';
 import type { A2uiUserAction, SurfaceActivity } from './flag';
 
 /** Wrap the chat: taps on open-form surfaces go to `onAction`; declarative card actions run here. */
@@ -23,12 +23,13 @@ export function GenUIProvider({ onAction, children }: { onAction: (a: A2uiUserAc
 
 function CardActions({ children }: { children: ReactNode }) {
   const { processMessages } = useA2UI();
-  const act = async (cardId: string, actionId: string) => {
-    const card = await runCardAction(cardId, actionId);
+  const redraw = (card: any) => {
     const s = cardToSurface(card);
     processMessages([{ version: A2UI_VERSION, deleteSurface: { surfaceId: s.surfaceId } }, ...toA2uiMessages(s)]);
   };
-  return <GenUICardContext.Provider value={{ act }}>{children}</GenUICardContext.Provider>;
+  const act = async (cardId: string, actionId: string) => redraw(await runCardAction(cardId, actionId));
+  const undo = async (cardId: string) => redraw(await runCardUndo(cardId));
+  return <GenUICardContext.Provider value={{ act, undo }}>{children}</GenUICardContext.Provider>;
 }
 
 export function GenUISurfaces({ surfaces }: { surfaces?: SurfaceActivity[] }) {

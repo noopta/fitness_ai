@@ -13,8 +13,16 @@ import {
 } from './widgets';
 
 /** What a declarative card needs from the page: run one of its actions. */
-export interface GenUICardActions { act: (cardId: string, actionId: string) => Promise<void> }
-export const GenUICardContext = createContext<GenUICardActions>({ act: async () => {} });
+export interface GenUICardActions { act: (cardId: string, actionId: string) => Promise<void>; undo: (cardId: string) => Promise<void> }
+export const GenUICardContext = createContext<GenUICardActions>({ act: async () => {}, undo: async () => {} });
+
+/** Same rule as agent-ui-core's undoOpen: a change id and a window still open (24 h logs/settings, 30 s deletes). */
+export function undoOpen(card: any, now = Date.now()): boolean {
+  const s = card?.state;
+  if (!s?.changeId || !s.undoUntil) return false;
+  if (!['applied', 'deleted', 'sent', 'posted', 'live'].includes(s.status)) return false;
+  return new Date(s.undoUntil).getTime() > now;
+}
 
 const text = (v: unknown) => (v == null ? '' : typeof v === 'object' ? '' : String(v));
 const lit = z.union([z.string(), z.number()]);
@@ -69,8 +77,9 @@ function Spark({ points }: { points: number[] }) {
 
 /** The declarative path: a server card, drawn with the v2 card blocks it carries. */
 export function AxiomCardView({ card }: { card: any }) {
-  const { act } = useContext(GenUICardContext);
+  const { act, undo } = useContext(GenUICardContext);
   const live = !card.state || card.state.status === 'live';
+  const canUndo = !live && undoOpen(card);
   return (
     <div className="flex flex-col gap-3.5 border-y border-zinc-200 py-3.5" data-axiom-card={card.id}>
       {card.meta?.label ? <span className="text-[13px] leading-[18px] text-zinc-500">{card.meta.label}</span> : null}
@@ -87,6 +96,13 @@ export function AxiomCardView({ card }: { card: any }) {
         ))}</dl>
       ) : null}
       {card.why || card.note ? <p className="text-[13px] leading-[19.5px] text-zinc-500">{card.why ?? card.note}</p> : null}
+      {/* What a destructive action removes: often the only place the item is named (delete_meal). */}
+      {Array.isArray(card.lose?.items) && card.lose.items.length ? (
+        <div className="flex flex-col gap-1" data-card-lose>
+          <ul className="m-0 list-none p-0">{card.lose.items.map((it: string, i: number) => <li key={i} className="text-[15px] leading-[21.75px]">{it}</li>)}</ul>
+          {card.lose.keep ? <p className="m-0 text-[13px] text-zinc-500">{card.lose.keep}</p> : null}
+        </div>
+      ) : null}
       {live && Array.isArray(card.actions) && card.actions.length ? (
         <div className="flex items-center gap-5">
           {card.actions.filter((a: any) => !a.client).map((a: any, i: number) => (
@@ -95,7 +111,12 @@ export function AxiomCardView({ card }: { card: any }) {
           ))}
         </div>
       ) : null}
-      {!live && card.state?.line ? <span className="text-[13px] font-semibold">{card.state.line}</span> : null}
+      {!live && card.state?.line ? (
+        <div className="flex items-center gap-4">
+          <span className="text-[13px] font-semibold">{card.state.line}</span>
+          {canUndo ? <button type="button" onClick={() => void undo(card.id)} className="min-h-11 text-[13px] font-semibold text-[#A51C30]">Undo</button> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

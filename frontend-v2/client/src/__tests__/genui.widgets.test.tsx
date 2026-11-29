@@ -140,7 +140,7 @@ describe('widget primitives through CopilotKit', () => {
     const card = { id: 'c1', fn: 'NUT-01', pattern: 'logged', rule: 'log_undo', meta: { label: 'Logged · Lunch' }, rows: [{ key: 'Chicken burrito bowl', value: '690 kcal' }],
       macros: { rows: [{ macro: 'protein', have: 38, add: 46, goal: 180 }, { macro: 'fat', have: 40, add: 40, goal: 70 }] }, state: { status: 'live' } };
     const s = cardToSurface(card);
-    render(<GenUICardContext.Provider value={{ act: async () => {} }}><A2UIProvider catalog={axiomCatalog}><Surfaces messages={toA2uiMessages(s)} ids={[s.surfaceId]} /></A2UIProvider></GenUICardContext.Provider>);
+    render(<GenUICardContext.Provider value={{ act: async () => {}, undo: async () => {} }}><A2UIProvider catalog={axiomCatalog}><Surfaces messages={toA2uiMessages(s)} ids={[s.surfaceId]} /></A2UIProvider></GenUICardContext.Provider>);
     expect(await screen.findByLabelText('Protein: 84 of 180 g, 46 from this meal, 96 g left')).toBeInTheDocument();
     expect(screen.getByLabelText('Fat: 80 of 70 g, 40 from this meal, 10 g over')).toBeInTheDocument();
     expect(screen.getByText('This meal')).toBeInTheDocument();
