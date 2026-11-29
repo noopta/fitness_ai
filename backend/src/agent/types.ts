@@ -120,6 +120,10 @@ export interface UserContext {
   safety?: string | null;
   /** The gut and nutrition questions, when started and not finished. */
   nutritionQuestions?: string | null;
+  /** Materialized Living AthleteProfile block (Phase 4, KV-cached in stable prefix). */
+  athleteProfile?: string | null;
+  /** Query-conditioned older memory facts recalled for this specific message (Phase 4 warm layer). */
+  recalledMemories?: string[];
 }
 
 /** Structured proposal returned by a non-persisting tool (e.g.
@@ -166,4 +170,13 @@ export interface AgentTurnResult {
   proposal?: AgentProposal;
   /** Contract-2 cards shown under the reply (server ids, max 3 + summary). */
   cards?: import('./cards/types.js').Card[];
+  /** Accumulated Anthropic token & prompt-cache usage across iterations (Phase 3A telemetry). */
+  usage?: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheCreationTokens: number;
+  };
+  /** Time to first streamed text delta in ms (streamAgentTurn only). */
+  ttftMs?: number;
 }

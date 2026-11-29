@@ -117,7 +117,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     mealEntries, nutritionLogs, nutritionPlans, savedFoods, recipes,
     posts, comments, reactions, friendships, sentMessages,
     diagnosticMessages, agentConversations, agentMessages, wellnessCheckins, activityLogs,
-    scheduleOverrides, adaptationProposals, diagnosticTurns, agentMemory, agentMemoryFacts, agentCards, agentChanges,
+    scheduleOverrides, adaptationProposals, diagnosticTurns, agentMemory, agentMemoryFacts, athleteProfiles, agentCards, agentChanges,
     groupMemberships, groupMessages, partnerWorkoutsRaw, savedArticles, featureUsage, institutionMemberships,
     ptClientProfiles, ptIntakes, ptGoals, ptMeasurements, ptContraindications, ptNutritionTargets,
     ptPrograms, ptCheckIns, ptReports, ptBookings, ptClientPlans, ptNotes, ptProgressPhotos, ptProspects,
@@ -159,6 +159,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     safeMany('diagnosticTurn', () => p.diagnosticTurn.findMany({ where: { session: { userId } } })),
     safeMany('agentMemory', () => p.agentMemory.findMany({ where: { userId } })),
     safeMany('agentMemoryFact', () => p.agentMemoryFact.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } })),
+    safeMany('athleteProfile', () => p.athleteProfile.findMany({ where: { userId } })),
     // What the coach showed and changed in chat, with each change's undo record.
     safeMany('agentCard', () => p.agentCard.findMany({
       where: { userId },
@@ -216,7 +217,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     },
     nutrition: { mealEntries, nutritionLogs, nutritionPlans, savedFoods, recipes },
     social: { posts, comments, reactions, friendships, sentMessages, groupMemberships, groupMessages, partnerWorkouts, institutionMemberships },
-    coaching: { diagnosticMessages, agentConversations, agentMessages, agentMemory, agentMemoryFacts, agentCards, agentChanges, wellnessCheckins, activityLogs, savedArticles, featureUsage },
+    coaching: { diagnosticMessages, agentConversations, agentMessages, agentMemory, agentMemoryFacts, athleteProfiles, agentCards, agentChanges, wellnessCheckins, activityLogs, savedArticles, featureUsage },
     heldByTrainers: {
       clientProfiles: ptClientProfiles, intakes: ptIntakes, goals: ptGoals, measurements: ptMeasurements,
       contraindications: ptContraindications, nutritionTargets: ptNutritionTargets, programs: ptPrograms,

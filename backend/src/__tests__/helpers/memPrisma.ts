@@ -72,7 +72,7 @@ export const MODELS = [
   'user', 'agentThread', 'proactiveEvent', 'chatPhoto', 'sessionFlag',
   'workoutLog', 'mealEntry', 'wellnessCheckin', 'bodyWeightLog',
   'agentConversation', 'agentMessage', 'agentCard', 'agentChange',
-  'agentMemory', 'agentMemoryFact', 'adaptationProposal',
+  'agentMemory', 'agentMemoryFact', 'athleteProfile', 'adaptationProposal',
   'exerciseNormalization', 'scheduleOverride', 'completedProgram',
 ];
 

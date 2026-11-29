@@ -30,9 +30,7 @@
 //    lever that re-opens the social surfaces.
 
 import OpenAI from 'openai';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../db.js';
 
 /** Master switch. Off by default so a deploy without an API key is inert. */
 const ENABLED = process.env.MODERATION_ENABLED !== 'false';

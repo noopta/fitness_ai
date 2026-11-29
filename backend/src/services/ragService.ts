@@ -10,7 +10,7 @@
 
 import OpenAI from 'openai';
 import { prisma } from '../db.js';
-import { buildHybridIndex, queryHybridIndex, type HybridIndex } from './research/hybridSearch.js';
+import { buildHybridIndex, queryHybridIndex, queryEmbeddingCache, encodeEmbeddingBlob, type HybridIndex } from './research/hybridSearch.js';
 
 let _openai: OpenAI | null = null;
 function getOpenAI(): OpenAI {
@@ -63,12 +63,19 @@ let refreshInFlight: Promise<HybridIndex<StoredChunk>> | null = null;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 async function buildChunkIndex(): Promise<HybridIndex<StoredChunk>> {
-  const rows = await prisma.knowledgeChunk.findMany({
-    select: { id: true, source: true, chapter: true, content: true, embedding: true },
-  });
+  let rows: any[];
+  try {
+    rows = await prisma.knowledgeChunk.findMany({
+      select: { id: true, source: true, chapter: true, content: true, embedding: true, embeddingBlob: true },
+    });
+  } catch {
+    rows = await prisma.knowledgeChunk.findMany({
+      select: { id: true, source: true, chapter: true, content: true, embedding: true },
+    });
+  }
   const built = await buildHybridIndex(
     rows,
-    (r) => r.embedding,
+    (r) => (r.embeddingBlob && r.embeddingBlob.byteLength >= 4 ? r.embeddingBlob : r.embedding),
     (r) => `${r.source} ${r.chapter ?? ''} ${r.content}`,
   );
   const slim: HybridIndex<StoredChunk> = {
@@ -121,9 +128,12 @@ export async function retrieveRelevantChunks(
     const index = await loadIndex();
     if (index.docs.length === 0) return [];
 
-    // Embed the query
-    const resp = await getOpenAI().embeddings.create({ model: EMBED_MODEL, input: query });
-    const queryVec = resp.data[0].embedding;
+    // Embed the query (LRU cached to avoid repeat embedding RTTs on similar questions)
+    let queryVec: number[] | Float32Array | null = queryEmbeddingCache.get('rag:book', query);
+    if (!queryVec) {
+      const resp = await getOpenAI().embeddings.create({ model: EMBED_MODEL, input: query });
+      queryVec = queryEmbeddingCache.set('rag:book', query, resp.data[0].embedding);
+    }
 
     const hits = queryHybridIndex(index, query, queryVec, topK);
     return hits.map((h) => ({

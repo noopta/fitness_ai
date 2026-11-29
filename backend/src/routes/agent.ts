@@ -15,8 +15,9 @@ import { track } from '../services/productEvents.js';
 import { runAgentTurn, streamAgentTurn, type AgentStreamEvent } from '../agent/loop.js';
 import { applyProposedWeek, getCurrentWeekSchedule } from './coach.js';
 import { readMemory } from '../agent/memory.js';
+import { readAthleteProfileSnapshot, updateAthleteProfileAfterTurn } from '../agent/athleteProfile.js';
 import { knownFacts } from '../agent/profile/coachProfile.js';
-import { loadTurn, loadStoredMessages, appendTurn, clearConversation } from '../agent/conversation.js';
+import { loadTurn, loadRecentMessages, appendTurn, clearConversation } from '../agent/conversation.js';
 import { cardRef, splitStored } from '../agent/cardNotes.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
 import { moderateText } from '../services/moderationService.js';
@@ -97,6 +98,7 @@ async function photosForTurn(userId: string, ids: string[] | undefined): Promise
 }
 function afterTurn(userId: string) {
   import('../proactive/threads.js').then((m) => m.extractThreadsLater(userId)).catch(() => {});
+  updateAthleteProfileAfterTurn(userId);
 }
 
 // POST /api/coach/agent — one agent turn. Conversation history is loaded +
@@ -107,7 +109,12 @@ router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, ai
     const sentAt = new Date().toISOString();
     const { message, resetConversation, photoIds } = turnSchema.parse(req.body);
     const userId = req.user!.id;
-    const mod = await moderateTurn(message, userId);
+    // Overlap moderation RTT with photo lookup and (when not resetting) turn loading.
+    const [mod, photos, preloadedTurn] = await Promise.all([
+      moderateTurn(message, userId),
+      photosForTurn(userId, photoIds),
+      resetConversation ? Promise.resolve(null) : loadTurn(userId, message),
+    ]);
     if (mod.blocked) return res.status(400).json({ error: mod.blocked, code: 'moderation_blocked' });
 
     // One turn at a time: a second send would run the same work twice.
@@ -116,8 +123,7 @@ router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, ai
     try {
     if (resetConversation) await clearConversation(userId);
     // `turn.message` leads with the note about the cards under the last reply.
-    const turn = await loadTurn(userId, message);
-    const photos = await photosForTurn(userId, photoIds);
+    const turn = preloadedTurn ?? await loadTurn(userId, message);
     if (photos.note) turn.message = `${photos.note}\n\n${turn.message}`;
 
     // Same card contract as the stream: v2 clients get server cards here too
@@ -163,7 +169,7 @@ router.get('/coach/agent/history', requireAuth, requireAgentAccess, async (req, 
   try {
     // The store now keeps months of chat; the screen shows the recent part (?limit=, default 100, max 500).
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
-    const stored = (await loadStoredMessages(req.user!.id)).slice(-limit);
+    const stored = await loadRecentMessages(req.user!.id, limit);
     // The client gets the card ids and fetches the cards (GET /coach/agent/cards?ids=).
     const messages = stored.map((m) => {
       const { text: content, cards } = m.role === 'assistant' ? splitStored(m) : { text: m.text, cards: [] };
@@ -183,11 +189,12 @@ router.get('/coach/agent/memory', requireAuth, requireAgentAccess, async (req, r
     // notes: what the agent saved from chat. profile: what the intake told us —
     // so the page isn't empty for a user who answered onboarding but hasn't
     // said anything the agent chose to remember yet.
-    const [notes, profile] = await Promise.all([
+    const [notes, profile, athleteProfile] = await Promise.all([
       readMemory(req.user!.id),
       knownFacts(req.user!.id).catch(() => []),
+      readAthleteProfileSnapshot(req.user!.id).catch(() => null),
     ]);
-    res.json({ notes, profile });
+    res.json({ notes, profile, ...(athleteProfile ? { athleteProfile } : {}) });
   } catch (err: any) {
     res.status(500).json({ error: err?.message ?? 'Failed to read memory' });
   }
@@ -249,7 +256,12 @@ router.post('/coach/agent/ag-ui', requireAuth, requireAgentAccess, requireAgentP
 async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>, protocol: 'legacy' | 'ag-ui', ids: { threadId?: string; runId?: string } = {}, onRefused?: () => Promise<void>) {
   const sentAt = new Date().toISOString();
   const userId = req.user!.id;
-  const mod = await moderateTurn(parsed.message, userId);
+  // Overlap OpenAI moderation RTT with photo fetch & bounded turn-history load.
+  const [mod, photos, preloadedTurn] = await Promise.all([
+    moderateTurn(parsed.message, userId),
+    photosForTurn(userId, parsed.photoIds),
+    parsed.resetConversation ? Promise.resolve(null) : loadTurn(userId, parsed.message),
+  ]);
   // A turn that never starts gives a consumed tap back (onRefused reopens its card).
   if (mod.blocked) { await onRefused?.(); return res.status(400).json({ error: mod.blocked, code: 'moderation_blocked' }); }
   const agui = protocol === 'ag-ui' ? new AguiEncoder(ids.threadId || `axiom-${userId}`, ids.runId || undefined) : null;
@@ -277,8 +289,7 @@ async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>
 
   try {
     if (parsed.resetConversation) await clearConversation(userId);
-    const turn = await loadTurn(userId, parsed.message);
-    const photos = await photosForTurn(userId, parsed.photoIds);
+    const turn = preloadedTurn ?? await loadTurn(userId, parsed.message);
     if (photos.note) turn.message = `${photos.note}\n\n${turn.message}`;
     // Contract 2 = agent-first cards (server ids, several per reply). Old
     // builds don't send the header and keep the single legacy card. AG-UI
@@ -288,8 +299,18 @@ async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>
     const result = await inRun(run, () => streamAgentTurn(userId, turn.message, send, { history: turn.history, cardContract, systemAddendum: mod.addendum }));
     await appendTurn(userId, parsed.message, result.reply, (result.cards ?? []).map(cardRef), photos.ids, sentAt);
     afterTurn(userId);
-    console.log(`[agent] stream user=${userId.slice(0, 8)} ms=${Date.now() - t0} protocol=${protocol} tools=${JSON.stringify((result as any).toolsUsed ?? [])}`);
-    track(userId, 'agent_turn', { ms: Date.now() - t0, tools: (result as any).toolsUsed ?? [], tool_count: ((result as any).toolsUsed ?? []).length, card_count: (result.cards ?? []).length, stream: true, protocol });
+    const u = result.usage;
+    console.log(`[agent] stream user=${userId.slice(0, 8)} ms=${Date.now() - t0}${result.ttftMs != null ? ` ttft=${result.ttftMs}ms` : ''} protocol=${protocol} tools=${JSON.stringify((result as any).toolsUsed ?? [])}${u ? ` in=${u.inputTokens} out=${u.outputTokens} cache_read=${u.cacheReadTokens} cache_create=${u.cacheCreationTokens}` : ''}`);
+    track(userId, 'agent_turn', {
+      ms: Date.now() - t0,
+      ...(result.ttftMs != null ? { ttft_ms: result.ttftMs } : {}),
+      ...(u ? { input_tokens: u.inputTokens, output_tokens: u.outputTokens, cache_read_tokens: u.cacheReadTokens, cache_creation_tokens: u.cacheCreationTokens } : {}),
+      tools: (result as any).toolsUsed ?? [],
+      tool_count: ((result as any).toolsUsed ?? []).length,
+      card_count: (result.cards ?? []).length,
+      stream: true,
+      protocol,
+    });
   } catch (err: any) {
     console.error('[agent] stream failed:', err?.message ?? err);
     track(userId, 'agent_turn_failed', { stream: true, protocol });
