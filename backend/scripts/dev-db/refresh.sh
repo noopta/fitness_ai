@@ -10,7 +10,14 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROD="${1:-/home/ubuntu/fitness_ai_repo/backend/prisma/dev.db}"
-OUT="${2:-/home/ubuntu/axiom-dev/backend/prisma/dev-sandbox.db}"
+# Same destination as deploy-dev: DEV_REPO_DIR and DEV_RUN_AS from the root-owned
+# /etc/axiom/deploy.conf (scripts/dev-user-setup.sh writes it), else the default checkout.
+DEPLOY_CONF="${DEPLOY_CONF:-/etc/axiom/deploy.conf}"
+conf_get() { grep -E "^$1=[A-Za-z0-9_./-]*$" "$DEPLOY_CONF" 2>/dev/null | tail -1 | cut -d= -f2-; }
+if [ -f "$DEPLOY_CONF" ] && [ "$(stat -c '%u' "$DEPLOY_CONF")" = 0 ] && [ $(( 0$(stat -c '%a' "$DEPLOY_CONF") & 022 )) = 0 ]; then
+  DEV_REPO_DIR="${DEV_REPO_DIR:-$(conf_get DEV_REPO_DIR)}"; DEV_RUN_AS="${DEV_RUN_AS:-$(conf_get DEV_RUN_AS)}"
+fi
+OUT="${2:-${DEV_REPO_DIR:-/home/ubuntu/axiom-dev}/backend/prisma/dev-sandbox.db}"
 LOGIN_FILE="${DEV_LOGIN_FILE:-$HOME/.config/axiom-dev/dev-login}"
 SERVICE="${DEV_SERVICE:-fitness-ai-dev.service}"
 SYSTEMCTL="${DEV_SYSTEMCTL:-sudo -n systemctl}"   # tests stub this
@@ -84,7 +91,12 @@ if $SYSTEMCTL is-active --quiet "$SERVICE" 2>/dev/null; then
   trap 'rm -f "$TMP" "$TMP-wal" "$TMP-shm" "$LOGIN_TMP"; $SYSTEMCTL start "$SERVICE" || true' EXIT
 fi
 rm -f "$OUT-wal" "$OUT-shm"
+# Keep the database owned by whoever runs the dev API (the dev user once
+# scripts/dev-user-setup.sh has run), so the service can still write it.
+want_owner="$(stat -c '%U:%G' "$OUT" 2>/dev/null || true)"
+[ -z "$want_owner" ] && [ -n "${DEV_RUN_AS:-}" ] && want_owner="$DEV_RUN_AS:$DEV_RUN_AS"
 mv -f "$TMP" "$OUT"
+if [ -n "$want_owner" ] && [ "$want_owner" != "$(id -un):$(id -gn)" ]; then ${DEV_CHOWN:-sudo -n chown} "$want_owner" "$OUT"; fi
 mv -f "$LOGIN_TMP" "$LOGIN_FILE"   # same directory as the old file: an atomic rename
 trap - EXIT
 # Mock history for the dev login (workouts, meals, weigh-ins, check-ins), written while the API is stopped.

@@ -56,3 +56,10 @@ UPDATE ChatPhoto SET blobKey = 'dev-scrubbed/' || id;
 
 -- Wearable OAuth tokens are encrypted with prod's key; dev can't use them anyway.
 UPDATE WearableConnection SET tokensEnc = '';
+-- Trainers' words about their clients: notes, report narratives, notifications, and the uploaded roster as uploaded.
+UPDATE PtNote SET body = '[scrubbed]';
+UPDATE PtReport SET narrative = '[scrubbed]';
+UPDATE PtNotification SET title = '[scrubbed]', body = '[scrubbed]';
+UPDATE PtImport SET fileName = 'scrubbed.xlsx', sheetsJson = '[]';
+-- Quarantined form videos: ContentFlag keeps their gs:// object path; dev must not.
+UPDATE ContentFlag SET excerpt = '' WHERE excerpt LIKE 'gs://%';

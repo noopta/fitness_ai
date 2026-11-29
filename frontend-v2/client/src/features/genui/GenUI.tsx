@@ -1,7 +1,7 @@
 // Surfaces under an assistant reply, rendered by CopilotKit's A2UI renderer
 // with the Axiom catalog. One A2UIProvider per chat; each surface is fed to
 // it once (a re-sent surface is deleted first, as A2UI requires).
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { A2UIProvider, A2UIRenderer, useA2UI } from '@copilotkit/a2ui-renderer';
 import { A2UI_VERSION, cardToSurface, toA2uiMessages } from '@axiom/genui-core';
 import { axiomCatalog, axiomSurfaceStyle, GenUICardContext } from './catalog';
@@ -32,15 +32,17 @@ function CardActions({ onSend, onNavigate, children }: { onSend?: (text: string)
     const s = cardToSurface(card);
     processMessages([{ version: A2UI_VERSION, deleteSurface: { surfaceId: s.surfaceId } }, ...toA2uiMessages(s)]);
   };
-  const act = async (cardId: string, actionId: string) => redraw(await runCardAction(cardId, actionId));
+  const act = async (cardId: string, actionId: string, extra?: { choice?: number }) => redraw(await runCardAction(cardId, actionId, extra));
+  // A card an answer returns without a new turn (the next assessment question) renders under the one answered.
+  const [followUps, setFollowUps] = useState<Record<string, any>>({});
   const undo = async (cardId: string) => redraw(await runCardUndo(cardId));
   const answer = async (cardId: string, a: { option?: number; text?: string }) => {
     const r = await runCardAnswer(cardId, a);
     redraw(r.card);
-    if (r.next) redraw(r.next);
+    if (r.next) setFollowUps((f) => ({ ...f, [cardId]: r.next }));
     if (r.sendAsMessage) onSend?.(r.sendAsMessage);
   };
-  return <GenUICardContext.Provider value={{ act, undo, answer, send: onSend, navigate: onNavigate }}>{children}</GenUICardContext.Provider>;
+  return <GenUICardContext.Provider value={{ act, undo, answer, send: onSend, navigate: onNavigate, followUpOf: (id) => followUps[id] }}>{children}</GenUICardContext.Provider>;
 }
 
 export function GenUISurfaces({ surfaces }: { surfaces?: SurfaceActivity[] }) {

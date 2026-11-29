@@ -351,7 +351,18 @@ export async function locateInFrame(
 // concurrent users never collide; we delete the object immediately after
 // the analysis returns.
 
-const STORAGE_BUCKET = process.env.GCP_FORM_VIDEO_BUCKET ?? `axiom-form-videos-${PROJECT}`;
+/**
+ * The form-video bucket. Unset: the project's default name. Set but EMPTY: form
+ * video storage is off (the dev env does this so it never addresses prod's
+ * bucket, and never creates one, see getBucket's bootstrap).
+ */
+export function formVideoBucket(env: NodeJS.ProcessEnv = process.env, project: string | undefined = PROJECT): string | null {
+  const v = env.GCP_FORM_VIDEO_BUCKET;
+  if (v === undefined) return `axiom-form-videos-${project}`;
+  return v.trim() || null;
+}
+// Read literally so scripts/env/names.mjs lists it in .env.example.
+const STORAGE_BUCKET = formVideoBucket({ GCP_FORM_VIDEO_BUCKET: process.env.GCP_FORM_VIDEO_BUCKET } as NodeJS.ProcessEnv);
 const STORAGE_LOCATION = process.env.GCP_STORAGE_LOCATION ?? 'us-central1';
 
 /**
@@ -380,6 +391,7 @@ const VIDEO_SAMPLE_FPS = Number(process.env.FORM_VIDEO_SAMPLE_FPS ?? 4);
 let _storage: Storage | null = null;
 let _bucketReady = false;
 async function getBucket() {
+  if (!STORAGE_BUCKET) throw new Error('Form video storage is off in this environment (GCP_FORM_VIDEO_BUCKET is empty).');
   if (!_storage) _storage = new Storage({ projectId: PROJECT });
   const bucket = _storage.bucket(STORAGE_BUCKET);
   if (!_bucketReady) {

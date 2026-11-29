@@ -14,13 +14,15 @@ import {
 
 /** What a declarative card needs from the page: run one of its actions. */
 export interface GenUICardActions {
-  act: (cardId: string, actionId: string) => Promise<void>;
+  act: (cardId: string, actionId: string, extra?: { choice?: number }) => Promise<void>;
   undo: (cardId: string) => Promise<void>;
   answer?: (cardId: string, a: { option?: number; text?: string }) => Promise<void>;
   /** Post a message as the user (a card's send_message action). */
   send?: (text: string) => void;
   /** Open a web route (a card's open_page action). */
   navigate?: (path: string) => void;
+  /** The card an answer to this card returned (rendered under it). */
+  followUpOf?: (cardId: string) => any | undefined;
 }
 export const GenUICardContext = createContext<GenUICardActions>({ act: async () => {}, undo: async () => {} });
 
@@ -97,9 +99,13 @@ function Spark({ points }: { points: number[] }) {
 
 /** The declarative path: a server card, drawn with the v2 card blocks it carries. */
 export function AxiomCardView({ card }: { card: any }) {
-  const { act, undo, answer, send, navigate } = useContext(GenUICardContext);
+  const { act, undo, answer, send, navigate, followUpOf } = useContext(GenUICardContext);
   const [answered, setAnswered] = useState<number | null>(null);
-  const ask = card.ask ?? (Array.isArray(card.options) && card.options.length ? { options: card.options } : null);
+  // A choice (e.g. a report's reason) is a selection sent WITH an action, not an answer.
+  const choice = card.choice && Array.isArray(card.choice.options) ? card.choice : null;
+  const [picked, setPicked] = useState<number>(choice && typeof choice.value === 'number' ? choice.value : -1);
+  const ask = card.ask ?? (!choice && Array.isArray(card.options) && card.options.length ? { options: card.options } : null);
+  const followUp = followUpOf?.(card.id);
   const actions = (Array.isArray(card.actions) ? card.actions : []).filter((a: any) => {
     if (!a.client) return true;
     const w = webClientAction(a);
@@ -107,12 +113,13 @@ export function AxiomCardView({ card }: { card: any }) {
   });
   const run = (a: any) => {
     const w = webClientAction(a);
-    if (!w) return void act(card.id, a.id);
+    if (!w) return void (choice && picked >= 0 ? act(card.id, a.id, { choice: picked }) : act(card.id, a.id));
     if (w.kind === 'send') send?.(w.text); else navigate?.(w.path);
   };
   const live = !card.state || card.state.status === 'live';
   const canUndo = !live && undoOpen(card);
   return (
+    <>
     <div className="flex flex-col gap-3.5 border-y border-zinc-200 py-3.5" data-axiom-card={card.id}>
       {card.meta?.label ? <span className="text-[13px] leading-[18px] text-zinc-500">{card.meta.label}</span> : null}
       {card.hero ? <div className="flex flex-wrap items-baseline gap-2"><span className="text-[44px] font-bold leading-[44px] tracking-[-0.04em] tabular-nums">{card.hero.value}</span>{card.hero.unit ? <span className="text-[17px] font-semibold text-zinc-500">{card.hero.unit}</span> : null}{card.hero.delta ? <span className="text-[15px] font-semibold tabular-nums">{card.hero.delta}</span> : null}</div> : null}
@@ -151,6 +158,14 @@ export function AxiomCardView({ card }: { card: any }) {
         </div>
       ) : null}
       {/* A question with its answers (assessments, proactive asks): posted to the card's answer endpoint. */}
+      {live && choice ? (
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={choice.label ?? 'Choose one'} data-card-choice>
+          {choice.options.map((o: string, i: number) => (
+            <button key={i} type="button" role="radio" aria-checked={picked === i} onClick={() => setPicked(i)}
+              className={`min-h-10 rounded-full px-3.5 text-sm font-semibold ${picked === i ? 'bg-zinc-950 text-white' : 'border border-zinc-200 text-zinc-950'}`}>{o}</button>
+          ))}
+        </div>
+      ) : null}
       {live && ask && answer ? (
         <div className="flex flex-col gap-2" data-card-ask>
           {ask.q ? <p className="m-0 text-xl font-semibold leading-[26px] tracking-[-0.01em]">{ask.q}</p> : null}
@@ -166,7 +181,7 @@ export function AxiomCardView({ card }: { card: any }) {
       {live && actions.length ? (
         <div className="flex items-center gap-5">
           {actions.map((a: any, i: number) => (
-            <button key={a.id} type="button" onClick={() => run(a)}
+            <button key={a.id} type="button" onClick={() => run(a)} disabled={!!choice && picked < 0 && a.kind !== 'cancel' && a.kind !== 'secondary'}
               className={`min-h-11 font-semibold ${i === 0 && a.kind !== 'undo' && a.kind !== 'cancel' ? 'text-[15px] text-[#A51C30]' : 'text-[13px] text-zinc-500'}`}>{a.label}</button>
           ))}
         </div>
@@ -178,6 +193,8 @@ export function AxiomCardView({ card }: { card: any }) {
         </div>
       ) : null}
     </div>
+    {followUp ? <AxiomCardView card={followUp} /> : null}
+    </>
   );
 }
 
