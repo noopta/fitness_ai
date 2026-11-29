@@ -1,0 +1,75 @@
+# Web app hosting (axiomtraining.io)
+
+`frontend-v2` is a static build. It is served by nginx on the EC2 box, behind
+Cloudflare's proxy, instead of Replit's static deploy.
+
+```
+visitor ──https──▶ Cloudflare (proxy, cache, TLS) ──https──▶ nginx on EC2 ──▶ /var/www/axiomtraining/current
+                                                    (origin certificate; Cloudflare addresses only)
+```
+
+`api.airthreads.ai` is a separate site in nginx (`sites-enabled/fitness-ai`). Nothing here changes it.
+
+## Pieces
+
+| What | Where |
+|---|---|
+| Site config | `deploy/nginx/axiomtraining.io.conf` → `/etc/nginx/sites-available/axiomtraining.io`, enabled as `sites-enabled/zz-axiomtraining.io` |
+| Security headers | `deploy/nginx/axiomtraining-headers.conf` (the set Replit served from `frontend-v2/vercel.json`) |
+| Cloudflare addresses | `/etc/nginx/conf.d/cloudflare-origin.conf`, generated from cloudflare.com/ips |
+| Origin certificate | `/etc/ssl/axiomtraining/origin.{pem,key}` |
+| Build checkout | `/home/ubuntu/axiom-web`, a worktree of the prod repo with its own `frontend-v2/node_modules` |
+| Releases | `/var/www/axiomtraining/releases/<sha>`, and `current` is a symlink to one of them |
+
+The `zz-` prefix matters. nginx makes the first site it loads the default for
+requests that name no known host. The name keeps the API's file first.
+
+## Serving rules
+
+- App routes (`/blog/...`, `/fix/...`, `/login`) return a pre-rendered page if the build wrote one, else the app shell (`index.html`, `no-cache`).
+- `/assets/*` files are cached for a year as `immutable`, since their names change with their content.
+- Any missing path with a file extension returns **404**, never the shell.
+- `sitemap.xml` and `robots.txt` are sent with their proper content types.
+- `www.` redirects to the apex. Plain http redirects to https.
+- Only Cloudflare's addresses and the box itself may connect; anything else gets 403. The real client address comes from `CF-Connecting-IP`.
+
+## Deploy
+
+A merge to `main` on Entire runs the Depot Deploy workflow, which calls `deploy-web <sha>` after the backend deploy. By hand:
+
+```bash
+bash scripts/deploy.sh deploy-web          # build main's head and release it
+WEB_FORCE=1 bash scripts/deploy.sh deploy-web   # rebuild even if the web code didn't change
+bash scripts/deploy.sh web-rollback        # point `current` at the previous release
+bash scripts/web-smoke.sh                  # check every serving rule through nginx on the box
+```
+
+`deploy-web` does the following:
+1. Fetches `entire/main` and refuses a stale commit.
+2. Skips the build when `frontend-v2/` and `packages/` are unchanged since the live release.
+3. Runs `npm ci` only when the lockfile changed.
+4. Runs `vite build` at low priority with a 2 GB heap cap.
+5. Copies `dist/public` into a new release folder and switches `current` in one rename.
+6. Checks that nginx serves the new script. If it doesn't, it switches back.
+
+It keeps five releases. Over SSH only `deploy-web <sha>` is accepted, the same as for `deploy` and `deploy-dev`.
+
+## One-time setup
+
+```bash
+bash scripts/web-host-setup.sh            # needs sudo; re-runnable
+bash scripts/web-host-setup.sh --ips-only # refresh Cloudflare's address list
+```
+
+nginx is reloaded only after `nginx -t` passes. If the test fails, the script puts the old files back.
+
+## Cutover from Replit
+
+1. The nameservers point at Cloudflare. Every record matches Porkbun's: `smtp.google.com` MX, SPF for Google and SendGrid, and the Google, Replit and Facebook verifications.
+2. In Cloudflare, SSL/TLS → Origin Server → create a certificate for `axiomtraining.io, *.axiomtraining.io`. Put it on the box as `/etc/ssl/axiomtraining/origin.pem` and the key as `origin.key` (chmod 600), then run `sudo nginx -t && sudo systemctl reload nginx`. Set the SSL/TLS mode to **Full (strict)**. Until then the box has a 30-day self-signed placeholder, which needs mode **Full**.
+3. Run `bash scripts/web-smoke.sh`. Everything should be `ok`.
+4. Point `axiomtraining.io` (A record, `34.200.102.155`) at the box with the proxy on, and `www` as a proxied CNAME to `axiomtraining.io`. Replace Porkbun's `www` URL-forward record: it doesn't work behind Cloudflare.
+5. Run `ADDR=public bash scripts/web-smoke.sh`, then try a login, the blog and a calculator.
+6. To roll back, point the A record back at Replit (`34.111.179.208`), proxy off.
+
+Cloudflare cache: cache everything under `/assets/*`. HTML revalidates on every request, so deploys show at once.

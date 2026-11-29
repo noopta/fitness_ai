@@ -39,4 +39,47 @@ check "dev: jobs on is refused"                3 "not a development env" $D ENV_
 printf 'APP_ENV=development\nBACKGROUND_JOBS=off\nOUTBOUND_MESSAGING=off\n' > "$T/dev.env"
 check "dev: good env passes to npm ci"         1 "2/5 npm ci" $D ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" PATH="$T/fakebin:$PATH" bash "$HERE/deploy.sh"
 check "dev: stale sha skipped"                 0 "skip: requested" $D SSH_ORIGINAL_COMMAND="deploy-dev 0000000" bash "$HERE/deploy.sh"
+
+# ── deploy-web: build frontend-v2, release folder, atomic symlink, rollback ──
+W="$T/webfix"; git init -q --bare "$W/remote.git" 2>/dev/null || { mkdir -p "$W"; git init -q --bare "$W/remote.git"; }
+git init -q "$W/src" && (cd "$W/src" && mkdir -p frontend-v2 packages/core && echo '{"lockfileVersion":3}' > frontend-v2/package-lock.json && echo x > packages/core/a.ts \
+  && git add -A && git -c user.email=t@t -c user.name=t commit -q -m web && git remote add entire "$W/remote.git" && git push -q entire HEAD:main)
+WSHA="$(git -C "$W/src" rev-parse HEAD)"
+git clone -q -o entire "$W/remote.git" "$W/build"
+mkdir -p "$W/bin"
+cat > "$W/bin/npm" <<'SH'
+#!/bin/sh
+[ "$1" = ci ] && { mkdir -p node_modules; echo "npm ci stub"; exit 0; }; exit 1
+SH
+cat > "$W/bin/npx" <<'SH'
+#!/bin/sh
+[ "$1 $2" = "vite build" ] || exit 1
+[ -n "$NO_INDEX" ] && { mkdir -p dist/public; exit 0; }
+mkdir -p dist/public/assets && echo 'console.log(1)' > dist/public/assets/index-abc.js
+printf '<html><script type="module" src="/assets/index-abc.js"></script></html>' > dist/public/index.html
+SH
+chmod +x "$W/bin/npm" "$W/bin/npx"
+WE="WEB_DIR=$W/build WEB_ROOT=$W/www WEB_SMOKE=0 WEB_LOCK=$W/lock PATH=$W/bin:$PATH"
+current() { basename "$(readlink -f "$W/www/current" 2>/dev/null)"; }
+check "web: ssh non-sha refused"              2 "not a commit sha"        SSH_ORIGINAL_COMMAND='deploy-web $(id)' bash "$HERE/deploy.sh"
+check "web: web-rollback is not allowed over ssh" 2 "only 'deploy <sha>'" SSH_ORIGINAL_COMMAND="web-rollback" bash "$HERE/deploy.sh"
+check "web: no build checkout refused"        3 "no build checkout"       WEB_DIR=$W/nope WEB_ROOT=$W/www SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
+check "web: no release folder refused"        3 "releases missing"        $WE SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
+mkdir -p "$W/www/releases"
+check "web: stale sha skipped"                0 "skip: requested"         $WE SSH_ORIGINAL_COMMAND="deploy-web 0000000" bash "$HERE/deploy.sh"
+check "web: head sha builds and releases"     0 "web deploy complete"     $WE SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
+FIRST="$(current)"
+[ "$FIRST" = "${WSHA:0:12}" ] && [ -s "$W/www/current/index.html" ] && [ -s "$W/www/current/.axiom-tree" ] && echo "ok   web: current points at the release" || { echo "FAIL web: current is '$FIRST'"; fail=1; }
+check "web: unchanged tree is skipped"        0 "skip: web unchanged"     $WE SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
+check "web: forced rebuild of the live commit" 0 "web deploy complete"    $WE WEB_FORCE=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
+SECOND="$(current)"
+[ "$SECOND" != "$FIRST" ] && [ -d "$W/www/releases/$FIRST" ] && echo "ok   web: live release kept, new folder used" || { echo "FAIL web: forced rebuild reused $SECOND"; fail=1; }
+check "web: a build without index.html fails" 1 "wrote no index.html"     $WE WEB_FORCE=1 NO_INDEX=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
+[ "$(current)" = "$SECOND" ] && echo "ok   web: failed build left the site as it was" || { echo "FAIL web: site changed after a failed build"; fail=1; }
+check "web: failed smoke check rolls back"    1 "rolled back to"          WEB_DIR=$W/build WEB_ROOT=$W/www WEB_LOCK=$W/lock PATH=$W/bin:$PATH WEB_HOST=no-such-host.invalid WEB_FORCE=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
+[ "$(current)" = "$SECOND" ] && echo "ok   web: rollback restored the previous release" || { echo "FAIL web: current is $(current) after rollback"; fail=1; }
+check "web: web-rollback by hand"             0 "web rolled back to"      WEB_ROOT=$W/www bash "$HERE/deploy.sh" web-rollback
+[ "$(current)" != "$SECOND" ] && echo "ok   web: rollback moved off the live release" || { echo "FAIL web: web-rollback did not switch"; fail=1; }
+for i in 1 2 3 4 5 6; do env $WE WEB_FORCE=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh" >/dev/null 2>&1; sleep 1; done
+n="$(ls -1d "$W/www/releases"/*/ | wc -l)"; [ "$n" -le 6 ] && [ -s "$W/www/current/index.html" ] && echo "ok   web: old releases pruned ($n kept)" || { echo "FAIL web: $n releases kept"; fail=1; }
 exit $fail
