@@ -3,16 +3,23 @@
 // app and the server (@axiom/genui-core); A2UI's basic components (Row,
 // Column, Button, TextField, …) come from CopilotKit, themed below.
 // Design: the "Axiom generative UI component catalog" canvas.
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { createCatalog, DynamicStringSchemaV1 } from '@copilotkit/a2ui-renderer';
-import { AXIOM_CATALOG_ID, imageAllowed } from '@axiom/genui-core';
+import { createCatalog, DynamicStringSchemaV1, DynamicNumberSchemaV1, DynamicStringListSchemaV1, ActionSchemaV1 } from '@copilotkit/a2ui-renderer';
+import { AXIOM_CATALOG_ID, imageAllowed, TONES, SHELLS, MACROS, SUM_ARGS } from '@axiom/genui-core';
+import {
+  WidgetShell, useWidgetTheme, RingWidget, MeterView, MacroBarsView, ChoiceCards, ChipsView, DialView, HoldButtonView, ScrubberView, StatGridView, TimelineView, EffortScaleView,
+  type MacroBarRow,
+} from './widgets';
 
 /** What a declarative card needs from the page: run one of its actions. */
 export interface GenUICardActions { act: (cardId: string, actionId: string) => Promise<void> }
 export const GenUICardContext = createContext<GenUICardActions>({ act: async () => {} });
 
 const text = (v: unknown) => (v == null ? '' : typeof v === 'object' ? '' : String(v));
+const lit = z.union([z.string(), z.number()]);
+const num = (v: unknown) => (typeof v === 'number' ? v : Number(v));
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
 export const axiomCatalogDefinitions = {
   Text: { description: 'Text. variant h1, h2, h3, body, caption.', props: z.object({ text: DynamicStringSchemaV1, variant: z.enum(['h1', 'h2', 'h3', 'body', 'caption']).optional() }) },
@@ -23,6 +30,19 @@ export const axiomCatalogDefinitions = {
   KeyValue: { description: 'Rows of key and value.', props: z.object({ rows: z.array(z.object({ key: z.union([z.string(), z.number()]), value: z.union([z.string(), z.number()]), sub: z.union([z.string(), z.number()]).optional() })) }) },
   Change: { description: 'Old value → new value.', props: z.object({ key: DynamicStringSchemaV1, from: DynamicStringSchemaV1, to: DynamicStringSchemaV1, note: DynamicStringSchemaV1.optional() }) },
   AxiomCard: { description: 'A server-owned card.', props: z.object({ card: z.record(z.any()) }) },
+  // Widget primitives (widgets.tsx); the server validated shapes, these schemas only type the renderers.
+  Widget: { description: 'Widget shell.', props: z.object({ child: z.string(), tone: z.enum(TONES).optional(), shell: z.enum(SHELLS).optional(), label: DynamicStringSchemaV1.optional(), live: z.boolean().optional() }) },
+  Ring: { description: 'Nested rings.', props: z.object({ rings: z.array(z.object({ label: lit, value: z.number(), max: z.number(), tone: z.enum(TONES).optional() })), center: DynamicStringSchemaV1.optional(), centerLabel: DynamicStringSchemaV1.optional() }) },
+  Meter: { description: 'Progress to a target.', props: z.object({ label: DynamicStringSchemaV1, value: DynamicNumberSchemaV1, max: z.number(), unit: z.string().optional(), macro: z.enum(MACROS).optional(), tone: z.enum(TONES).optional() }) },
+  MacroBars: { description: 'Macro progress.', props: z.object({ rows: z.array(z.object({ macro: z.enum(MACROS), have: z.number(), add: z.number().optional(), plan: z.number().optional(), goal: z.number() })) }) },
+  ChoiceCard: { description: 'Side-by-side options.', props: z.object({ options: z.array(z.object({ value: z.string(), title: lit, stat: lit.optional(), note: lit.optional(), bars: z.array(z.number()).optional() })), value: DynamicStringListSchemaV1 }) },
+  Chips: { description: 'Tappable chips.', props: z.object({ options: z.array(z.object({ label: lit, value: z.string() })), value: DynamicStringListSchemaV1, label: DynamicStringSchemaV1.optional(), multi: z.boolean().optional() }) },
+  Dial: { description: 'Big-number stepper.', props: z.object({ label: DynamicStringSchemaV1, value: DynamicNumberSchemaV1, max: z.number(), min: z.number().optional(), step: z.number().optional(), unit: z.string().optional(), presets: z.array(z.number()).optional() }) },
+  HoldButton: { description: 'Press and hold to confirm.', props: z.object({ child: z.string(), action: ActionSchemaV1 }) },
+  Scrubber: { description: 'Draggable line chart.', props: z.object({ series: z.array(z.object({ name: lit, points: z.array(z.number()), dashed: z.boolean().optional() })), labels: z.array(z.string()).optional(), unit: z.string().optional(), marker: z.object({ at: z.number(), label: lit }).optional(), tone: z.enum(TONES).optional() }) },
+  StatGrid: { description: 'Stat tiles.', props: z.object({ stats: z.array(z.object({ label: lit, value: lit, delta: lit.optional() })) }) },
+  Timeline: { description: 'Weeks or phases.', props: z.object({ steps: z.array(z.object({ label: lit, state: z.enum(['done', 'current', 'next']) })), tone: z.enum(TONES).optional() }) },
+  EffortScale: { description: 'Tappable 1-10 scale.', props: z.object({ label: DynamicStringSchemaV1, value: DynamicNumberSchemaV1, min: z.number().optional(), max: z.number().optional(), words: z.array(z.string()).optional() }) },
 };
 
 const TEXT_CLASS: Record<string, string> = {
@@ -57,6 +77,7 @@ export function AxiomCardView({ card }: { card: any }) {
       {card.hero ? <div className="flex flex-wrap items-baseline gap-2"><span className="text-[44px] font-bold leading-[44px] tracking-[-0.04em] tabular-nums">{card.hero.value}</span>{card.hero.unit ? <span className="text-[17px] font-semibold text-zinc-500">{card.hero.unit}</span> : null}{card.hero.delta ? <span className="text-[15px] font-semibold tabular-nums">{card.hero.delta}</span> : null}</div> : null}
       {Array.isArray(card.line) && card.line.length > 1 ? <Spark points={card.line} /> : null}
       {card.change ? <div><div className="text-[13px] text-zinc-500">{card.change.key}</div><div className="flex items-baseline gap-2.5 tabular-nums"><s className="text-xl font-medium text-zinc-400">{card.change.from}</s><span aria-hidden className="text-zinc-400">→</span><span className="text-xl font-bold">{card.change.to}</span></div></div> : null}
+      {card.macros?.rows?.length ? <MacroBarsView rows={card.macros.rows} /> : null}
       {Array.isArray(card.rows) && card.rows.length ? (
         <dl>{card.rows.map((r: any, i: number) => (
           <div key={i} className={`flex min-h-11 items-center gap-3 py-2.5 ${i ? 'border-t border-zinc-100' : ''}`}>
@@ -79,8 +100,8 @@ export function AxiomCardView({ card }: { card: any }) {
   );
 }
 
-export const axiomCatalog = createCatalog(axiomCatalogDefinitions, {
-  Text: ({ props }) => <p className={`m-0 text-zinc-950 ${TEXT_CLASS[props.variant ?? 'body']}`}>{text(props.text)}</p>,
+export const axiomCatalogBase = createCatalog(axiomCatalogDefinitions, {
+  Text: ({ props }) => <ThemedText variant={props.variant ?? 'body'}>{text(props.text)}</ThemedText>,
   // The server only stores images from Axiom hosts; the web checks again before loading anything.
   Image: ({ props }) => (imageAllowed(props.url) ? <img src={props.url} alt={text(props.description)} className={`${IMG_H[props.variant ?? 'mediumFeature']} bg-zinc-100 object-${props.fit ?? 'cover'}`} /> : null),
   Hero: ({ props }) => (
@@ -115,7 +136,58 @@ export const axiomCatalog = createCatalog(axiomCatalogDefinitions, {
     </div>
   ),
   AxiomCard: ({ props }) => <AxiomCardView card={props.card} />,
+  Widget: ({ props, children }) => <WidgetShell tone={props.tone} shell={props.shell} label={props.label ? text(props.label) : undefined} live={props.live}>{children(props.child)}</WidgetShell>,
+  Ring: ({ props }) => <RingWidget rings={props.rings} center={props.center ? text(props.center) : undefined} centerLabel={props.centerLabel ? text(props.centerLabel) : undefined} />,
+  Meter: ({ props }) => <MeterView label={text(props.label)} value={num(props.value)} max={props.max} unit={props.unit} macro={props.macro} />,
+  MacroBars: ({ props }) => <MacroBarsView rows={props.rows as MacroBarRow[]} />,
+  ChoiceCard: ({ props }: any) => <ChoiceCards options={props.options} value={list(props.value)[0] ?? null} onPick={(v) => props.setValue?.([v])} />,
+  Chips: ({ props }: any) => <ChipsView label={props.label ? text(props.label) : undefined} options={props.options} value={list(props.value)} multi={props.multi} onChange={(v) => props.setValue?.(v)} />,
+  Dial: ({ props }: any) => <DialView label={text(props.label)} value={num(props.value)} min={props.min} max={props.max} step={props.step} unit={props.unit} presets={props.presets} onChange={(n) => props.setValue?.(n)} />,
+  EffortScale: ({ props }: any) => <EffortScaleView label={text(props.label)} value={num(props.value)} min={props.min} max={props.max} words={props.words} onChange={(n) => props.setValue?.(n)} />,
+  // The label comes from the child Text the server checked; the hold fires the A2UI action like a Button tap.
+  HoldButton: ({ props, children }: any) => <HoldLabel id={props.child} render={children} onDone={() => props.action?.()} />,
+  Scrubber: ({ props }) => <ScrubberView series={props.series} labels={props.labels} unit={props.unit} marker={props.marker} tone={props.tone} />,
+  StatGrid: ({ props }) => <StatGridView stats={props.stats} />,
+  Timeline: ({ props }) => <TimelineView steps={props.steps} tone={props.tone} />,
 }, { catalogId: AXIOM_CATALOG_ID, includeBasicCatalog: true, protocolVersion: '1.0' });
+
+/** HoldButton's visible label: the child Text, read from the rendered node so it matches what the server sends. */
+function HoldLabel({ id, render, onDone }: { id: string; render: (id: string) => ReactNode; onDone: () => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [label, setLabel] = useState('');
+  useEffect(() => { setLabel(ref.current?.textContent?.trim() ?? ''); });
+  return (
+    <>
+      <span ref={ref} hidden>{render(id)}</span>
+      <HoldButtonView label={label || 'Confirm'} onDone={onDone} />
+    </>
+  );
+}
+
+function ThemedText({ variant, children }: { variant: string; children: ReactNode }) {
+  const { dark } = useWidgetTheme();
+  return <p className={`m-0 ${dark ? (variant === 'caption' ? '' : 'text-zinc-50') : 'text-zinc-950'} ${TEXT_CLASS[variant] ?? TEXT_CLASS.body}`} style={dark && variant === 'caption' ? { color: '#a1a1aa' } : undefined}>{children}</p>;
+}
+
+/**
+ * `sum` (axiom/v2@1): adds its bound arguments, so a Meter can track Dials as they move.
+ * CopilotKit's createCatalog takes no functions, so the catalog is rebuilt with it added.
+ */
+export const SUM_FUNCTION = {
+  name: 'sum', returnType: 'number', description: 'Adds its numeric arguments.',
+  // A2UI checks call arguments by name, so sum takes a…h (validateSurface enforces the same set).
+  schema: z.object(Object.fromEntries(SUM_ARGS.map((k) => [k, DynamicNumberSchemaV1.optional()]))),
+  execute: (args: Record<string, unknown>) => Object.values(args).reduce<number>((n, v) => n + (Number.isFinite(Number(v)) ? Number(v) : 0), 0),
+};
+export const axiomCatalog = (() => {
+  const c = axiomCatalogBase as any;
+  try {
+    const Ctor = c.constructor;
+    return new Ctor(c.id, c.protocolVersion ?? '1.0', [...c.components.values()], [...c.functions.values(), SUM_FUNCTION], c.themeSchema ? { themeSchema: c.themeSchema } : undefined) as typeof axiomCatalogBase;
+  } catch {
+    return axiomCatalogBase;
+  }
+})();
 
 /** CopilotKit theme variables in the v2 card language (Inter, ink, crimson, hairlines). */
 export const axiomSurfaceStyle: Record<string, string> = {

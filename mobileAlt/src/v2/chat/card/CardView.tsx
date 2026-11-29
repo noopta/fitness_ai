@@ -19,6 +19,7 @@ import { BatchView, type BatchPick } from './Batch';
 import { ReviewView } from './Review';
 import { AwayView } from './Away';
 import { SurfaceView } from './Surface';
+import { MacroBarsView } from './widgets';
 import { MomentPrompt, useOpenMoment } from '../../moments/MomentPrompt';
 
 const REVEAL_MS = 30_000;
@@ -78,16 +79,18 @@ function CardBody({ card }: { card: Card }) {
   const batchLabel = card.batch ? (a: CardAction) => (a.id === 'apply' ? `Log ${noun(batchTicked)}` : a.label) : undefined;
   const pick = (i: number) => { setChosen(i); void h.answer(card, { option: i }).catch(() => setChosen(null)); };
   const masked = !!card.private && !revealed;
+  // A render_ui widget draws its own shell and header (widgets.tsx); the card frame would double it.
+  const widgetRoot = !!card.surface?.components.some((c) => c.id === 'root' && c.component === 'Widget');
   const reveal = () => setRevealed(true);
   const open = card.meta?.open ? () => h.open(card, card.meta!.open!) : undefined;
   const videoAction = card.actions?.find((a) => a.client?.action === 'play_video');
 
   return (
-    <Animated.View ref={shellRef as any} collapsable={false} style={st.shell} layout={COLLAPSE} accessible={false}
+    <Animated.View ref={shellRef as any} collapsable={false} style={widgetRoot ? st.frameless : st.shell} layout={COLLAPSE} accessible={false}
       accessibilityRole="summary" accessibilityLabel={`${card.meta?.label ?? card.fn}, ${card.pattern}`}>
       <Animated.View style={[st.body, body]} pointerEvents={live || card.review ? 'auto' : 'box-none'}>
         {card.review ? <ReviewView card={card} /> : null}
-        {card.meta && !card.review ? <MetaLine label={card.step ? `${card.meta.label} · ${card.step.i} of ${card.step.n}` : card.meta.label} onOpen={open} /> : null}
+        {card.meta && !card.review && !widgetRoot ? <MetaLine label={card.step ? `${card.meta.label} · ${card.step.i} of ${card.step.n}` : card.meta.label} onOpen={open} /> : null}
         {collapsed ? null : (<>
         {card.step?.done.length ? <FlowProgress done={card.step.done} /> : null}
         {card.invite ? <CoachInvite invite={card.invite} /> : null}
@@ -102,6 +105,7 @@ function CardBody({ card }: { card: Card }) {
         {card.pattern === 'capture' && live ? <CapturePlaceholder /> : null}
         {card.change ? (masked ? <Rows card={card} rows={[{ key: card.change.key, value: card.change.to }]} masked onReveal={reveal} /> : <ChangeValue change={card.change} />) : null}
         {card.diff?.length ? <DiffRows diff={card.diff} /> : null}
+        {card.macros && card.macros.rows.length > 0 && !masked ? <MacroBarsView rows={card.macros.rows} /> : null}
         {card.rows?.length ? <Rows card={card} rows={card.rows} masked={masked} onReveal={reveal} disabled={!live && card.pattern !== 'setting'} /> : null}
         {card.batch ? <BatchView cardId={card.id} batch={card.batch} live={live} pick={batchPick} /> : null}
         {card.surface ? (
@@ -154,5 +158,6 @@ export function CardSkeleton({ rows = 2 }: { rows?: number }) {
 
 const st = StyleSheet.create({
   shell: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: K.hairline, paddingTop: 14, paddingBottom: 16, gap: 14 },
+  frameless: { paddingVertical: 4, gap: 14 },
   body: { gap: 14 },
 });

@@ -20,7 +20,8 @@ import { looksLikeSupplement } from '../../services/supplementDoses.js';
 const withoutMacros = (m: Record<string, number> | undefined) => Object.fromEntries(Object.entries(m ?? {}).filter(([k]) => !['calories', 'proteinG', 'carbsG', 'fatG'].includes(k)));
 import { asksForLookup } from '../../services/food/foodResolver.js';
 import { dayLabel, num, plural, clockTime, shiftDate } from '../cards/format.js';
-import type { CardAction, CardDraft, CardRow } from '../cards/types.js';
+import type { CardAction, CardDraft, CardRow, MacroBlock, MacroRow } from '../cards/types.js';
+import { rankByFit, fitWhy } from '../../services/mealFit.js';
 import type { ToolCtx } from '../types.js';
 import type { ItemLookupResult } from '../../services/food/brandedLookup.js';
 import { latestNutritionPlan } from '../../services/nutritionPlanService.js';
@@ -66,6 +67,20 @@ function leftLine(d: Awaited<ReturnType<typeof dayNutrition>>): string | undefin
   const p = Math.round(d.target.proteinG - d.totals.proteinG);
   return kcal >= 0 ? `${num(kcal)} kcal and ${Math.max(0, p)} g protein left today.` : `${num(-kcal)} kcal over today.`;
 }
+/** Macro progress for a card: have = eaten before `add` (this meal), against the day's targets. */
+export function macroBlock(d: Awaited<ReturnType<typeof dayNutrition>>, add?: { calories: number; proteinG: number; carbsG: number; fatG: number }): MacroBlock | undefined {
+  if (!d.target) return undefined;
+  const row = (macro: MacroRow['macro'], total: number, goal: number, a?: number): MacroRow | null => (goal > 0 ? {
+    macro, have: Math.max(0, Math.round(total - (a ?? 0))), ...(a ? { add: Math.round(a) } : {}), goal: Math.round(goal),
+  } : null);
+  const rows = [
+    row('protein', d.totals.proteinG, d.target.proteinG, add?.proteinG),
+    row('carbs', d.totals.carbsG, d.target.carbsG, add?.carbsG),
+    row('fat', d.totals.fatG, d.target.fatG, add?.fatG),
+    row('calories', d.totals.calories, d.target.calories, add?.calories),
+  ].filter((r): r is MacroRow => !!r);
+  return rows.length ? { rows } : undefined;
+}
 function mealRows(meal: { id: string; name: string; calories: number; proteinG: number; carbsG: number; fatG: number }): { rows: CardRow[]; edits: Record<string, any> } {
   const f = (k: string) => `${k}_${meal.id.slice(0, 8)}`;
   return {
@@ -88,7 +103,7 @@ async function loggedMealCard(fn: string, userId: string, mealId: string, ctx: T
   return {
     fn, pattern: 'logged', rule: 'log_undo',
     meta: { label: `Logged · ${cap(meal.mealType)}${meal.date === ctx.today ? '' : ` · ${dayLabel(meal.date)}`}`, open: { page: 'meal', params: { id: meal.id, date: meal.date } } },
-    rows, note: leftLine(day), pending: { edits }, undoLine: 'Undone — nothing logged', ...extra,
+    rows, macros: macroBlock(day, meal), note: leftLine(day), pending: { edits }, undoLine: 'Undone — nothing logged', ...extra,
   };
 }
 
@@ -447,7 +462,7 @@ export const NUTRITION_TOOLS = [
     card: (_i, r, ctx) => ({
       fn: r.date === ctx.today ? 'NUT-10' : 'NUT-11', pattern: 'glance', rule: 'show', meta: { label: r.date === ctx.today ? 'Today' : dayLabel(r.date), open: { page: 'fuel' } },
       hero: { value: num(r.totals.calories), unit: r.target ? `of ${num(r.target.calories)} kcal` : 'kcal' },
-      bars: r.target ? { v: [r.totals.proteinG / Math.max(1, r.target.proteinG), r.totals.carbsG / Math.max(1, r.target.carbsG), r.totals.fatG / Math.max(1, r.target.fatG)].map((x) => Math.round(Math.min(1.5, x) * 100)), labels: ['Protein', 'Carbs', 'Fat'] } : undefined,
+      macros: macroBlock(r),
       rows: [
         ...(r.target ? [{ key: 'Protein · Carbs · Fat', value: `${num(r.totals.proteinG)} · ${num(r.totals.carbsG)} · ${num(r.totals.fatG)} g`, sub: `of ${r.target.proteinG} · ${r.target.carbsG} · ${r.target.fatG} g` }] : []),
         ...r.meals.slice(0, 6).map((m: any) => ({ key: m.name, value: `${num(m.calories)} kcal`, sub: cap(m.mealType) })),
@@ -487,11 +502,15 @@ export const NUTRITION_TOOLS = [
       const d = await dayNutrition(userId, ctx.today);
       const rem = d.target ? { kcal: Math.max(0, d.target.calories - d.totals.calories), protein: Math.max(0, d.target.proteinG - d.totals.proteinG), carbs: Math.max(0, d.target.carbsG - d.totals.carbsG), fat: Math.max(0, d.target.fatG - d.totals.fatG) } : { kcal: 700, protein: 40, carbs: 70, fat: 25 };
       const { suggestions }: any = await callApi(userId, 'POST', '/nutrition/suggest-meals', { remaining: rem, slot: str(input.slot) || null });
-      return { remaining: rem, suggestions: (suggestions ?? []).slice(0, 4), slot: slotOf(input.slot, ctx.tz), date: ctx.today };
+      // Ranked by what they do to what's left (services/mealFit.ts), best first; the model sees the fit too.
+      const ranked = rankByFit(((suggestions ?? []) as any[]).filter((s) => s && typeof s === 'object').map((s) => ({ ...s, calories: Number(s.calories) || 0, proteinG: Number(s.proteinG) || 0, carbsG: Number(s.carbsG) || 0, fatG: Number(s.fatG) || 0 })), rem).slice(0, 4);
+      return { remaining: rem, suggestions: ranked.map(({ fit, ...s }) => ({ ...s, fit: { score: fit.score, label: fit.label, over: fit.over, why: fitWhy(fit) } })), slot: slotOf(input.slot, ctx.tz), date: ctx.today, _macros: macroBlock(d) };
     },
     card: (_i, r) => ({
       fn: 'NUT-12', pattern: 'glance', rule: 'show', meta: { label: `Fits what’s left · ${num(r.remaining.kcal)} kcal` },
-      rows: r.suggestions.map((s: any, i: number) => ({ key: s.name, value: `${num(s.calories)} kcal`, sub: `${num(s.proteinG)} g protein`, action: `log${i}` })),
+      macros: r._macros,
+      rows: r.suggestions.map((s: any, i: number) => ({ key: s.name, value: `${num(s.calories)} kcal`, sub: `P ${num(s.proteinG)} · C ${num(s.carbsG)} · F ${num(s.fatG)} g · ${s.fit?.label ?? ''}`.replace(/ · $/, ''), ...(s.fit?.over?.length ? { mark: 'muted' as const } : {}), action: `log${i}` })),
+      ...(r.suggestions[0]?.fit ? { why: `${r.suggestions[0].name}: ${r.suggestions[0].fit.why}` } : {}),
       actions: r.suggestions.map((s: any, i: number) => ({ id: `log${i}`, label: `Log ${s.name}`.slice(0, 36), kind: 'secondary' as const })),
       pending: { actions: Object.fromEntries(r.suggestions.map((s: any, i: number) => [`log${i}`, { op: 'meal.create', args: { input: { date: r.date, name: s.name, mealType: r.slot, calories: s.calories, proteinG: s.proteinG, carbsG: s.carbsG, fatG: s.fatG, source: 'agent-suggestion' } }, line: `Logged · ${s.name}` }])) },
     }),
