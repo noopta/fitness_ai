@@ -30,7 +30,9 @@ done < <(grep -vE '^\s*(--|$)' "$HERE/scrub-rules.sql")
 echo "   $applied rules applied, $skipped skipped"
 
 echo "── dev login"
-PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
+# Keep the password already chosen for the dev login (DEV_LOGIN_PASSWORD, else the login file), else a random one.
+PASS="${DEV_LOGIN_PASSWORD:-$(sed -n 's/^password=//p' "$LOGIN_FILE" 2>/dev/null || true)}"
+[ -n "$PASS" ] || PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
 HASH="$(cd "$BACKEND" && PASS="$PASS" node -e "process.stdout.write(require('bcryptjs').hashSync(process.env.PASS, 12))")"
 sqlite3 "$TMP" "DELETE FROM User WHERE email = 'dev@axiom.local';
   INSERT INTO User (id, email, name, username, hashedPassword, emailVerified, tier, timezone)
@@ -62,6 +64,8 @@ sqlite3 "$TMP" "PRAGMA integrity_check;" | grep -qx ok || { echo "integrity chec
 sqlite3 "$TMP" "VACUUM;"
 
 mv -f "$TMP" "$OUT"; trap - EXIT
+# Mock history for the dev login (workouts, meals, weigh-ins, check-ins).
+( cd "$BACKEND" && APP_ENV=development DATABASE_URL="file:$OUT" node scripts/dev-db/seed-dev-login.mjs ) || echo "   (seed skipped: run scripts/dev-db/seed-dev-login.mjs in the dev backend)"
 echo "✓ $OUT ready ($(du -h "$OUT" | cut -f1)), users: $(sqlite3 "$OUT" 'select count(*) from User'). Dev login in $LOGIN_FILE"
 if systemctl list-unit-files fitness-ai-dev.service >/dev/null 2>&1 && systemctl is-active --quiet fitness-ai-dev.service; then
   sudo -n systemctl restart fitness-ai-dev.service && echo "✓ restarted fitness-ai-dev.service on the new copy"

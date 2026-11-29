@@ -4,7 +4,7 @@
 // text stops the refresh; the prod file is never written.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -62,6 +62,18 @@ describe('dev db refresh', () => {
     expect(r.stdout).not.toContain('hidden.person');
     expect(md5(out)).toBe(good);
     expect(existsSync(out)).toBe(true);
+  });
+
+  it('keeps a chosen password and seeds the dev login with mock history', () => {
+    sql(prod, "DELETE FROM Message; DELETE FROM DirectConversation;");          // undo the planted leak from the previous test
+    writeFileSync(login, 'email=dev@axiom.local\npassword=test123\n', { mode: 0o600 });
+    const r = refresh();
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/seeded dev@axiom\.local: \d+ workouts, \d+ meals/);
+    const hash = sql(out, "SELECT hashedPassword FROM User WHERE email='dev@axiom.local'");
+    expect(bcrypt.compareSync('test123', hash)).toBe(true);
+    expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = (SELECT id FROM User WHERE email='dev@axiom.local')"))).toBeGreaterThan(20);
+    expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = 'u1-aaaa-bbbb'"))).toBe(0);  // real users' data untouched by the seed
   });
 
   it('refuses to write over the prod file itself', () => {
