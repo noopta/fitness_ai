@@ -59,10 +59,11 @@ web_smoke() { # the shell and one of its hashed assets, through nginx on this bo
     && [ "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$WEB_HOST:443:127.0.0.1" "https://$WEB_HOST$asset")" = 200 ]
 }
 if [ "$VERB" = "web-rollback" ]; then
+  # Only releases that passed their smoke check carry .axiom-ok; newest first by when they passed.
   cur="$(readlink -f "$WEB_ROOT/current" 2>/dev/null || true)"
-  prev="$(ls -1dt "$WEB_ROOT"/releases/*/ 2>/dev/null | sed 's#/$##' | grep -vxF "$cur" | head -1 || true)"
-  [ -n "$prev" ] || { echo "no earlier release to roll back to"; exit 1; }
-  web_switch "$prev"; touch "$prev"; echo "✓ web rolled back to $(basename "$prev") (was $(basename "${cur:-none}"))"; exit 0
+  prev="$(ls -1t "$WEB_ROOT"/releases/*/.axiom-ok 2>/dev/null | xargs -r -n1 dirname | grep -vxF "$cur" | head -1 || true)"
+  [ -n "$prev" ] || { echo "no earlier good release to roll back to"; exit 1; }
+  web_switch "$prev"; echo "✓ web rolled back to $(basename "$prev") (was $(basename "${cur:-none}"))"; exit 0
 fi
 if [ "$VERB" = "deploy-web" ]; then
   WEB_DIR="${WEB_DIR:-/home/ubuntu/axiom-web}"; REMOTE="${DEPLOY_REMOTE:-entire}"
@@ -77,8 +78,12 @@ if [ "$VERB" = "deploy-web" ]; then
     echo "skip: requested $WANT but $REMOTE/main is now $HEAD_SHA (a newer push will deploy itself)"; exit 0
   fi
   git checkout --quiet --force --detach "$HEAD_SHA"
-  # Only the web app, the shared packages and the content pages go into the build: skip when none changed.
-  TREE="$(git rev-parse "HEAD:frontend-v2"):$(git rev-parse "HEAD:packages" 2>/dev/null || echo none):$(git rev-parse "HEAD:content" 2>/dev/null || echo none)"
+  # Everything the build reads: the app, and what its aliases and the page
+  # renderer pull from outside it (frontend-v2/vite.config.ts: @axiom/* →
+  # packages/, @assets → attached_assets/; script/render-pages.tsx → content/).
+  # Skip the build only when none of them changed.
+  WEB_INPUTS="frontend-v2 packages attached_assets content"
+  TREE="$(for d in $WEB_INPUTS; do printf '%s=%s;' "$d" "$(git rev-parse "HEAD:$d" 2>/dev/null || echo none)"; done)"
   if [ "${WEB_FORCE:-0}" != 1 ] && [ "$(cat "$WEB_ROOT/current/.axiom-tree" 2>/dev/null)" = "$TREE" ]; then
     echo "skip: web unchanged since $(cat "$WEB_ROOT/current/.axiom-sha" 2>/dev/null | cut -c1-7)"; exit 0
   fi
@@ -99,8 +104,9 @@ if [ "$VERB" = "deploy-web" ]; then
   [ -n "$ASSET" ] && [ -s "dist/public$ASSET" ] || { echo "ERROR: index.html points at a script the build didn't write"; exit 1; }
   echo "── web 4/4 release ${HEAD_SHA:0:12}"
   REL="$WEB_ROOT/releases/${HEAD_SHA:0:12}"
-  # A forced rebuild of the live commit gets its own folder: never delete what nginx is serving.
-  [ "$(readlink -f "$WEB_ROOT/current" 2>/dev/null)" = "$REL" ] && REL="$REL-$(date -u +%Y%m%d%H%M%S)"
+  # A rebuild of a commit that already has a release gets its own folder: never
+  # overwrite what nginx serves, or an earlier good release that rollback relies on.
+  [ -e "$REL" ] && REL="$REL-$(date -u +%Y%m%d%H%M%S)-$$"
   rm -rf "$REL.tmp" && cp -a dist/public "$REL.tmp"
   printf '%s\n' "$TREE" > "$REL.tmp/.axiom-tree"; printf '%s\n' "$HEAD_SHA" > "$REL.tmp/.axiom-sha"
   rm -rf "$REL" && mv "$REL.tmp" "$REL"
@@ -109,8 +115,11 @@ if [ "$VERB" = "deploy-web" ]; then
   if ! web_smoke "$ASSET"; then
     echo "ERROR: $WEB_HOST did not serve the new release"
     if [ -n "$PREV" ] && [ -d "$PREV" ]; then web_switch "$PREV"; echo "   rolled back to $(basename "$PREV")"; fi
+    # A release that failed its check never stays around to be picked by web-rollback.
+    [ "$(readlink -f "$WEB_ROOT/current" 2>/dev/null)" = "$REL" ] || rm -rf "$REL"
     exit 1
   fi
+  touch "$REL/.axiom-ok"
   # Keep the five newest releases (and whatever is current).
   CUR="$(readlink -f "$WEB_ROOT/current")"
   ls -1dt "$WEB_ROOT"/releases/*/ | sed 's#/$##' | tail -n +6 | while read -r old; do [ "$old" = "$CUR" ] || rm -rf "$old"; done

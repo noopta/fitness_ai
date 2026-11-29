@@ -76,10 +76,21 @@ SECOND="$(current)"
 [ "$SECOND" != "$FIRST" ] && [ -d "$W/www/releases/$FIRST" ] && echo "ok   web: live release kept, new folder used" || { echo "FAIL web: forced rebuild reused $SECOND"; fail=1; }
 check "web: a build without index.html fails" 1 "wrote no index.html"     $WE WEB_FORCE=1 NO_INDEX=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
 [ "$(current)" = "$SECOND" ] && echo "ok   web: failed build left the site as it was" || { echo "FAIL web: site changed after a failed build"; fail=1; }
+BEFORE="$(ls -1 "$W/www/releases" | sort)"
 check "web: failed smoke check rolls back"    1 "rolled back to"          WEB_DIR=$W/build WEB_ROOT=$W/www WEB_LOCK=$W/lock PATH=$W/bin:$PATH WEB_HOST=no-such-host.invalid WEB_FORCE=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh"
 [ "$(current)" = "$SECOND" ] && echo "ok   web: rollback restored the previous release" || { echo "FAIL web: current is $(current) after rollback"; fail=1; }
+[ "$(ls -1 "$W/www/releases" | sort)" = "$BEFORE" ] && echo "ok   web: the failed release was removed" || { echo "FAIL web: failed release left behind"; fail=1; }
+[ -e "$W/www/releases/$SECOND/.axiom-ok" ] && echo "ok   web: a release that passed is marked good" || { echo "FAIL web: no .axiom-ok on $SECOND"; fail=1; }
+# A stray release that never passed (no .axiom-ok) is never a rollback target, even when newest.
+mkdir -p "$W/www/releases/zz-unchecked" && echo x > "$W/www/releases/zz-unchecked/index.html"
 check "web: web-rollback by hand"             0 "web rolled back to"      WEB_ROOT=$W/www bash "$HERE/deploy.sh" web-rollback
-[ "$(current)" != "$SECOND" ] && echo "ok   web: rollback moved off the live release" || { echo "FAIL web: web-rollback did not switch"; fail=1; }
-for i in 1 2 3 4 5 6; do env $WE WEB_FORCE=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA:0:12}" bash "$HERE/deploy.sh" >/dev/null 2>&1; sleep 1; done
-n="$(ls -1d "$W/www/releases"/*/ | wc -l)"; [ "$n" -le 6 ] && [ -s "$W/www/current/index.html" ] && echo "ok   web: old releases pruned ($n kept)" || { echo "FAIL web: $n releases kept"; fail=1; }
+[ "$(current)" != "$SECOND" ] && [ "$(current)" != "zz-unchecked" ] && [ -e "$W/www/current/.axiom-ok" ] && echo "ok   web: rollback picked an earlier good release" || { echo "FAIL web: web-rollback went to $(current)"; fail=1; }
+rm -rf "$W/www/releases/zz-unchecked"
+# An asset-only change (attached_assets/, outside frontend-v2/) is a build input: not skipped.
+(cd "$W/src" && mkdir -p attached_assets && echo img > attached_assets/hero.png && git add -A && git -c user.email=t@t -c user.name=t commit -q -m asset && git push -q entire HEAD:main)
+WSHA2="$(git -C "$W/src" rev-parse HEAD)"
+check "web: an asset-only change rebuilds"    0 "web deploy complete"     $WE SSH_ORIGINAL_COMMAND="deploy-web ${WSHA2:0:12}" bash "$HERE/deploy.sh"
+check "web: then the same tree is skipped"    0 "skip: web unchanged"     $WE SSH_ORIGINAL_COMMAND="deploy-web ${WSHA2:0:12}" bash "$HERE/deploy.sh"
+for i in 1 2 3 4 5 6; do env $WE WEB_FORCE=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA2:0:12}" bash "$HERE/deploy.sh" 2>&1 | grep -q "web deploy complete" || { echo "FAIL web: forced deploy $i did not complete"; fail=1; }; sleep 1; done
+n="$(ls -1d "$W/www/releases"/*/ | wc -l)"; [ "$n" = 5 ] && [ -s "$W/www/current/index.html" ] && echo "ok   web: old releases pruned to 5" || { echo "FAIL web: $n releases kept"; fail=1; }
 exit $fail
