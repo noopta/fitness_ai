@@ -37,7 +37,11 @@ export const GENUI_TOOLS = [
         ...(input.dataModel && typeof input.dataModel === 'object' && !Array.isArray(input.dataModel) ? { dataModel: input.dataModel as Record<string, unknown> } : {}),
       };
       const errors = validateSurface(surface);
-      if (errors.length) return { error: 'That surface can’t render. Fix these and call render_ui again, or answer in words.', errors: errors.slice(0, 12) };
+      if (errors.length) {
+        // Paths and messages only (no content): which rules the model trips most.
+        console.log(`[genui] invalid surface user=${userId.slice(0, 8)} n=${errors.length} ${errors.slice(0, 6).map((e) => `${e.path} ${e.message}`).join(' | ').slice(0, 600)}`);
+        return { error: 'That surface can’t render. Fix these and call render_ui again, or answer in words.', errors: errors.slice(0, 12) };
+      }
       return { surface, interactive: hasAction(surface) };
     },
     card: (_i, r): CardDraft | null => (r?.surface ? {
