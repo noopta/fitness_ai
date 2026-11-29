@@ -91,3 +91,15 @@ Regenerating those lockfiles is a `cs-patch` job.
 The plugin itself updates through Claude Code (`/plugin`). The vendored CI
 copy is pinned: re-copy the same paths from a new commit, regenerate
 `CHECKSUMS.sha256`, and bump the commit in `tools/compound-security/SOURCE.md`.
+
+## Run history
+
+- **run-1 (2026-11-29)**: quick, scoped audit of trails 1–4 (CI/CD move, dev
+  environment, security workflow, generative UI). Partial: reconnaissance by
+  the parent, one hunter, one verifier, no final coverage critic, no sandbox.
+  0 confirmed, 4 needs_validation, 1 rejected. Hardening applied with tests:
+  surface images only from Axiom hosts; a tap sends only the literal label the
+  user saw, values travel server-side; dev never copies prod's admins; backport
+  OTAs need an explicit dispatch; one-time codes kept out of dev logs. Still
+  open: run the dev API and deploy-dev as a separate OS user. Raw records:
+  `~/.compound-security/audits/axiom/run-1/` on the box.
