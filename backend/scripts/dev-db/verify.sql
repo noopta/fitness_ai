@@ -16,3 +16,5 @@ SELECT 'live stripe id' FROM AffiliateCommission WHERE stripeInvoiceId NOT LIKE 
 SELECT 'live stripe id' FROM AffiliatePayout WHERE stripeTransferId NOT LIKE 'dev_scrubbed%' LIMIT 1;
 SELECT 'live stripe id' FROM PtClientPlan WHERE stripeSubscriptionId NOT LIKE 'dev_scrubbed%' OR stripeCustomerId NOT LIKE 'dev_scrubbed%' OR stripeCheckoutId NOT LIKE 'dev_scrubbed%' LIMIT 1;
 SELECT 'live stripe id' FROM PtPayment WHERE stripeId NOT LIKE 'dev_scrubbed%' LIMIT 1;
+SELECT 'live hosted invoice link' FROM PtPayment WHERE hostedUrl IS NOT NULL LIMIT 1;
+SELECT 'prod chat photo key' FROM ChatPhoto WHERE blobKey NOT LIKE 'dev-scrubbed/%' LIMIT 1;

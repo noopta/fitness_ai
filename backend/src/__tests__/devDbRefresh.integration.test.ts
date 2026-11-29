@@ -39,6 +39,9 @@ beforeAll(() => {
     -- Join codes, claim tokens and a third party's health notes.
     INSERT INTO InstitutionInvite (id, institutionId, invitedByUserId, expiresAt, token, shortCode) VALUES ('ii1', 'i1', 'u1-aaaa-bbbb', '2030-01-01', 'tok-live-1', 'JOIN42');
     INSERT INTO PtProspect (id, practiceId, importId, nameKey, name, injuries, notes, inviteToken) VALUES ('pp1', 'pr1', 'im1', 'jane doe', 'Jane Doe', 'torn ACL 2024', 'prefers mornings', 'claim-live-1');
+    -- A private chat photo's prod storage key and a live Stripe hosted invoice link.
+    INSERT INTO ChatPhoto (id, userId, blobKey, mimeType, kind) VALUES ('ph1', 'u1-aaaa-bbbb', 'chat/u1/bloodwork-2026.jpg', 'image/jpeg', 'bloodwork');
+    INSERT INTO PtPayment (id, practiceId, kind, stripeId, amountDueCents, currency, status, hostedUrl) VALUES ('py1', 'pr1', 'invoice', 'in_LIVE9', 5000, 'usd', 'open', 'https://invoice.stripe.com/i/acct_live/live_link');
     INSERT INTO PtClientLink (id, practiceId, clientId, tokenHash, tokenCipher, createdById) VALUES ('cl1', 'pr1', 'c1', 'hash-live', 'cipher-live', 'u1-aaaa-bbbb');
   `);
 }, 60_000);
@@ -63,6 +66,10 @@ describe('dev db refresh', () => {
     expect(sql(out, "SELECT count(*) FROM AffiliateCommission WHERE stripeSubscriptionId LIKE 'sub_LIVE%' OR stripeCustomerId LIKE 'cus_LIVE%'")).toBe('0');
   });
 
+  it('leaves no prod storage key on chat photos and no live Stripe hosted invoice link', () => {
+    expect(sql(out, "SELECT blobKey FROM ChatPhoto WHERE id='ph1'")).toBe('dev-scrubbed/ph1');
+    expect(sql(out, "SELECT COALESCE(hostedUrl, 'null') FROM PtPayment WHERE id='py1'")).toBe('null');
+  });
   it("removes join codes, claim tokens and third parties' names and health notes", () => {
     expect(sql(out, "SELECT token <> 'tok-live-1', shortCode FROM InstitutionInvite")).toBe('1|DEV1');
     expect(sql(out, 'SELECT name, nameKey, injuries IS NULL, notes IS NULL, inviteToken <> \'claim-live-1\' FROM PtProspect')).toBe('Prospect 1|prospect 1|1|1|1');
