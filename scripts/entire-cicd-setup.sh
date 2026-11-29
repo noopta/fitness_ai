@@ -60,7 +60,7 @@ unset EXPO
 
 say "5/6 Protect main: it moves only through an Entire trail merge"
 entire repo protection add "$REPO" main --server-side-merge-only
-entire repo protection add "$REPO" dev
+entire repo protection add "$REPO" dev --server-side-merge-only   # dev deploys too: reviewed merges only
 
 say "6/6 Done. Next:"
 cat <<'NEXT'

@@ -36,6 +36,39 @@ elif [ "${1:-}" = "deploy" ] || [ "${1:-}" = "deploy-dev" ]; then
 fi
 if [ -n "$WANT" ] && ! [[ "$WANT" =~ ^[0-9a-f]{7,40}$ ]]; then echo "refused: not a commit sha"; exit 2; fi
 
+# ── Dev lane as its own user ─────────────────────────────────────────────────
+# Dev-branch code is less reviewed than main, so when DEV_RUN_AS names a
+# separate unprivileged user (scripts/dev-user-setup.sh creates one), the
+# fetch, npm ci, prisma and build run as that user, who can't read prod's
+# .env or database. This process only restarts the service afterwards.
+# Set it in /etc/axiom/deploy.conf (root-owned, not group/world-writable;
+# read as KEY=value lines, never sourced) or in the environment.
+DEPLOY_CONF="${DEPLOY_CONF:-/etc/axiom/deploy.conf}"
+conf_get() { grep -E "^$1=[A-Za-z0-9_./-]*$" "$DEPLOY_CONF" 2>/dev/null | tail -1 | cut -d= -f2-; }
+if [ -f "$DEPLOY_CONF" ] && [ "$(stat -c '%u' "$DEPLOY_CONF")" = 0 ] && [ $(( 0$(stat -c '%a' "$DEPLOY_CONF") & 022 )) = 0 ]; then
+  DEV_RUN_AS="${DEV_RUN_AS:-$(conf_get DEV_RUN_AS)}"; DEV_REPO_DIR="${DEV_REPO_DIR:-$(conf_get DEV_REPO_DIR)}"
+fi
+DEV_RUN_AS="${DEV_RUN_AS:-}"
+if [ "$VERB" = "deploy-dev" ] && [ -n "$DEV_RUN_AS" ] && [ -z "${AXIOM_DEV_CHILD:-}" ]; then
+  [[ "$DEV_RUN_AS" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "refused: DEV_RUN_AS is not a user name"; exit 3; }
+  if [ "$DEV_RUN_AS" = root ] || [ "$DEV_RUN_AS" = "$(id -un)" ]; then echo "refused: DEV_RUN_AS must be a separate unprivileged user, not $DEV_RUN_AS"; exit 3; fi
+  DEV_DIR="${DEV_REPO_DIR:-/srv/axiom-dev}"
+  echo "── dev build as $DEV_RUN_AS in $DEV_DIR"
+  # This same script, fed on stdin: the dev user can't read this checkout.
+  out="$(${DEPLOY_SUDO:-sudo} -n -u "$DEV_RUN_AS" -H env AXIOM_DEV_CHILD=1 DEV_REPO_DIR="$DEV_DIR" DEPLOY_REMOTE="${DEPLOY_REMOTE:-entire}" \
+        ENTIRE_TOKEN="${ENTIRE_TOKEN:-}" PATH="/usr/local/bin:/usr/bin:/bin" bash -s -- deploy-dev "$WANT" < "${BASH_SOURCE[0]}" 2>&1)" && rc=0 || rc=$?
+  printf '%s\n' "$out"
+  [ "$rc" = 0 ] || exit "$rc"
+  case "$out" in *"built, restart pending"*) ;; *) exit 0 ;; esac   # skipped (stale request): nothing to restart
+  echo "── 5/5 systemctl restart fitness-ai-dev.service"
+  sudo -n systemctl restart fitness-ai-dev.service
+  for i in $(seq 1 15); do
+    if curl -s -o /dev/null -w '%{http_code}' http://localhost:3052/health | grep -q 200; then echo "✓ deploy complete (dev, as $DEV_RUN_AS) — $(date -u +%FT%TZ)"; exit 0; fi
+    sleep 3
+  done
+  echo "ERROR: fitness-ai-dev.service did not come back healthy"; exit 1
+fi
+
 if [ "$VERB" = "deploy-dev" ]; then
   REPO_DIR="${DEV_REPO_DIR:-/home/ubuntu/axiom-dev}"; BRANCH="dev"; SERVICE="fitness-ai-dev.service"
   PORT=3052; WANT_ENV=development; ENV_FILE="${ENV_FILE:-$REPO_DIR/backend/.env.development}"
@@ -90,6 +123,8 @@ fi
 
 echo "── 4/5 build"
 npm run build
+
+if [ -n "${AXIOM_DEV_CHILD:-}" ]; then echo "built, restart pending — ${HEAD_SHA:0:7}"; exit 0; fi
 
 echo "── 5/5 systemctl restart $SERVICE"
 sudo -n systemctl restart "$SERVICE"
