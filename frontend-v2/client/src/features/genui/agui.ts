@@ -78,8 +78,8 @@ export async function runCardAnswer(cardId: string, answer: { option?: number; t
 }
 
 /** Run a declarative card's action (Apply, Keep…); returns the updated card. */
-export async function runCardAction(cardId: string, actionId: string): Promise<any> {
-  const res = await authFetch(`${API_BASE_URL}/coach/agent/cards/${encodeURIComponent(cardId)}/action`, { method: 'POST', body: JSON.stringify({ actionId }) });
+export async function runCardAction(cardId: string, actionId: string, extra: { choice?: number } = {}): Promise<any> {
+  const res = await authFetch(`${API_BASE_URL}/coach/agent/cards/${encodeURIComponent(cardId)}/action`, { method: 'POST', body: JSON.stringify({ actionId, ...extra }) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'That didn’t go through');
   return data.card;

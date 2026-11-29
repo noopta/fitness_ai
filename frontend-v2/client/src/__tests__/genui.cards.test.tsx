@@ -82,3 +82,32 @@ describe('client actions', () => {
     expect(webClientAction({ client: { action: 'reset_password' } })).toBeNull();
   });
 });
+
+describe('choices vs answers (re-review of trail #4)', () => {
+  const report = { id: 'r1', fn: 'SOC-05', pattern: 'confirm', state: { status: 'live' }, meta: { label: 'Report post' },
+    options: ['Harassment', 'Spam', 'Something else'], choice: { options: ['Harassment', 'Spam', 'Something else'], value: -1, field: 'reason' },
+    actions: [{ id: 'report', label: 'Report', kind: 'destructive' }, { id: 'cancel', label: 'Cancel', kind: 'cancel' }] };
+  it('a reason is a selection sent with Report, never an answer', async () => {
+    const answer = vi.fn(async () => {});
+    const { act } = show(report, { answer });
+    const reportBtn = screen.getByRole('button', { name: 'Report' });
+    expect(reportBtn).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Spam' }));
+    expect(answer).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: 'Spam' })).toHaveAttribute('aria-checked', 'true');
+    expect(reportBtn).not.toBeDisabled();
+    fireEvent.click(reportBtn);
+    expect(act).toHaveBeenCalledWith('r1', 'report', { choice: 1 });
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeDisabled();
+  });
+});
+
+describe('the next card an answer returns', () => {
+  it('renders under the answered card (assessment questions come back without a new turn)', () => {
+    const q1 = { id: 'a1', fn: 'NUT-20', pattern: 'ask', state: { status: 'answered', line: '3' }, ask: { q: 'Meals a day?', options: ['2', '3'] } };
+    const q2 = { id: 'a2', fn: 'NUT-20', pattern: 'ask', state: { status: 'live' }, ask: { q: 'Any foods you avoid?', options: ['None', 'Dairy'] } };
+    show(q1, { answer: vi.fn(async () => {}), followUpOf: (id: string) => (id === 'a1' ? q2 : undefined) });
+    expect(screen.getByText('Any foods you avoid?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dairy' })).toBeInTheDocument();
+  });
+});
