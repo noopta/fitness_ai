@@ -3,7 +3,7 @@
 // 8 weeks of a 4-day split with steady progression and a deload week, meals
 // most days, weigh-ins trending down, sleep that dips in the last fortnight.
 // Idempotent: replaces only this user's logs. Refuses anything but a dev DB.
-//   DEV_LOGIN_PASSWORD=test123 node scripts/dev-db/seed-dev-login.mjs   (run in the dev backend)
+//   DEV_LOGIN_PASSWORD=<password> node scripts/dev-db/seed-dev-login.mjs   (run in the dev backend)
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
