@@ -24,6 +24,13 @@ visitor ──https──▶ Cloudflare (proxy, cache, TLS) ──https──▶
 The `zz-` prefix matters. nginx makes the first site it loads the default for
 requests that name no known host. The name keeps the API's file first.
 
+## Content pages (GEO)
+
+`src/content/geo/*.md` (where Jam writes GEO pages) is rendered at build time
+into plain HTML at `/<slug>`: no JavaScript, in the sitemap, linked from the
+homepage footer. Format and rules: `src/content/geo/README.md`. A page that
+can't publish is skipped with a warning, never failing the deploy.
+
 ## Serving rules
 
 - App routes (`/blog/...`, `/fix/...`, `/login`) return a pre-rendered page if the build wrote one, else the app shell (`index.html`, `no-cache`).

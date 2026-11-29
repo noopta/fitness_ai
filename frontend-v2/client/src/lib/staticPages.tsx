@@ -1,6 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-// Static content pages (content/pages/*.md at the repo root), rendered at
+// Static content pages (src/content/geo/*.md at the repo root, where Jam
+// writes GEO pages), rendered at
 // build time into plain HTML: no JavaScript, readable by crawlers and AI
 // engines as served. nginx serves <slug>/index.html before falling back to
 // the app (deploy/nginx/axiomtraining.io.conf), so these pages never boot React.
@@ -17,22 +18,49 @@ export const SITE_URL = 'https://axiomtraining.io';
 export interface PageMeta { title: string; description: string; slug: string; last_checked?: string }
 export interface Page { meta: PageMeta; body: string }
 
-/** Front matter (a small YAML subset: `key: "value"` lines) and the Markdown body. */
+/** A page file: Markdown, not a README, not a `_draft`. The renderer and the tests use this one rule. */
+export function isPageFile(name: string): boolean {
+  return /\.(md|markdown)$/i.test(name) && !/^readme\./i.test(name) && !name.startsWith('_');
+}
+
+/** File name → URL path: lower-case words joined by dashes. */
+export function slugFromFile(file: string): string {
+  const base = file.replace(/^.*[\\/]/, '').replace(/\.(md|markdown)$/i, '');
+  return '/' + base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+const plain = (md: string) => md.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`>#|]/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Front matter (a small YAML subset: `key: "value"` lines) and the Markdown body.
+ * Anything missing is derived, so a page written without front matter (as Jam
+ * may write into src/content/geo) still publishes: title from the first `# `
+ * heading, description from the first paragraph, slug from the file name.
+ */
 export function parsePage(src: string, file = 'page'): Page {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(src);
-  if (!m) throw new Error(`${file}: missing front matter`);
   const meta: Record<string, string> = {};
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^([a-z_]+):\s*(.*)$/.exec(line.trim());
-    if (!kv) continue;
-    let v = kv[2].trim();
-    if (/^".*"$/.test(v)) v = v.slice(1, -1).replace(/\\"/g, '"');
-    meta[kv[1]] = v;
+  if (m) {
+    for (const line of m[1].split(/\r?\n/)) {
+      const kv = /^([a-z_]+):\s*(.*)$/.exec(line.trim());
+      if (!kv) continue;
+      let v = kv[2].trim();
+      if (/^".*"$/.test(v)) v = v.slice(1, -1).replace(/\\"/g, '"');
+      else if (/^'.*'$/.test(v)) v = v.slice(1, -1);
+      meta[kv[1]] = v;
+    }
   }
-  for (const k of ['title', 'description', 'slug'] as const) if (!meta[k]) throw new Error(`${file}: front matter needs ${k}`);
+  const body = m ? m[2] : src;
+  if (!meta.title) { const h = /^#\s+(.+)$/m.exec(body); if (h) meta.title = plain(h[1]); }
+  if (!meta.description) {
+    const para = body.split(/\r?\n\s*\r?\n/).map((b) => b.trim()).find((b) => b && !/^(#|\||---|- |\* |\d+\.|>|```)/.test(b));
+    if (para) { const d = plain(para); meta.description = d.length > 160 ? `${d.slice(0, 157).replace(/\s+\S*$/, '')}…` : d; }
+  }
+  if (!meta.slug) meta.slug = slugFromFile(file);
+  if (meta.date && !meta.last_checked && /^\d{4}-\d{2}-\d{2}/.test(meta.date)) meta.last_checked = meta.date.slice(0, 10);
+  for (const k of ['title', 'description', 'slug'] as const) if (!meta[k]) throw new Error(`${file}: no ${k} (add front matter or a "# Title" and an opening paragraph)`);
   if (!/^\/[a-z0-9][a-z0-9/-]*[a-z0-9]$/.test(meta.slug) || meta.slug.includes('//')) throw new Error(`${file}: slug must look like /some/path`);
   if (meta.last_checked && !/^\d{4}-\d{2}-\d{2}$/.test(meta.last_checked)) throw new Error(`${file}: last_checked must be YYYY-MM-DD`);
-  return { meta: meta as unknown as PageMeta, body: m[2] };
+  return { meta: meta as unknown as PageMeta, body };
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

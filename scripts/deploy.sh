@@ -94,9 +94,9 @@ if [ "$VERB" = "deploy-web" ]; then
   git checkout --quiet --force --detach "$HEAD_SHA"
   # Everything the build reads: the app, and what its aliases and the page
   # renderer pull from outside it (frontend-v2/vite.config.ts: @axiom/* →
-  # packages/, @assets → attached_assets/; script/render-pages.tsx → content/).
+  # packages/, @assets → attached_assets/; script/render-pages.tsx → src/content/geo/, and the old content/).
   # Skip the build only when none of them changed.
-  WEB_INPUTS="frontend-v2 packages attached_assets content"
+  WEB_INPUTS="frontend-v2 packages attached_assets src content"
   TREE="$(for d in $WEB_INPUTS; do printf '%s=%s;' "$d" "$(git rev-parse "HEAD:$d" 2>/dev/null || echo none)"; done)"
   if [ "${WEB_FORCE:-0}" != 1 ] && [ "$(cat "$WEB_ROOT/current/.axiom-tree" 2>/dev/null)" = "$TREE" ]; then
     echo "skip: web unchanged since $(cat "$WEB_ROOT/current/.axiom-sha" 2>/dev/null | cut -c1-7)"; exit 0
@@ -112,7 +112,7 @@ if [ "$VERB" = "deploy-web" ]; then
   rm -rf dist/public
   nice -n 10 env NODE_OPTIONS="--max-old-space-size=${WEB_BUILD_HEAP_MB:-2048}" npx vite build
   [ -s dist/public/index.html ] || { echo "ERROR: build wrote no index.html"; exit 1; }
-  # Static content pages (content/pages/*.md → <slug>/index.html, plain HTML for crawlers).
+  # Static content pages (src/content/geo/*.md → <slug>/index.html, plain HTML for crawlers).
   if [ -f script/render-pages.tsx ]; then npx tsx script/render-pages.tsx; fi
   ASSET="$(grep -oE '/assets/[^"]+\.js' dist/public/index.html | head -1 || true)"
   [ -n "$ASSET" ] && [ -s "dist/public$ASSET" ] || { echo "ERROR: index.html points at a script the build didn't write"; exit 1; }
