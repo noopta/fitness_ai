@@ -6,7 +6,8 @@
     "compound-security-plugin": {
       "source": {
         "source": "github",
-        "repo": "offense-research/compound-security-plugin"
+        "repo": "offense-research/compound-security-plugin",
+        "ref": "565b9192fa4b6eeaf1052f936c1da8bf6c1b4d11"
       }
     }
   },

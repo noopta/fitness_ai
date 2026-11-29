@@ -2,7 +2,7 @@
 
 [Compound Security](https://github.com/offense-research/compound-security-plugin)
 (Offense Research, Apache-2.0, v0.4.0) is installed as a Claude Code plugin for
-this repo (`.claude/settings.json` declares the marketplace and enables it).
+this repo (`.claude/settings.json` declares the marketplace, pinned with `ref` to the vetted commit in `tools/compound-security/SOURCE.md`, and enables it). Moving to a newer plugin version means vetting it, updating SOURCE.md and the vendored validators, then the `ref`; `scripts/security/tests/workflow-policy.test.mjs` fails if the two disagree.
 It runs the loop **recall → audit → plan → fix → verify → compound**: an audit
 never edits code, a fix needs a regression that fails before and passes
 after, verification is done by a fresh reviewer, and only verified lessons
