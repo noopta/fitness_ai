@@ -5,7 +5,7 @@
 // parts a mocked ffmpeg would assert nothing about.
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -50,19 +50,23 @@ const weakness = (over: Partial<FormWeakness> = {}): FormWeakness => ({
 // ─── ffmpeg availability ─────────────────────────────────────────────────────
 // Extraction is best-effort in production; a box without ffmpeg should skip
 // these rather than report a failure the code deliberately tolerates.
-let hasFfmpeg = false;
+// Evaluated synchronously at collection time because describe.runIf() expects a
+// boolean (passing a callback function is always truthy in Vitest 4).
+const hasFfmpeg = (() => {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore', timeout: 5_000 });
+    execFileSync('ffprobe', ['-version'], { stdio: 'ignore', timeout: 5_000 });
+    return true;
+  } catch {
+    return false;
+  }
+})();
 let workDir = '';
 let clipPath = '';
 const CLIP_SECONDS = 4;
 
 beforeAll(async () => {
-  try {
-    await execFileAsync('ffmpeg', ['-version'], { timeout: 10_000 });
-    await execFileAsync('ffprobe', ['-version'], { timeout: 10_000 });
-    hasFfmpeg = true;
-  } catch {
-    return;
-  }
+  if (!hasFfmpeg) return;
   workDir = await mkdtemp(path.join(tmpdir(), 'form-frame-test-'));
   clipPath = path.join(workDir, 'clip.mp4');
   await execFileAsync('ffmpeg', [
@@ -176,7 +180,7 @@ describe('buildFilter', () => {
   });
 });
 
-describe.runIf(() => hasFfmpeg)('probeDurationSec', () => {
+describe.runIf(hasFfmpeg)('probeDurationSec', () => {
   it('reads the clip duration', async () => {
     const seconds = await probeDurationSec(clipPath);
     expect(seconds).toBeGreaterThan(CLIP_SECONDS - 0.5);
@@ -208,7 +212,7 @@ describe('extractReferenceFrames', () => {
   });
 });
 
-describe.runIf(() => hasFfmpeg)('extractReferenceFrames (real ffmpeg)', () => {
+describe.runIf(hasFfmpeg)('extractReferenceFrames (real ffmpeg)', () => {
   it('extracts a decodable JPEG at the requested moment', async () => {
     const video = await readFile(clipPath);
     const frames = await extractReferenceFrames(video, 'video/mp4', [

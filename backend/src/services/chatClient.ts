@@ -15,11 +15,11 @@ import { parseModelJson } from './modelJson.js';
 import { recordLlmPrimary } from './opsWatch.js';
 
 const openrouter = new OpenAI({
-  apiKey: process.env.OPENROUTER_API_KEY,
+  apiKey: process.env.OPENROUTER_API_KEY || 'missing-openrouter-key',
   baseURL: 'https://openrouter.ai/api/v1',
 });
 
-const openaiDirect = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openaiDirect = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || 'missing-openai-key' });
 
 export const PRIMARY_CHAT_MODEL =
   process.env.OPENROUTER_CHAT_MODEL || 'deepseek/deepseek-v4-flash';

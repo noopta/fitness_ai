@@ -30,7 +30,7 @@ import {
 } from './food/mealPhotoSchema.js';
 
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
+  apiKey: process.env.OPENAI_API_KEY || 'missing-openai-key'
 });
 
 // Vertex AI client (ADC). Used only for meal-photo analysis right now —
