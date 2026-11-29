@@ -309,7 +309,7 @@ export function HomePage() {
       pinned.current = false;
       // After the unfolded turn lays out, bring it into view.
       setTimeout(() => { const y = turnY.current.get(at); if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true }); }, 120);
-    }, toggle: actions.toggle, answer: actions.answer,
+    }, toggle: actions.toggle, answer: actions.answer, uiAction: actions.uiAction,
     open: (c, r) => actions.open(c, r),
     typeInstead: () => { setAnswering(true); inputRef.current?.focus(); },
     editDraft,

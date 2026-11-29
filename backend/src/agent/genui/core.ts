@@ -96,11 +96,13 @@ export const CATALOG: Record<string, ComponentSpec> = {
   Sparkline: { description: `Trend line of up to ${LIMITS.points} numbers.`, props: { points: s({ kind: 'numbers', required: true, max: LIMITS.points }) } },
   Bars: { description: `Up to ${LIMITS.bars} bars; highlight one index in ink.`, props: { values: s({ kind: 'numbers', required: true, max: LIMITS.bars }), labels: s({ kind: 'strings', max: LIMITS.bars }), highlight: s({ kind: 'number' }) } },
   KeyValue: {
-    description: `Up to ${LIMITS.rows} rows of {key, value, sub?}.`, props: { rows: s({ kind: 'object', required: true }) },
+    // Literal text only: renderers resolve bindings on top-level props, not inside row objects.
+    description: `Up to ${LIMITS.rows} rows of {key, value, sub?} as literal text (no bindings).`, props: { rows: s({ kind: 'object', required: true }) },
     custom: (c, at) => {
       const r = c.rows;
+      const lit = (v: unknown) => typeof v === 'string' || typeof v === 'number';
       if (!Array.isArray(r) || !r.length || r.length > LIMITS.rows) return [{ code: 'VALIDATION_FAILED', path: `${at}/rows`, message: `rows must be 1-${LIMITS.rows} {key, value}` }];
-      return r.flatMap((x: any, i) => (x && dynOk(x.key, 'dynString') && dynOk(x.value, 'dynString') && (x.sub === undefined || dynOk(x.sub, 'dynString')) ? [] : [{ code: 'VALIDATION_FAILED' as const, path: `${at}/rows/${i}`, message: 'each row needs key and value' }]));
+      return r.flatMap((x: any, i) => (x && lit(x.key) && lit(x.value) && (x.sub === undefined || lit(x.sub)) ? [] : [{ code: 'VALIDATION_FAILED' as const, path: `${at}/rows/${i}`, message: 'each row needs literal key and value text' }]));
     },
   },
   Change: { description: 'Old value struck through → new value.', props: { key: s({ kind: 'dynString', required: true }), from: s({ kind: 'dynString', required: true }), to: s({ kind: 'dynString', required: true }), note: s({ kind: 'dynString' }) } },

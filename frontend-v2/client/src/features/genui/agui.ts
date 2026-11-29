@@ -1,0 +1,53 @@
+// Web chat over AG-UI (@ag-ui/client HttpAgent → POST /coach/agent/ag-ui).
+// Text streams as TEXT_MESSAGE_CONTENT; cards arrive as A2UI surfaces in
+// a2ui-surface ACTIVITY_SNAPSHOTs (rendered with CopilotKit, see GenUI.tsx);
+// a tap on a surface starts the next run with forwardedProps.a2uiAction,
+// which the server checks against the stored surface.
+import { HttpAgent } from '@ag-ui/client';
+import { authFetch } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/apiBase';
+import { A2UI_ACTIVITY } from '@axiom/genui-core';
+
+import type { SurfaceActivity, A2uiUserAction } from './flag';
+export type { SurfaceActivity, A2uiUserAction } from './flag';
+export { GENUI_WEB_ENABLED } from './flag';
+
+/** A surface from one ACTIVITY_SNAPSHOT event, or null when it isn't ours. */
+export function surfaceFromActivity(event: { activityType?: string; messageId?: string; content?: any }): SurfaceActivity | null {
+  if (event.activityType !== A2UI_ACTIVITY) return null;
+  const ops = Array.isArray(event.content?.a2ui_operations) ? event.content.a2ui_operations : [];
+  const surfaceId = ops.find((o: any) => o?.createSurface)?.createSurface?.surfaceId;
+  if (!surfaceId) return null;
+  return { messageId: String(event.messageId), surfaceId, cardId: String(event.content?.axiom_card?.id ?? ''), openForm: !!event.content?.axiom_card?.open_form, operations: ops };
+}
+
+let agent: HttpAgent | null = null;
+const agentFor = () => (agent ??= new HttpAgent({ url: `${API_BASE_URL}/coach/agent/ag-ui`, fetch: authFetch }));
+
+export async function streamCoachAgui(opts: {
+  message?: string;
+  action?: A2uiUserAction;
+  onText: (delta: string) => void;
+  onSurface: (s: SurfaceActivity) => void;
+  onStatus?: (phase: string) => void;
+}): Promise<void> {
+  const a = agentFor();
+  // The server keeps the conversation; each run sends only the new user turn.
+  a.messages = opts.message ? [{ id: `u-${Date.now()}`, role: 'user', content: opts.message }] : [];
+  let failed: string | null = null;
+  await a.runAgent(opts.action ? { forwardedProps: { a2uiAction: { userAction: opts.action } } } : {}, {
+    onTextMessageContentEvent: ({ event }) => opts.onText(event.delta),
+    onActivitySnapshotEvent: ({ event }) => { const s = surfaceFromActivity(event as any); if (s) opts.onSurface(s); },
+    onCustomEvent: ({ event }) => { if (event.name === 'axiom.status') opts.onStatus?.(String((event.value as any)?.phase ?? '')); },
+    onRunErrorEvent: ({ event }) => { failed = event.message; },
+  });
+  if (failed) throw new Error(failed);
+}
+
+/** Run a declarative card's action (Apply, Keep…); returns the updated card. */
+export async function runCardAction(cardId: string, actionId: string): Promise<any> {
+  const res = await authFetch(`${API_BASE_URL}/coach/agent/cards/${encodeURIComponent(cardId)}/action`, { method: 'POST', body: JSON.stringify({ actionId }) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'That didn’t go through');
+  return data.card;
+}

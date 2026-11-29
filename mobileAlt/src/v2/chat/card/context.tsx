@@ -33,6 +33,8 @@ export interface CardHandlers {
   edit: (card: Card, field: string, value: string) => Promise<boolean>;
   toggle: (card: Card, field: string, on: boolean) => Promise<void>;
   answer: (card: Card, answer: { option?: number; text?: string }) => Promise<void>;
+  /** A button on an open-form surface (render_ui). */
+  uiAction: (card: Card, tap: { name: string; sourceComponentId: string; context: Record<string, string | number | boolean | null> }) => Promise<void>;
   open: (card: Card, route: CardRoute) => void;
   /** "Or type it" — focus the composer to answer this card (§7.5). */
   typeInstead: (card: Card) => void;
@@ -54,7 +56,7 @@ export interface CardHandlers {
 
 const noop = async () => {};
 const Ctx = createContext<CardHandlers>({
-  act: noop, undo: noop, review: noop, awayOpened: noop, unfold: () => {}, edit: async () => false, toggle: noop, answer: noop,
+  act: noop, undo: noop, review: noop, awayOpened: noop, unfold: () => {}, edit: async () => false, toggle: noop, answer: noop, uiAction: noop,
   open: () => {}, typeInstead: () => {}, editDraft: () => {}, say: () => {}, reveal: () => {}, scrollToLatest: () => {},
   setTypedFocus: () => {}, editing: null, beginEdit: () => {}, setEditValue: () => {}, endEdit: () => {},
 });

@@ -211,11 +211,19 @@ export function useCardActions(thread: Thread) {
     } catch (e) { noteError(find(card.id) ?? card, e); throw e; }
   }, [dispatch, send, invalidate]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const uiAction = useCallback(async (card: Card, tap: { name: string; sourceComponentId: string; context: Record<string, string | number | boolean | null> }) => {
+    try {
+      const r = await v2Api.cardUiAction(card.id, tap);
+      setCard(r.card);
+      if (r.sendAsMessage) void send(r.sendAsMessage);
+    } catch (e) { noteError(find(card.id) ?? card, e); throw e; }
+  }, [dispatch, send]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A capture that logged something answers its card; the Logged card lands in place.
   useEffect(() => captureBus.on((cardId, ids) => {
     const card = find(cardId);
     if (card) void answer(card, { text: ids.join(',') }).catch(() => {});
   }), [answer]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return useMemo(() => ({ act, undo, review, awayOpened, edit, toggle, answer, open, runClient }), [act, undo, review, awayOpened, edit, toggle, answer, open, runClient]);
+  return useMemo(() => ({ act, undo, review, awayOpened, edit, toggle, answer, uiAction, open, runClient }), [act, undo, review, awayOpened, edit, toggle, answer, uiAction, open, runClient]);
 }

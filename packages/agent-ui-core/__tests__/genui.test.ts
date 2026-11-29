@@ -11,7 +11,7 @@ const GOOD = surface([
   { id: 'root', component: 'Column', children: ['title', 'hero', 'rows', 'rpe', 'go'] },
   { id: 'title', component: 'Text', text: 'Deload or push on?', variant: 'h3' },
   { id: 'hero', component: 'Hero', value: { '@path': '/e1rm' }, unit: 'kg', delta: '+7.5 in 6 wk' },
-  { id: 'rows', component: 'KeyValue', rows: [{ key: 'Sessions', value: '14' }, { key: 'Sleep', value: { '@path': '/sleep' }, sub: 'last 7 days' }] },
+  { id: 'rows', component: 'KeyValue', rows: [{ key: 'Sessions', value: '14' }, { key: 'Sleep', value: '6.1 h', sub: 'last 7 days' }] },
   { id: 'rpe', component: 'Slider', min: 5, max: 10, value: { '@path': '/rpe' }, label: 'Effort today' },
   { id: 'go_label', component: 'Text', text: 'Start the deload' },
   { id: 'go', component: 'Button', variant: 'primary', child: 'go_label', action: { event: { name: 'start_deload', userMessage: { '@call': 'formatString', args: { template: 'Start the deload (RPE {r})', r: { '@path': '/rpe' } } }, context: { rpe: { '@path': '/rpe' }, plan: 'deload' } } } },
@@ -70,6 +70,9 @@ describe('validateSurface: what may render', () => {
     expect(codes(btn({ name: 'x', context: { a: { nested: true } } }))).toContain('VALIDATION_FAILED@/components/1/action/event/context/a');
     expect(codes(btn({ name: 'x', context: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`k${i}`, 1])) }))).toContain('VALIDATION_FAILED@/components/1/action/event/context');
     expect(codes(btn({ name: 'x', run: 'rm -rf' }))).toContain('VALIDATION_FAILED@/components/1/action/event');
+  });
+  it('KeyValue rows are literal text (bindings inside rows are not resolved by renderers)', () => {
+    expect(codes(surface([{ id: 'root', component: 'KeyValue', rows: [{ key: 'Sleep', value: { '@path': '/sleep' } }] }]))).toContain('VALIDATION_FAILED@/components/0/rows/0');
   });
   it('rejects the wrong catalog, bad ids and non-objects without throwing', () => {
     expect(codes({ ...GOOD, catalogId: 'https://a2ui.org/basic' })).toContain('VALIDATION_FAILED@/catalogId');
