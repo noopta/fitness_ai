@@ -18,3 +18,8 @@ SELECT 'live stripe id' FROM PtClientPlan WHERE stripeSubscriptionId NOT LIKE 'd
 SELECT 'live stripe id' FROM PtPayment WHERE stripeId NOT LIKE 'dev_scrubbed%' LIMIT 1;
 SELECT 'live hosted invoice link' FROM PtPayment WHERE hostedUrl IS NOT NULL LIMIT 1;
 SELECT 'prod chat photo key' FROM ChatPhoto WHERE blobKey NOT LIKE 'dev-scrubbed/%' LIMIT 1;
+SELECT 'trainer note' FROM PtNote WHERE body <> '[scrubbed]' LIMIT 1;
+SELECT 'report narrative' FROM PtReport WHERE narrative <> '[scrubbed]' LIMIT 1;
+SELECT 'trainer notification' FROM PtNotification WHERE body <> '[scrubbed]' OR title <> '[scrubbed]' LIMIT 1;
+SELECT 'uploaded roster' FROM PtImport WHERE sheetsJson <> '[]' LIMIT 1;
+SELECT 'quarantined video path' FROM ContentFlag WHERE excerpt LIKE 'gs://%' LIMIT 1;

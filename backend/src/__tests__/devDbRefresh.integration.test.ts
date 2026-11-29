@@ -42,6 +42,12 @@ beforeAll(() => {
     -- A private chat photo's prod storage key and a live Stripe hosted invoice link.
     INSERT INTO ChatPhoto (id, userId, blobKey, mimeType, kind) VALUES ('ph1', 'u1-aaaa-bbbb', 'chat/u1/bloodwork-2026.jpg', 'image/jpeg', 'bloodwork');
     INSERT INTO PtPayment (id, practiceId, kind, stripeId, amountDueCents, currency, status, hostedUrl) VALUES ('py1', 'pr1', 'invoice', 'in_LIVE9', 5000, 'usd', 'open', 'https://invoice.stripe.com/i/acct_live/live_link');
+    -- Trainers' words about clients, the uploaded roster, and a quarantined video's storage path.
+    INSERT INTO PtNote (id, practiceId, trainerId, clientId, body) VALUES ('n1', 'pr1', 'u1-aaaa-bbbb', 'c1', 'Jane: knee still swollen after the fall');
+    INSERT INTO PtReport (id, practiceId, clientId, trainerId, month, narrative, statsJson) VALUES ('rp1', 'pr1', 'c1', 'u1-aaaa-bbbb', '2026-11', 'Jane missed 3 sessions (surgery)', '{}');
+    INSERT INTO PtNotification (id, practiceId, trainerId, eventType, tier, title, body, sourceKey, at) VALUES ('nt1', 'pr1', 'u1-aaaa-bbbb', 'checkin', 'info', 'Jane Doe checked in', 'Pain 6/10 today', 'k1', '2026-11-01');
+    INSERT INTO PtImport (id, practiceId, trainerId, fileName, sheetsJson, mappingJson) VALUES ('im1', 'pr1', 'u1-aaaa-bbbb', 'Jane-Doe-clients.xlsx', '[{"rows":[["Jane Doe","555-0100","torn ACL"]]}]', '{}');
+    INSERT INTO ContentFlag (id, surface, excerpt, categories) VALUES ('cf1', 'form_video', 'gs://axiom-form-videos-prod/quarantine/abc.mp4', 'nudity');
     INSERT INTO PtClientLink (id, practiceId, clientId, tokenHash, tokenCipher, createdById) VALUES ('cl1', 'pr1', 'c1', 'hash-live', 'cipher-live', 'u1-aaaa-bbbb');
   `);
 }, 60_000);
@@ -138,6 +144,27 @@ describe('dev db refresh', () => {
     expect(bcrypt.compareSync('test123', hash)).toBe(true);
     expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = (SELECT id FROM User WHERE email='dev@axiom.local')"))).toBeGreaterThan(20);
     expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = 'u1-aaaa-bbbb'"))).toBe(0);  // real users' data untouched by the seed
+  });
+
+  it("scrubs trainers' notes, reports, notifications, the uploaded roster, and quarantined video paths", () => {
+    expect(sql(out, "SELECT body FROM PtNote WHERE id='n1'")).toBe('[scrubbed]');
+    expect(sql(out, "SELECT narrative FROM PtReport WHERE id='rp1'")).toBe('[scrubbed]');
+    expect(sql(out, "SELECT title || '|' || body FROM PtNotification WHERE id='nt1'")).toBe('[scrubbed]|[scrubbed]');
+    expect(sql(out, "SELECT fileName || '|' || sheetsJson FROM PtImport WHERE id='im1'")).toBe('scrubbed.xlsx|[]');
+    expect(sql(out, "SELECT excerpt FROM ContentFlag WHERE id='cf1'")).toBe('');
+  });
+
+  it('with no output path, writes to DEV_REPO_DIR (the deployed checkout), and keeps the dev user as owner', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'devrepo-'));
+    mkdirSync(join(repo, 'backend', 'prisma'), { recursive: true });
+    const chownLog = join(repo, 'chown.log');
+    const chown = join(repo, 'chown.sh');
+    writeFileSync(chown, `#!/bin/sh\necho "$@" >> ${chownLog}\n`); chmodSync(chown, 0o755);
+    const r = spawnSync('bash', ['scripts/dev-db/refresh.sh', prod], { env: { ...process.env, DEV_LOGIN_FILE: login, DEV_SYSTEMCTL: stub, DEV_ACTIVE: '0', DEV_REPO_DIR: repo, DEV_RUN_AS: 'axiomdev', DEV_CHOWN: chown, DEPLOY_CONF: '/nonexistent' }, encoding: 'utf8' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(existsSync(join(repo, 'backend', 'prisma', 'dev-sandbox.db'))).toBe(true);
+    expect(readFileSync(chownLog, 'utf8').trim()).toBe(`axiomdev:axiomdev ${join(repo, 'backend', 'prisma', 'dev-sandbox.db')}`);
+    rmSync(repo, { recursive: true, force: true });
   });
 
   it('refuses to write over the prod file itself', () => {
