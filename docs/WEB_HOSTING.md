@@ -16,10 +16,10 @@ visitor ──https──▶ Cloudflare (proxy, cache, TLS) ──https──▶
 |---|---|
 | Site config | `deploy/nginx/axiomtraining.io.conf` → `/etc/nginx/sites-available/axiomtraining.io`, enabled as `sites-enabled/zz-axiomtraining.io` |
 | Security headers | `deploy/nginx/axiomtraining-headers.conf` (the set Replit served from `frontend-v2/vercel.json`) |
-| Cloudflare addresses | `/etc/nginx/conf.d/cloudflare-origin.conf`, generated from cloudflare.com/ips |
+| Cloudflare addresses | `/etc/nginx/conf.d/cloudflare-origin.conf` (http level: only defines `$axiom_from_cloudflare`) and `/etc/nginx/snippets/cloudflare-realip.conf` (trusts `CF-Connecting-IP`; included by this site's server blocks only, never the API's), both generated from cloudflare.com/ips |
 | Origin certificate | `/etc/ssl/axiomtraining/origin.{pem,key}` |
 | Build checkout | `/home/ubuntu/axiom-web`, a worktree of the prod repo with its own `frontend-v2/node_modules` |
-| Releases | `/var/www/axiomtraining/releases/<sha>`, and `current` is a symlink to one of them |
+| Releases | `/var/www/axiomtraining/releases/<sha>`, and `current` is a symlink to one of them. `shared/assets` pools the hashed assets of every kept good release (hard links) |
 
 The `zz-` prefix matters. nginx makes the first site it loads the default for
 requests that name no known host. The name keeps the API's file first.
@@ -27,7 +27,8 @@ requests that name no known host. The name keeps the API's file first.
 ## Serving rules
 
 - App routes (`/blog/...`, `/fix/...`, `/login`) return a pre-rendered page if the build wrote one, else the app shell (`index.html`, `no-cache`).
-- `/assets/*` files are cached for a year as `immutable`, since their names change with their content.
+- `/assets/*` files are cached for a year as `immutable`, since their names change with their content. A chunk the live build no longer has is served from `shared/assets`, so tabs opened before a deploy keep working.
+- Dotfiles (the release's `.axiom-*` deploy markers included) return 404; `/.well-known/` is the exception.
 - Any missing path with a file extension returns **404**, never the shell.
 - `sitemap.xml` and `robots.txt` are sent with their proper content types.
 - `www.` redirects to the apex. Plain http redirects to https.

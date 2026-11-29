@@ -58,6 +58,20 @@ web_smoke() { # the shell and one of its hashed assets, through nginx on this bo
   [ -n "$asset" ] && [ "$asset" = "$1" ] \
     && [ "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$WEB_HOST:443:127.0.0.1" "https://$WEB_HOST$asset")" = 200 ]
 }
+# Hashed assets of every kept good release, hard-linked into one pool that nginx
+# falls back to (location /assets/), so a tab opened before a deploy can still
+# load a chunk the new build renamed. A pooled file whose only link left is the
+# pool's own (its releases were pruned) is dropped, then the pool is refilled
+# from the releases still kept. Hard links only: no extra disk.
+web_shared_assets() {
+  local pool="$WEB_ROOT/shared/assets" rel
+  mkdir -p "$pool"
+  find "$pool" -type f -links 1 -delete 2>/dev/null || true
+  for rel in "$WEB_ROOT"/releases/*/; do
+    [ -e "$rel/.axiom-ok" ] && [ -d "$rel/assets" ] || continue
+    { cp -lR --update=none "$rel/assets/." "$pool/" 2>/dev/null || cp -lnR "$rel/assets/." "$pool/" 2>/dev/null; } || echo "   warning: could not link $(basename "$rel") assets into the pool"
+  done
+}
 if [ "$VERB" = "web-rollback" ]; then
   # Only releases that passed their smoke check carry .axiom-ok; newest first by when they passed.
   cur="$(readlink -f "$WEB_ROOT/current" 2>/dev/null || true)"
@@ -123,6 +137,7 @@ if [ "$VERB" = "deploy-web" ]; then
   # Keep the five newest releases (and whatever is current).
   CUR="$(readlink -f "$WEB_ROOT/current")"
   ls -1dt "$WEB_ROOT"/releases/*/ | sed 's#/$##' | tail -n +6 | while read -r old; do [ "$old" = "$CUR" ] || rm -rf "$old"; done
+  web_shared_assets
   echo "✓ web deploy complete — ${HEAD_SHA:0:7} — $(date -u +%FT%TZ)"; exit 0
 fi
 

@@ -43,14 +43,11 @@ write_cloudflare_ips() {
   if [ "$ok4" -lt 10 ] || [ "$ok6" -lt 5 ] || [ "$ok4" != "$(printf '%s\n' "$v4" | grep -c .)" ] || [ "$ok6" != "$(printf '%s\n' "$v6" | grep -c .)" ]; then
     echo "refused: Cloudflare's address list looks wrong (v4=$ok4 v6=$ok6); keeping the current one"; return 1
   fi
-  tmp="$(mktemp)"
+  tmp="$(mktemp)"; tmp2="$(mktemp)"
   {
     echo "# Written by scripts/web-host-setup.sh on $STAMP from cloudflare.com/ips. Do not edit."
-    echo "# Real client address for requests that arrive through Cloudflare."
-    printf '%s\n%s\n' "$v4" "$v6" | sed 's/^/set_real_ip_from /; s/$/;/'
-    echo "real_ip_header CF-Connecting-IP;"
-    echo
-    echo "# 1 when the TCP peer (before the real-IP rewrite) is Cloudflare or this box."
+    echo "# http level: only DEFINES \$axiom_from_cloudflare from the TCP peer. It rewrites no"
+    echo "# client address; that is snippets/cloudflare-realip.conf, included by axiomtraining.io only."
     echo "geo \$realip_remote_addr \$axiom_from_cloudflare {"
     echo "    default 0;"
     echo "    127.0.0.1/32 1;"
@@ -58,14 +55,22 @@ write_cloudflare_ips() {
     printf '%s\n%s\n' "$v4" "$v6" | sed 's/^/    /; s/$/ 1;/'
     echo "}"
   } > "$tmp"
+  {
+    echo "# Written by scripts/web-host-setup.sh on $STAMP from cloudflare.com/ips. Do not edit."
+    echo "# Trust CF-Connecting-IP only from Cloudflare. Include in axiomtraining.io server blocks only."
+    printf '%s\n%s\n' "$v4" "$v6" | sed 's/^/set_real_ip_from /; s/$/;/'
+    echo "real_ip_header CF-Connecting-IP;"
+  } > "$tmp2"
   backup /etc/nginx/conf.d/cloudflare-origin.conf
+  backup /etc/nginx/snippets/cloudflare-realip.conf
   sudo install -m 644 "$tmp" /etc/nginx/conf.d/cloudflare-origin.conf
-  rm -f "$tmp"
+  sudo install -m 644 "$tmp2" /etc/nginx/snippets/cloudflare-realip.conf
+  rm -f "$tmp" "$tmp2"
   echo "   Cloudflare ranges: $ok4 IPv4, $ok6 IPv6"
 }
 
 # Files this run installs, so a failed `nginx -t` can put back exactly what was there.
-MANAGED=(/etc/nginx/conf.d/cloudflare-origin.conf /etc/nginx/snippets/axiomtraining-headers.conf /etc/nginx/sites-available/axiomtraining.io /etc/nginx/sites-enabled/zz-axiomtraining.io)
+MANAGED=(/etc/nginx/conf.d/cloudflare-origin.conf /etc/nginx/snippets/cloudflare-realip.conf /etc/nginx/snippets/axiomtraining-headers.conf /etc/nginx/sites-available/axiomtraining.io /etc/nginx/sites-enabled/zz-axiomtraining.io)
 HAD_LINK=0; [ -e /etc/nginx/sites-enabled/zz-axiomtraining.io ] && HAD_LINK=1
 
 reload_nginx() {
@@ -85,7 +90,7 @@ reload_nginx() {
 }
 
 if [ "${1:-}" = "--ips-only" ]; then
-  MANAGED=(/etc/nginx/conf.d/cloudflare-origin.conf)
+  MANAGED=(/etc/nginx/conf.d/cloudflare-origin.conf /etc/nginx/snippets/cloudflare-realip.conf)
   echo "── Cloudflare address list"; write_cloudflare_ips; reload_nginx; exit 0
 fi
 
@@ -105,9 +110,9 @@ fi
 sudo chmod 600 "$CERT_DIR/origin.key"; sudo chmod 644 "$CERT_DIR/origin.pem"
 
 echo "── 3/5 release folders and build checkout"
-sudo mkdir -p "$WEB_ROOT/releases"
+sudo mkdir -p "$WEB_ROOT/releases" "$WEB_ROOT/shared/assets"
 sudo chown -R "$DEPLOY_USER:$DEPLOY_USER" "$WEB_ROOT"
-sudo chmod 755 "$WEB_ROOT" "$WEB_ROOT/releases"
+sudo chmod 755 "$WEB_ROOT" "$WEB_ROOT/releases" "$WEB_ROOT/shared" "$WEB_ROOT/shared/assets"
 if [ ! -e "$WEB_DIR/.git" ]; then
   sudo -u "$DEPLOY_USER" git -C "$PROD_REPO" worktree add --detach "$WEB_DIR" HEAD
   echo "   build checkout at $WEB_DIR"

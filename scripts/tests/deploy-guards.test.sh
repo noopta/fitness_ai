@@ -55,8 +55,11 @@ cat > "$W/bin/npx" <<'SH'
 #!/bin/sh
 [ "$1 $2" = "vite build" ] || exit 1
 [ -n "$NO_INDEX" ] && { mkdir -p dist/public; exit 0; }
-mkdir -p dist/public/assets && echo 'console.log(1)' > dist/public/assets/index-abc.js
-printf '<html><script type="module" src="/assets/index-abc.js"></script></html>' > dist/public/index.html
+# Each build names its chunk differently, like a real hashed build.
+H="$(date +%s%N | tail -c 9)"
+mkdir -p dist/public/assets && echo "console.log($H)" > "dist/public/assets/index-$H.js"
+printf '<html><script type="module" src="/assets/index-%s.js"></script></html>' "$H" > dist/public/index.html
+printf 'secret' > dist/public/.should-not-matter
 SH
 chmod +x "$W/bin/npm" "$W/bin/npx"
 WE="WEB_DIR=$W/build WEB_ROOT=$W/www WEB_SMOKE=0 WEB_LOCK=$W/lock PATH=$W/bin:$PATH"
@@ -93,4 +96,11 @@ check "web: an asset-only change rebuilds"    0 "web deploy complete"     $WE SS
 check "web: then the same tree is skipped"    0 "skip: web unchanged"     $WE SSH_ORIGINAL_COMMAND="deploy-web ${WSHA2:0:12}" bash "$HERE/deploy.sh"
 for i in 1 2 3 4 5 6; do env $WE WEB_FORCE=1 SSH_ORIGINAL_COMMAND="deploy-web ${WSHA2:0:12}" bash "$HERE/deploy.sh" 2>&1 | grep -q "web deploy complete" || { echo "FAIL web: forced deploy $i did not complete"; fail=1; }; sleep 1; done
 n="$(ls -1d "$W/www/releases"/*/ | wc -l)"; [ "$n" = 5 ] && [ -s "$W/www/current/index.html" ] && echo "ok   web: old releases pruned to 5" || { echo "FAIL web: $n releases kept"; fail=1; }
+# The shared pool holds exactly the assets of the kept good releases: old chunks stay
+# loadable for open tabs, and nothing from a pruned release lingers.
+want="$(for r in "$W/www/releases"/*/; do [ -e "$r/.axiom-ok" ] && ls "$r/assets"; done | sort -u)"
+have="$(ls "$W/www/shared/assets" | sort -u)"
+[ -n "$want" ] && [ "$want" = "$have" ] && echo "ok   web: shared asset pool = assets of kept releases ($(echo "$have" | wc -l))" || { echo "FAIL web: pool has [$have], want [$want]"; fail=1; }
+prev_asset="$(ls -1t "$W/www/releases"/*/.axiom-ok | sed -n 2p | xargs dirname | xargs -I{} ls {}/assets | head -1)"
+[ -n "$prev_asset" ] && [ ! -e "$W/www/current/assets/$prev_asset" ] && [ -e "$W/www/shared/assets/$prev_asset" ] && echo "ok   web: the previous release's chunk is still in the pool" || { echo "FAIL web: previous chunk $prev_asset not pooled"; fail=1; }
 exit $fail
