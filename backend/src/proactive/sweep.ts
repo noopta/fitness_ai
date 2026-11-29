@@ -9,12 +9,12 @@
 // PROACTIVE_V2_DRY_RUN=1 records what would have gone out (channel 'dryrun')
 // and sends nothing — the silent test the design asks for before launch.
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db.js';
 import { postInitiatedTurn } from '../agent/initiated.js';
 import { proactiveAvailableFor, proactiveDryRun, uiV2AvailableFor } from '../services/featureFlags.js';
 import { todayForTz } from '../services/localDate.js';
 import { resolveTargets } from '../services/nutritionTargets.js';
-import { gateCandidate, type GateInput } from './gate.js';
+import { gateCandidate, MIN_MEAL_DAYS, MIN_SESSIONS, type GateInput } from './gate.js';
 import { getProactivePrefs } from './prefs.js';
 import { reasonForUser, type CompleteFn, type Candidate } from './reasoner.js';
 import { deliverCandidate, markUnansweredIgnored } from './deliver.js';
@@ -25,9 +25,8 @@ export const REPEAT_SIMILARITY = 0.6;
 import { buildOutcomeInput, classifyOutcome, outcomeCard, outcomeHeadline, outcomeReceipts } from './outcome.js';
 import { currentWeightCutFlag, safetyCard, safetyReceipts } from './safety.js';
 
-const prisma = new PrismaClient();
-
 export const DELIVER_HOUR = 7;
+const SWEEP_CONCURRENCY = 12;
 
 /** Local hour and minute in a zone. Pure. */
 export function localClock(tz: string | null | undefined, now = new Date()): { hour: number; minute: number } {
@@ -103,6 +102,21 @@ export async function evaluateUser(userId: string, opts: { now?: Date; complete?
   const threads = await openThreads(userId);
   const outcomes = await runOutcomes(userId, ctx, threads, now, dryRun);
 
+  // Pre-LLM deterministic gate: skip calling the reasoning model if the user
+  // is opted out, quiet-hours, daily/weekly capped, backed off, or (in live
+  // production) free-tier or sparse with zero open threads.
+  const preGate = gateCandidate({
+    kind: 'checkin', topic: '__pre__', prefs: ctx.prefs, tier: ctx.user.tier,
+    localHour: ctx.clock.hour, localDate: ctx.today, recent: ctx.recent,
+    sessions: ctx.sessions, mealDays: ctx.mealDays,
+  }, now);
+  const skipForSparse = preGate.reason === 'sparse_data' && ctx.sessions < MIN_SESSIONS && ctx.mealDays < MIN_MEAL_DAYS && threads.length === 0;
+  const skipForTier = preGate.reason === 'free_tier' && !opts.complete;
+  const skipUserLevel = ['only_replies', 'quiet_hours', 'daily_cap', 'weekly_cap', 'user_backoff'].includes(preGate.reason);
+  if (!preGate.allow && (skipForTier || skipForSparse || skipUserLevel)) {
+    return { delivered: null, items: [], outcomes, gated: [], dryRun };
+  }
+
   const r = await reasonForUser(userId, { complete: opts.complete, now });
   if (!r) return { delivered: null, items: [], outcomes, gated: [], dryRun };
   const gated: EvaluateResult['gated'] = [];
@@ -172,20 +186,30 @@ export async function runProactiveHour(now = new Date(), opts: { complete?: Comp
   try { out.safety = await runSafetyChecks(now); } catch (err: any) { console.error('[proactive] safety sweep failed:', err?.message ?? err); }
 
   const users = await prisma.user.findMany({ where: { tier: { in: ['pro', 'enterprise'] } }, select: { id: true, email: true, timezone: true } });
-  for (const u of users) {
-    if (!proactiveAvailableFor(u.id, u.email) || !uiV2AvailableFor(u.id, u.email)) continue;
+  const dueUsers = users.filter((u) => {
+    if (!proactiveAvailableFor(u.id, u.email) || !uiV2AvailableFor(u.id, u.email)) return false;
     const tz = u.timezone || 'UTC';
-    if (localClock(tz, now).hour !== DELIVER_HOUR) continue;
+    if (localClock(tz, now).hour !== DELIVER_HOUR) return false;
     const today = todayForTz(tz, now);
-    if (ranToday.get(u.id) === today) continue;
+    if (ranToday.get(u.id) === today) return false;
     ranToday.set(u.id, today);
-    try {
-      const r = await evaluateUser(u.id, { now, complete: opts.complete });
-      out.evaluated++;
-      out.delivered += r?.items.length ?? 0;
-      out.outcomes += r?.outcomes ?? 0;
-    } catch (err: any) { console.error(`[proactive] evaluate failed for ${u.id.slice(0, 8)}:`, err?.message ?? err); }
-  }
+    return true;
+  });
+
+  // Bounded worker pool so 500+ morning users don't serialize past the 1h cron window.
+  let nextIdx = 0;
+  const workers = Array.from({ length: Math.min(SWEEP_CONCURRENCY, dueUsers.length) }, async () => {
+    while (nextIdx < dueUsers.length) {
+      const u = dueUsers[nextIdx++];
+      try {
+        const r = await evaluateUser(u.id, { now, complete: opts.complete });
+        out.evaluated++;
+        out.delivered += r?.items.length ?? 0;
+        out.outcomes += r?.outcomes ?? 0;
+      } catch (err: any) { console.error(`[proactive] evaluate failed for ${u.id.slice(0, 8)}:`, err?.message ?? err); }
+    }
+  });
+  await Promise.all(workers);
   if (out.evaluated || out.expired || out.safety) console.log(`[proactive] hour: evaluated=${out.evaluated} delivered=${out.delivered} outcomes=${out.outcomes} expired=${out.expired} safety=${out.safety}${proactiveDryRun() ? ' (dry run)' : ''}`);
   return out;
 }

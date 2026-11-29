@@ -10,7 +10,7 @@
 
 import { proactiveContextText } from '../proactive/context.js';
 import Anthropic from '@anthropic-ai/sdk';
-import { assembleContext, renderContext } from './context.js';
+import { assembleContext, renderContextParts } from './context.js';
 import { AGENT_TOOLS, toolsFor } from './registry.js';
 import type { AgentTool, AgentTurnResult, AgentProposal, ToolCtx } from './types.js';
 import { receiptForCall, summarizeResult, cardForResult, type AgentCard, type ReceiptVerb } from './receipts.js';
@@ -231,16 +231,59 @@ function extractProposal(r: any): AgentProposal | undefined {
 }
 
 /**
- * System prompt as a cacheable block: stable instructions, then the per-user
- * context. Any framing that doesn't carry the safety rules yet (a caller's
- * systemOverride) gets them appended, so no agent surface runs without them.
+ * System prompt as cacheable blocks:
+ *  - [0] Static base prompt + safety rules (shared across ALL users/turns).
+ *  - [1] Stable user context (profile, diet, safety, memory, chat summary),
+ *        cached per user when large enough to qualify.
+ *  - [2] Volatile tail (today's intake, minute-level clock, feature addenda).
  */
-export function systemBlocks(base: string, ctxText: string): Anthropic.TextBlockParam[] {
+export function systemBlocks(
+  base: string,
+  ctxText: string | { stable: string; volatile: string },
+): Anthropic.TextBlockParam[] {
   const withSafety = base.includes(UNTRUSTED_DATA_RULE) ? base : `${base}\n\n${SAFETY_BLOCK}`;
-  return [
+  if (typeof ctxText === 'string') {
+    return [
+      { type: 'text', text: withSafety, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: ctxText },
+    ];
+  }
+  const blocks: Anthropic.TextBlockParam[] = [
     { type: 'text', text: withSafety, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: ctxText },
   ];
+  if (ctxText.stable) {
+    blocks.push(
+      ctxText.stable.length >= 3500
+        ? { type: 'text', text: ctxText.stable, cache_control: { type: 'ephemeral' } }
+        : { type: 'text', text: ctxText.stable },
+    );
+  }
+  if (ctxText.volatile) blocks.push({ type: 'text', text: ctxText.volatile });
+  return blocks;
+}
+
+/**
+ * Attach a trailing cache_control breakpoint on the prior turn/step message
+ * (messages[length - 2]) on a shallow clone so multi-turn history and multi-step
+ * tool results hit the KV cache without mutating in-loop message state.
+ */
+export function withMessageCacheBreakpoints(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  if (messages.length < 2) return messages;
+  const idx = messages.length - 2;
+  const target = messages[idx];
+  const out = messages.slice();
+  if (typeof target.content === 'string') {
+    out[idx] = { ...target, content: [{ type: 'text', text: target.content, cache_control: { type: 'ephemeral' } }] };
+  } else if (Array.isArray(target.content) && target.content.length > 0) {
+    const blocks = target.content.slice();
+    const lastIdx = blocks.length - 1;
+    const last = blocks[lastIdx] as any;
+    if (last && typeof last === 'object') {
+      blocks[lastIdx] = { ...last, cache_control: { type: 'ephemeral' } };
+      out[idx] = { ...target, content: blocks };
+    }
+  }
+  return out;
 }
 
 /** One model call; if the API rejects tool search, retry once without it. */
@@ -256,7 +299,7 @@ async function createWithFallback(
 ): Promise<Anthropic.Message>;
 async function createWithFallback(anthropic: Pick<Anthropic, 'messages'>, params: any, stream: boolean): Promise<Anthropic.Message> {
   const attempt = async () => {
-    const req = { model: MODEL, max_tokens: MAX_TOKENS, system: params.system, tools: toolParams(params.tools), messages: params.messages };
+    const req = { model: MODEL, max_tokens: MAX_TOKENS, system: params.system, tools: toolParams(params.tools), messages: withMessageCacheBreakpoints(params.messages) };
     if (!stream) return anthropic.messages.create(req as any) as Promise<Anthropic.Message>;
     const st = anthropic.messages.stream(req as any);
     st.on('text', params.onText);
@@ -320,10 +363,27 @@ export async function runAgentTurn(
   const tools = [...await promoteTools(userId, toolsFor(opts.cardContract === 2 ? 2 : 1)), ...delegateTools, ...(opts.extraTools ?? []).map((t) => ({ core: true, ...t }))];
   const byName: Record<string, AgentTool> = Object.fromEntries(tools.map((t) => [t.name, t]));
 
-  const [ctx, tctx] = await Promise.all([assembleContext(userId), toolCtx(userId)]);
-  const rehabAllowed = await rehabOn(userId);
-  const baseSystem = opts.systemOverride ?? withGenui(withRehab(withSwap(withLogReview(opts.cardContract === 2 ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${V1_ADDENDUM}`, await logReviewOn(userId)), await swapOn(userId)), rehabAllowed), opts.cardContract === 2 && await genuiOn(userId));
-  const system = systemBlocks(opts.systemAddendum ? `${baseSystem}\n\n${opts.systemAddendum}` : baseSystem, renderContext(ctx) + await proactiveContextText(userId));
+  const [ctx, tctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
+    assembleContext(userId), toolCtx(userId), logReviewOn(userId), swapOn(userId), rehabOn(userId),
+    opts.cardContract === 2 ? genuiOn(userId) : Promise.resolve(false), proactiveContextText(userId),
+  ]);
+  const baseSystem = opts.systemOverride ?? SYSTEM_PROMPT;
+  // Conditional rule addenda ride in the volatile tail so system[0] stays identical across every user.
+  const ruleTail = opts.systemOverride
+    ? (opts.systemAddendum ?? '')
+    : [
+        opts.cardContract === 2 ? '' : V1_ADDENDUM,
+        logRevOn ? LOG_REVIEW_RULES : '',
+        swpOn ? SWAP_RULES : '',
+        rehabAllowed ? REHAB_RULES : '',
+        genuiAllowed ? GENUI_RULES : '',
+        opts.systemAddendum ?? '',
+      ].filter(Boolean).join('\n\n');
+  const ctxParts = renderContextParts(ctx);
+  const system = systemBlocks(baseSystem, {
+    stable: ctxParts.stable,
+    volatile: [ctxParts.volatile, proactiveTail.trim(), ruleTail].filter(Boolean).join('\n\n'),
+  });
 
   // A sub-agent's task text is not the user's message (log_past_workouts reads this).
   if (depth === 0) setTurnMessage(userId, userMessage);
@@ -532,10 +592,23 @@ export async function streamAgentTurn(
   const anthropic = opts.injectClient ?? getClient();
   const contract = opts.cardContract ?? 1;
   const turnId = opts.turnId ?? `t${Date.now().toString(36)}`;
-  const [ctx, tctx] = await Promise.all([assembleContext(userId), toolCtx(userId)]);
-  const rehabAllowed = await rehabOn(userId);
-  const baseSystem = withGenui(withRehab(withSwap(withLogReview(contract === 2 ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${V1_ADDENDUM}`, await logReviewOn(userId)), await swapOn(userId)), rehabAllowed), contract === 2 && await genuiOn(userId));
-  const system = systemBlocks(opts.systemAddendum ? `${baseSystem}\n\n${opts.systemAddendum}` : baseSystem, renderContext(ctx) + await proactiveContextText(userId));
+  const [ctx, tctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
+    assembleContext(userId), toolCtx(userId), logReviewOn(userId), swapOn(userId), rehabOn(userId),
+    contract === 2 ? genuiOn(userId) : Promise.resolve(false), proactiveContextText(userId),
+  ]);
+  const ruleTail = [
+    contract === 2 ? '' : V1_ADDENDUM,
+    logRevOn ? LOG_REVIEW_RULES : '',
+    swpOn ? SWAP_RULES : '',
+    rehabAllowed ? REHAB_RULES : '',
+    genuiAllowed ? GENUI_RULES : '',
+    opts.systemAddendum ?? '',
+  ].filter(Boolean).join('\n\n');
+  const ctxParts = renderContextParts(ctx);
+  const system = systemBlocks(SYSTEM_PROMPT, {
+    stable: ctxParts.stable,
+    volatile: [ctxParts.volatile, proactiveTail.trim(), ruleTail].filter(Boolean).join('\n\n'),
+  });
   const tools = await promoteTools(userId, toolsFor(contract));
   const guard = newTurnGuard(userMessage);
   const byName: Record<string, AgentTool> = Object.fromEntries(tools.map((t) => [t.name, t]));

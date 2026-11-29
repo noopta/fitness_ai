@@ -13,6 +13,7 @@ import { dayNote } from '../dayWords.js';
 import { createMealEntry, updateMealEntry, deleteMealEntry, restoreMealEntry } from '../../services/mealLogService.js';
 import { withBrandedLookups } from '../../services/llmService.js';
 import { estimateTypedMeal, parseTypedMeal } from '../../services/food/typedMeal.js';
+import type { FoodRegion } from '../../services/prompts/regionPrompts.js';
 import { scaleMicros } from '../../services/food/typedMicros.js';
 import { looksLikeSupplement } from '../../services/supplementDoses.js';
 
@@ -262,6 +263,9 @@ export const NUTRITION_TOOLS = [
     refine: (r) => (r?.needsDetail ? { verb: 'Checked', text: 'One detail needed before logging' } : r?.logged ? { verb: 'Logged', text: String(r.logged).replace(/^Logged · /, '') } : null),
     execute: async (input, userId) => {
       const ctx = await ctxOf(userId);
+      const userRow = await prisma.user.findUnique({ where: { id: userId }, select: { foodRegion: true } }).catch(() => null);
+      const regionRaw = String(userRow?.foodRegion ?? 'global');
+      const region: FoodRegion = (regionRaw === 'ng' || regionRaw === 'gm' || regionRaw === 'wa') ? regionRaw : 'global';
       // The day comes from their words, not the model's pick (logDate.ts).
       const day = await logDateFor(userId, ctx.tz, input.date, 'log_meal');
       if ('ask' in day) return { logged: null, ask: day.ask };
@@ -272,7 +276,7 @@ export const NUTRITION_TOOLS = [
       if (!explicit && str(input.description)) {
         const desc = str(input.description);
         // Same pipeline as the describe box: estimate, then USDA enrichment, then lookups.
-        const { detail: d0 } = await estimateTypedMeal(desc, 'global', { tz: ctx.tz, userId, surface: 'chat' });
+        const { detail: d0 } = await estimateTypedMeal(desc, region, { tz: ctx.tz, userId, surface: 'chat' });
         // A vague brand or an unnamed restaurant: ask first, log after.
         if (d0.clarify?.length && input.clarified !== true) {
           return { needsDetail: d0.clarify[0], logged: null, note: 'Nothing logged yet.' };
@@ -292,7 +296,7 @@ export const NUTRITION_TOOLS = [
         // the user's own numbers saved every micro as 0). Scaled to their calories.
         const food = str(input.description) || str(input.name);
         if (food && !(safe.calories === 0 && looksLikeSupplement(food))) {
-          const est = await estimateTypedMeal(food, 'global', { tz: ctx.tz, userId, surface: 'chat' }).then((x) => x.detail).catch(() => null);
+          const est = await estimateTypedMeal(food, region, { tz: ctx.tz, userId, surface: 'chat' }).then((x) => x.detail).catch(() => null);
           if (est && est.calories > 0) {
             const to = safe.calories > 0 ? safe.calories : est.calories;
             Object.assign(meal, {

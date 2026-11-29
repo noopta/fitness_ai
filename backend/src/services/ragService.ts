@@ -9,10 +9,14 @@
  */
 
 import OpenAI from 'openai';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db.js';
+import { buildHybridIndex, queryHybridIndex, type HybridIndex } from './research/hybridSearch.js';
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const prisma = new PrismaClient();
+let _openai: OpenAI | null = null;
+function getOpenAI(): OpenAI {
+  if (!_openai) _openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  return _openai;
+}
 
 const EMBED_MODEL = 'text-embedding-3-small';
 const DEFAULT_TOP_K = 5;
@@ -22,7 +26,6 @@ interface StoredChunk {
   source: string;
   chapter: string | null;
   content: string;
-  embedding: number[];
 }
 
 interface RetrievedChunk {
@@ -52,47 +55,50 @@ export type ProgramSourceSection =
   | 'volume'
   | 'nutrition';
 
-// ── In-memory cache ────────────────────────────────────────────────────────────
+// ── In-memory hybrid index (stale-while-revalidate + non-blocking build) ───────
 
-let cachedChunks: StoredChunk[] | null = null;
+let cachedIndex: HybridIndex<StoredChunk> | null = null;
 let cacheLoadedAt: number | null = null;
+let refreshInFlight: Promise<HybridIndex<StoredChunk>> | null = null;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
-async function loadChunks(): Promise<StoredChunk[]> {
-  const now = Date.now();
-  if (cachedChunks && cacheLoadedAt && now - cacheLoadedAt < CACHE_TTL_MS) {
-    return cachedChunks;
-  }
-
+async function buildChunkIndex(): Promise<HybridIndex<StoredChunk>> {
   const rows = await prisma.knowledgeChunk.findMany({
     select: { id: true, source: true, chapter: true, content: true, embedding: true },
   });
-
-  cachedChunks = rows.map(row => ({
-    id: row.id,
-    source: row.source,
-    chapter: row.chapter,
-    content: row.content,
-    embedding: JSON.parse(row.embedding) as number[],
-  }));
-  cacheLoadedAt = now;
-
-  return cachedChunks;
+  const built = await buildHybridIndex(
+    rows,
+    (r) => r.embedding,
+    (r) => `${r.source} ${r.chapter ?? ''} ${r.content}`,
+  );
+  const slim: HybridIndex<StoredChunk> = {
+    docs: built.docs.map((d) => ({
+      item: { id: d.item.id, source: d.item.source, chapter: d.item.chapter, content: d.item.content },
+      vec: d.vec,
+      tf: d.tf,
+      dl: d.dl,
+    })),
+    df: built.df,
+    avgdl: built.avgdl,
+  };
+  cachedIndex = slim;
+  cacheLoadedAt = Date.now();
+  return slim;
 }
 
-// ── Math ───────────────────────────────────────────────────────────────────────
-
-function cosineSimilarity(a: number[], b: number[]): number {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
+async function loadIndex(): Promise<HybridIndex<StoredChunk>> {
+  const now = Date.now();
+  if (cachedIndex && cacheLoadedAt) {
+    if (now - cacheLoadedAt < CACHE_TTL_MS) return cachedIndex;
+    if (!refreshInFlight) {
+      refreshInFlight = buildChunkIndex().finally(() => { refreshInFlight = null; });
+    }
+    return cachedIndex;
   }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  if (!refreshInFlight) {
+    refreshInFlight = buildChunkIndex().finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────────
@@ -112,25 +118,21 @@ export async function retrieveRelevantChunks(
 ): Promise<RetrievedChunk[]> {
   if (!textbookRagEnabled()) return [];
   try {
-    const chunks = await loadChunks();
-    if (chunks.length === 0) return [];
+    const index = await loadIndex();
+    if (index.docs.length === 0) return [];
 
     // Embed the query
-    const resp = await openai.embeddings.create({ model: EMBED_MODEL, input: query });
+    const resp = await getOpenAI().embeddings.create({ model: EMBED_MODEL, input: query });
     const queryVec = resp.data[0].embedding;
 
-    // Score all chunks
-    const scored = chunks.map(chunk => ({
-      id: chunk.id,
-      source: chunk.source,
-      chapter: chunk.chapter,
-      content: chunk.content,
-      score: cosineSimilarity(queryVec, chunk.embedding),
+    const hits = queryHybridIndex(index, query, queryVec, topK);
+    return hits.map((h) => ({
+      id: h.item.id,
+      source: h.item.source,
+      chapter: h.item.chapter,
+      content: h.item.content,
+      score: h.bm25Score > 4 && h.vectorScore >= 0.42 ? Math.max(h.vectorScore, 0.54) : h.vectorScore,
     }));
-
-    // Sort descending, take top-K
-    scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, topK);
   } catch (err) {
     // RAG is additive — never break the main LLM call if retrieval fails
     console.error('[RAG] retrieval error (gracefully degraded):', err);
@@ -249,6 +251,6 @@ export async function retrieveProgramSources(
 
 /** Invalidate the in-memory cache (useful after re-ingestion). */
 export function invalidateRAGCache(): void {
-  cachedChunks = null;
+  cachedIndex = null;
   cacheLoadedAt = null;
 }

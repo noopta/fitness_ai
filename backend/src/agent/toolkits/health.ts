@@ -807,15 +807,27 @@ HEALTH_TOOLS.push(tool({
       retrieveRelevantChunks(q, limit).catch(() => []),
       retrievePodcastChunks(q, Math.min(3, limit)).catch(() => []),
       words.length ? prisma.feedItem.findMany({
-        where: { AND: [{ OR: words.map((w) => ({ title: { contains: w } })) }, { NOT: { source: { contains: 'ClinicalTrials' } } }] },
-        orderBy: { fetchedAt: 'desc' }, take: 20, select: { title: true, summary: true, source: true, url: true },
+        where: {
+          AND: [
+            { OR: words.flatMap((w) => [{ title: { contains: w } }, { summary: { contains: w } }]) },
+            { NOT: { source: { contains: 'ClinicalTrials' } } },
+          ],
+        },
+        orderBy: { fetchedAt: 'desc' }, take: 30, select: { title: true, summary: true, source: true, url: true },
       }).catch(() => []) : Promise.resolve([] as any[]),
     ]);
+    // Match FeedItems where either title passes feedItemRelevant OR title+summary hits >=2 content words.
+    const feedHits = feed.filter((x: any) => {
+      if (rel.isTrialRegistration(x.source)) return false;
+      if (rel.feedItemRelevant(x, q)) return true;
+      const hay = `${x.title ?? ''} ${x.summary ?? ''}`.toLowerCase();
+      return words.filter((w) => hay.includes(w)).length >= Math.min(2, words.length);
+    }).slice(0, 2);
     // Floors per collection (different embedding models), checked on real questions in Nov 2026.
     const results = [
       ...book.filter((c: any) => c.score >= rel.BOOK_MIN).map((c: any) => ({ title: rel.libraryTitle(c.source, c.chapter), source: c.source, text: String(c.content).slice(0, 600), url: null as string | null })),
-      ...pod.filter((c: any) => c.score >= rel.POD_MIN).map((c: any) => ({ title: `${c.guestName ?? c.speaker ?? 'Huberman Lab'} — ${c.episodeTitle}`, source: 'Huberman Lab', speaker: c.speaker, text: String(c.content).slice(0, 600), url: c.youtubeUrl })),
-      ...feed.filter((x: any) => rel.feedItemRelevant(x, q)).slice(0, 2).map((x: any) => ({ title: x.title, source: x.source, text: String(x.summary ?? '').slice(0, 400), url: x.url })),
+      ...pod.filter((c: any) => c.score >= rel.POD_MIN).map((c: any) => ({ title: `${c.guestName ?? c.speaker ?? 'Huberman Lab'} — ${c.episodeTitle}`, source: 'Huberman Lab', speaker: c.speaker, ...(c.contextHeader ? { context: String(c.contextHeader).slice(0, 140) } : {}), text: String(c.content).slice(0, 600), url: c.youtubeUrl })),
+      ...feedHits.map((x: any) => ({ title: x.title, source: x.source, text: String(x.summary ?? '').slice(0, 400), url: x.url })),
     ];
     // Nothing on topic: say so, so the answer doesn't lean on the library.
     return { query: q, count: results.length, results, ...(results.length ? {} : { note: 'Nothing in the library on this. Use search_web, or say you are answering from general knowledge.' }) };

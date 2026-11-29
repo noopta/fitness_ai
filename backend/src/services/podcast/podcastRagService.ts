@@ -10,10 +10,10 @@
  * episode, chapter, YouTube deep-link) so the coach can cite WHO said it.
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../db.js';
 import { embedQuery } from './vertexEmbeddings.js';
+import { buildHybridIndex, queryHybridIndex, type HybridIndex } from '../research/hybridSearch.js';
 
-const prisma = new PrismaClient();
 const DEFAULT_TOP_K = 4;
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
@@ -26,8 +26,8 @@ interface StoredChunk {
   chapterTitle: string | null;
   startSeconds: number | null;
   speaker: string | null;
+  contextHeader: string | null;
   content: string;
-  embedding: number[];
 }
 
 export interface PodcastReference {
@@ -35,43 +35,74 @@ export interface PodcastReference {
   guestName: string | null;
   episodeTitle: string;
   chapterTitle: string | null;
+  contextHeader?: string | null;
   youtubeUrl: string | null; // deep-linked to the chunk's approx timestamp
   startSeconds: number | null;
   score: number;
   content: string;
 }
 
-let cache: StoredChunk[] | null = null;
+let cache: HybridIndex<StoredChunk> | null = null;
 let cacheAt = 0;
+let refreshInFlight: Promise<HybridIndex<StoredChunk>> | null = null;
 
-async function load(): Promise<StoredChunk[]> {
-  const now = Date.now();
-  if (cache && now - cacheAt < CACHE_TTL_MS) return cache;
+async function buildPodcastIndex(): Promise<HybridIndex<StoredChunk>> {
   const rows = await prisma.podcastChunk.findMany({
     select: {
       id: true, episodeTitle: true, episodeSlug: true, youtubeId: true,
       guestName: true, chapterTitle: true, startSeconds: true, speaker: true,
-      content: true, embedding: true,
+      contextHeader: true, content: true, embedding: true,
     },
   });
-  cache = rows.map((r) => ({ ...r, embedding: JSON.parse(r.embedding) as number[] }));
-  cacheAt = now;
-  return cache;
+  const built = await buildHybridIndex(
+    rows,
+    (r) => r.embedding,
+    (r) => `${r.episodeTitle} ${r.guestName ?? ''} ${r.chapterTitle ?? ''} ${r.contextHeader ?? ''} ${r.content}`,
+  );
+  const slim: HybridIndex<StoredChunk> = {
+    docs: built.docs.map((d) => ({
+      item: {
+        id: d.item.id,
+        episodeTitle: d.item.episodeTitle,
+        episodeSlug: d.item.episodeSlug,
+        youtubeId: d.item.youtubeId,
+        guestName: d.item.guestName,
+        chapterTitle: d.item.chapterTitle,
+        startSeconds: d.item.startSeconds,
+        speaker: d.item.speaker,
+        contextHeader: d.item.contextHeader ?? null,
+        content: d.item.content,
+      },
+      vec: d.vec,
+      tf: d.tf,
+      dl: d.dl,
+    })),
+    df: built.df,
+    avgdl: built.avgdl,
+  };
+  cache = slim;
+  cacheAt = Date.now();
+  return slim;
+}
+
+async function load(): Promise<HybridIndex<StoredChunk>> {
+  const now = Date.now();
+  if (cache) {
+    if (now - cacheAt < CACHE_TTL_MS) return cache;
+    if (!refreshInFlight) {
+      refreshInFlight = buildPodcastIndex().finally(() => { refreshInFlight = null; });
+    }
+    return cache;
+  }
+  if (!refreshInFlight) {
+    refreshInFlight = buildPodcastIndex().finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
 }
 
 export function invalidatePodcastCache(): void {
   cache = null;
   cacheAt = 0;
-}
-
-function cosine(a: number[], b: number[]): number {
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na === 0 || nb === 0 ? 0 : dot / (Math.sqrt(na) * Math.sqrt(nb));
 }
 
 function youtubeUrl(id: string | null, startSeconds: number | null): string | null {
@@ -94,22 +125,20 @@ export async function retrievePodcastChunks(
 ): Promise<PodcastReference[]> {
   if (!podcastRagEnabled()) return [];
   try {
-    const chunks = await load();
-    if (chunks.length === 0) return [];
+    const index = await load();
+    if (index.docs.length === 0) return [];
     const qv = await embedQuery(query);
-    return chunks
-      .map((c) => ({
-        speaker: c.speaker,
-        guestName: c.guestName,
-        episodeTitle: c.episodeTitle,
-        chapterTitle: c.chapterTitle,
-        youtubeUrl: youtubeUrl(c.youtubeId, c.startSeconds),
-        startSeconds: c.startSeconds,
-        score: cosine(qv, c.embedding),
-        content: c.content,
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, topK);
+    return queryHybridIndex(index, query, qv, topK).map((h) => ({
+      speaker: h.item.speaker,
+      guestName: h.item.guestName,
+      episodeTitle: h.item.episodeTitle,
+      chapterTitle: h.item.chapterTitle,
+      contextHeader: h.item.contextHeader,
+      youtubeUrl: youtubeUrl(h.item.youtubeId, h.item.startSeconds),
+      startSeconds: h.item.startSeconds,
+      score: h.bm25Score > 4 && h.vectorScore >= 0.56 ? Math.max(h.vectorScore, 0.67) : h.vectorScore,
+      content: h.item.content,
+    }));
   } catch (err) {
     console.error('[podcast-rag] retrieval error (gracefully degraded):', err);
     return [];
@@ -131,8 +160,9 @@ export function formatPodcastContext(refs: PodcastReference[], maxCharsPerChunk 
   for (const r of refs) {
     const who = r.guestName ? `${r.guestName} / Huberman Lab` : 'Huberman Lab';
     const where = r.chapterTitle ? ` — "${r.chapterTitle}"` : '';
+    const header = r.contextHeader ? `(${stripFence(r.contextHeader.slice(0, 140))}) ` : '';
     const raw = r.content.length > maxCharsPerChunk ? r.content.slice(0, maxCharsPerChunk) + '…' : r.content;
-    lines.push(`[${who}${where}]\n${stripFence(raw)}`);
+    lines.push(`[${who}${where}]\n${header}${stripFence(raw)}`);
   }
   lines.push('</untrusted_text>');
   lines.push(`--- End podcast excerpts. When you cite them, add: "${PODCAST_DISCLAIMER}" ---`);

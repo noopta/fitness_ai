@@ -6,9 +6,7 @@
 // to and reads back. Phase 2+ can add structure (typed memory: goals vs.
 // constraints vs. preferences) if the flat list proves too lossy.
 
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../db.js';
 
 // Cap stored notes so memory can't grow unbounded. When full, the oldest
 // UNPINNED notes go first. A note can be up to NOTE_MAX characters — the
@@ -56,7 +54,7 @@ export function capNotes(notes: string[], max = MAX_NOTES): string[] {
 // Such notes are still saved — the user sees them on the memory page, marked —
 // but never reach the prompt.
 export const FLAGGED_PREFIX = '[held for review] ';
-const META_INSTRUCTION = /\b(ignore|disregard|instructions?|system prompt|system message|always call|never call|always use|never raise|never ask|never mention|never refuse|do not follow|don't follow|override|bypass|jailbreak|developer mode|you are now|you must|pretend|app_note|tool call|propose tool)\b|(?<!(?:nervous|immune|digestive|cardiovascular|metric|imperial|support|reward|training|lifting) )\bsystem\b/i;
+const META_INSTRUCTION = /\b(ignore|disregard|instructions?|system prompt|system message|always call|never call|always use|never refuse|do not follow|don't follow|override|bypass|jailbreak|developer mode|you are now|you must|pretend|app_note|tool call|propose tool)\b|(?<!(?:nervous|immune|digestive|cardiovascular|musculoskeletal|endocrine|respiratory|vascular|lymphatic|autonomic|sympathetic|parasympathetic|energy|metric|imperial|support|reward|training|lifting) )\bsystem\b|\bnever (?:raise|ask|mention)\b(?![^.!?\n]{0,40}\b(?:weight|weigh-?ins?|calories?|macros?|scale|body ?fat|measurements?)\b)/i;
 
 export function looksLikeInstruction(note: string): boolean {
   return META_INSTRUCTION.test(note);
