@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { authCookieName } from '../config/authCookie.js';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 import { noteTimezone, TZ_HEADER } from '../services/userTimezone.js';
@@ -154,7 +155,7 @@ export async function resolveAuthToken(token: string, opts: { allowPurpose?: str
 }
 
 export function tokenFromRequest(req: Request): string | undefined {
-  return req.cookies?.liftoff_jwt || req.headers.authorization?.replace('Bearer ', '') || undefined;
+  return req.cookies?.[authCookieName()] || req.headers.authorization?.replace('Bearer ', '') || undefined;
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {

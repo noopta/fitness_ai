@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -55,6 +55,7 @@ interface Props {
 const NO_MESSAGES: Message[] = [];
 
 export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) {
+  const [, navigate] = useLocation();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -98,9 +99,16 @@ export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) 
     updated[updated.length - 1] = { ...last, surfaces: [...rest, sfc] };
     return updated;
   });
+  // The server's final reply wins over what streamed: it can retract or rewrite streamed text.
+  const setFinalText = (reply: string) => setMessages(prev => {
+    const updated = [...prev];
+    const last = updated[updated.length - 1];
+    if (last?.role === 'assistant' && reply.trim() && last.content !== reply) updated[updated.length - 1] = { ...last, content: reply };
+    return updated;
+  });
   const streamTurn = async (o: { message?: string; action?: A2uiUserAction }) => {
     const { streamCoachAgui } = await import('@/features/genui/agui');
-    return streamCoachAgui({ ...o, onText: appendText, onSurface: appendSurface });
+    return streamCoachAgui({ ...o, onText: appendText, onSurface: appendSurface, onFinal: setFinalText });
   };
 
   async function sendMessage(text: string) {
@@ -115,9 +123,9 @@ export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) 
 
     try {
       // Tries the agentic Anakin stream, falls back to the classic coach for
-      // non-allowlisted users. Both formats handled inside the helper.
-      if (GENUI_WEB_ENABLED) await streamTurn({ message: trimmed });
-      else await streamCoachChat({
+      // non-allowlisted users. Both formats handled inside the helper. The
+      // AG-UI path falls back the same way when the agent isn't available (404).
+      const classic = () => streamCoachChat({
         message: trimmed,
         history,
         onChunk: (chunk) => {
@@ -136,6 +144,13 @@ export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) 
           });
         },
       });
+      if (GENUI_WEB_ENABLED) {
+        try { await streamTurn({ message: trimmed }); }
+        catch (err: any) {
+          if (err?.name !== 'AgentUnavailableError') throw err;
+          await classic();
+        }
+      } else await classic();
       setProRequired(false);
     } catch (err: any) {
       if (err instanceof CoachChatError && err.proRequired) setProRequired(true);
@@ -287,5 +302,5 @@ export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) 
       </div>
     </div>
   );
-  return GENUI_WEB_ENABLED ? <Suspense fallback={body}><GenUIProvider onAction={(a) => void sendAction(a)}>{body}</GenUIProvider></Suspense> : body;
+  return GENUI_WEB_ENABLED ? <Suspense fallback={body}><GenUIProvider onAction={(a) => void sendAction(a)} onSend={(text) => void sendMessage(text)} onNavigate={navigate}>{body}</GenUIProvider></Suspense> : body;
 }

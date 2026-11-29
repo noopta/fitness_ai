@@ -7,7 +7,7 @@
 // USE_ENGINE_FOR_RATIO_ANALYSIS.
 
 import { Router } from 'express';
-import { startRun, finishRun, inRun, noteStep, turnStatus } from '../agent/turnRun.js';
+import { startRun, finishRun, inRun, noteStep, turnStatus, isRunning } from '../agent/turnRun.js';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { checkAgentRateLimit } from '../middleware/checkAgentRateLimit.js';
@@ -25,7 +25,7 @@ import { runAgentTask, AGENT_TASKS, type AgentTaskId } from '../agent/tasks.js';
 import { applyProgramUpdate, applyExerciseSwap } from '../agent/applyTools.js';
 import '../agent/toolkits/index.js';
 import { AguiEncoder, sseFrame, messageFromRunInput } from '../agent/genui/agui.js';
-import { recentCards, uiActionCard } from '../agent/cards/store.js';
+import { recentCards, uiActionCard, reopenUiCard } from '../agent/cards/store.js';
 
 const router = Router();
 
@@ -227,27 +227,35 @@ router.post('/coach/agent/ag-ui', requireAuth, requireAgentAccess, requireAgentP
   try { input = runInputSchema.parse(req.body); } catch (err: any) { return res.status(400).json({ error: 'Invalid RunAgentInput', details: err?.errors }); }
   let message = messageFromRunInput(input as any);
   const tap = input.forwardedProps?.a2uiAction?.userAction;
+  let reopen: (() => Promise<void>) | undefined;
   if (tap) {
+    // A tap is used up once it's answered, so never consume one while another turn is running.
+    if (isRunning(req.user!.id)) return res.status(409).json({ error: 'Anakin is still working on your last message.', code: 'turn_running' });
     try {
       const card = (await recentCards(req.user!.id, 60)).find((c) => c.surface?.surfaceId === tap.surfaceId);
       if (!card) return res.status(404).json({ error: 'That card is no longer available.' });
-      const context = Object.fromEntries(Object.entries(tap.context ?? {}).filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))) as Record<string, string | number | boolean | null>;
+      // Primitives and lists of primitives (Chips, ChoiceCard, ChoicePicker); uiActionCard bounds and serialises them.
+      const prim = (v: unknown) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
+      const context = Object.fromEntries(Object.entries(tap.context ?? {}).filter(([, v]) => prim(v) || (Array.isArray(v) && v.length <= 50 && v.every(prim)))) as Record<string, unknown>;
       message = (await uiActionCard(req.user!.id, card.id, { name: tap.name, sourceComponentId: tap.sourceComponentId, context })).sendAsMessage;
+      const label = message;
+      reopen = async () => { await reopenUiCard(req.user!.id, card.id, label).catch(() => false); };
     } catch (e: any) { return res.status(e?.status ?? 400).json({ error: e?.message ?? 'Could not send that' }); }
   }
   if (!message.trim()) return res.status(400).json({ error: 'No user message in RunAgentInput' });
-  await streamTurn(req, res, { message: message.slice(0, 40000), resetConversation: input.forwardedProps?.resetConversation }, 'ag-ui', { threadId: input.threadId, runId: input.runId });
+  await streamTurn(req, res, { message: message.slice(0, 40000), resetConversation: input.forwardedProps?.resetConversation }, 'ag-ui', { threadId: input.threadId, runId: input.runId }, reopen);
 });
 
-async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>, protocol: 'legacy' | 'ag-ui', ids: { threadId?: string; runId?: string } = {}) {
+async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>, protocol: 'legacy' | 'ag-ui', ids: { threadId?: string; runId?: string } = {}, onRefused?: () => Promise<void>) {
   const sentAt = new Date().toISOString();
   const userId = req.user!.id;
   const mod = await moderateTurn(parsed.message, userId);
-  if (mod.blocked) return res.status(400).json({ error: mod.blocked, code: 'moderation_blocked' });
+  // A turn that never starts gives a consumed tap back (onRefused reopens its card).
+  if (mod.blocked) { await onRefused?.(); return res.status(400).json({ error: mod.blocked, code: 'moderation_blocked' }); }
   const agui = protocol === 'ag-ui' ? new AguiEncoder(ids.threadId || `axiom-${userId}`, ids.runId || undefined) : null;
   // One turn at a time; the app waits on the running one instead (GET /coach/agent/turn-status).
   const run = startRun(userId, parsed.message, (step) => send({ type: 'receipt', id: step.id, verb: step.verb as any, text: step.text, final: !/ing$/.test(step.verb) } as any));
-  if (!run) return res.status(409).json({ error: 'Anakin is still working on your last message.', code: 'turn_running' });
+  if (!run) { await onRefused?.(); return res.status(409).json({ error: 'Anakin is still working on your last message.', code: 'turn_running' }); }
 
   // SSE headers. Flush immediately so the client connection opens.
   res.setHeader('Content-Type', 'text/event-stream');

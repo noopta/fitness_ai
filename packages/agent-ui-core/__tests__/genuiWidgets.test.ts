@@ -93,3 +93,31 @@ describe('widget primitives', () => {
     for (const m of MACROS) expect(MACRO_COLORS[m].solid).toMatch(/^#[0-9A-F]{6}$/i);
   });
 });
+
+describe('validateSurface stays linear on shared children (review of trail #4)', () => {
+  it('8 children per node, 8 levels, all shared: validates fast and reports the depth', () => {
+    const comps: A2uiComponent[] = [];
+    const levels = 9;
+    for (let l = 0; l < levels; l++) for (let i = 0; i < 8; i++) {
+      const id = l === 0 && i === 0 ? 'root' : `n${l}_${i}`;
+      if (l === 0 && i > 0) continue;
+      comps.push(l < levels - 1 ? { id, component: 'Column', children: Array.from({ length: 8 }, (_, k) => `n${l + 1}_${k}`) } : { id, component: 'Chips', options: [{ label: 'a', value: 'a' }], value: { '@path': '/c' } });
+    }
+    const s = surface(comps);
+    const t0 = performance.now();
+    const errs = validateSurface(s);
+    expect(performance.now() - t0).toBeLessThan(200);
+    expect(errs.some((e) => /child references|nesting deeper/.test(e.message))).toBe(true);
+  });
+  it('a wide but shallow shared fan-out under the limits is fine and fast', () => {
+    const comps: A2uiComponent[] = [{ id: 'root', component: 'Column', children: ['a', 'b'] }, { id: 'a', component: 'Column', children: ['leaf'] }, { id: 'b', component: 'Column', children: ['leaf'] }, { id: 'leaf', component: 'Chips', options: [{ label: 'x', value: 'x' }], value: { '@path': '/c' } }];
+    expect(validateSurface(surface(comps))).toEqual([]);
+  });
+  it('still finds cycles and too-deep chains', () => {
+    expect(validateSurface(surface([{ id: 'root', component: 'Column', children: ['a'] }, { id: 'a', component: 'Card', child: 'b' }, { id: 'b', component: 'Card', child: 'a' }])).some((e) => e.code === 'INTEGRITY_ERROR' && /cycle/.test(e.message))).toBe(true);
+    const deep: A2uiComponent[] = [{ id: 'root', component: 'Card', child: 'n0' }];
+    for (let i = 0; i < 12; i++) deep.push({ id: `n${i}`, component: 'Card', child: `n${i + 1}` });
+    deep.push({ id: 'n12', component: 'Chips', options: [{ label: 'a', value: 'a' }], value: { '@path': '/c' } });
+    expect(validateSurface(surface(deep)).some((e) => /deeper than/.test(e.message))).toBe(true);
+  });
+});

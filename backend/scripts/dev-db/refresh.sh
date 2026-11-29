@@ -12,11 +12,18 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PROD="${1:-/home/ubuntu/fitness_ai_repo/backend/prisma/dev.db}"
 OUT="${2:-/home/ubuntu/axiom-dev/backend/prisma/dev-sandbox.db}"
 LOGIN_FILE="${DEV_LOGIN_FILE:-$HOME/.config/axiom-dev/dev-login}"
+SERVICE="${DEV_SERVICE:-fitness-ai-dev.service}"
+SYSTEMCTL="${DEV_SYSTEMCTL:-sudo -n systemctl}"   # tests stub this
 BACKEND="$(cd "$HERE/../.." && pwd)"
 [ -f "$PROD" ] || { echo "no prod db at $PROD"; exit 1; }
 [ "$(readlink -f "$PROD")" != "$(readlink -f "$OUT")" ] || { echo "refused: output is the prod db"; exit 2; }
 
-TMP="$(mktemp "${OUT}.tmp.XXXXXX")"; trap 'rm -f "$TMP" "$TMP-wal" "$TMP-shm"' EXIT
+TMP="$(mktemp "${OUT}.tmp.XXXXXX")"
+mkdir -p "$(dirname "$LOGIN_FILE")" && chmod 700 "$(dirname "$LOGIN_FILE")"
+# The new login stays in a temp file until the copy is verified and swapped in:
+# a refused refresh keeps the old copy AND the password that works with it.
+LOGIN_TMP="$(mktemp "${LOGIN_FILE}.new.XXXXXX")"
+trap 'rm -f "$TMP" "$TMP-wal" "$TMP-shm" "$LOGIN_TMP"' EXIT
 echo "── copy (online backup)"
 sqlite3 "$PROD" ".timeout 10000" ".backup '$TMP'"
 
@@ -37,8 +44,7 @@ HASH="$(cd "$BACKEND" && PASS="$PASS" node -e "process.stdout.write(require('bcr
 sqlite3 "$TMP" "DELETE FROM User WHERE email = 'dev@axiom.local';
   INSERT INTO User (id, email, name, username, hashedPassword, emailVerified, tier, timezone)
   VALUES ('dev-00000000-0000-4000-8000-000000000001', 'dev@axiom.local', 'Dev Login', 'devlogin', '$HASH', 1, 'pro', 'America/Toronto');"
-mkdir -p "$(dirname "$LOGIN_FILE")" && chmod 700 "$(dirname "$LOGIN_FILE")"
-( umask 077; printf 'email=dev@axiom.local\npassword=%s\n' "$PASS" > "$LOGIN_FILE" )
+( umask 077; printf 'email=dev@axiom.local\npassword=%s\n' "$PASS" > "$LOGIN_TMP" )
 
 echo "── verify"
 problems=""
@@ -51,11 +57,14 @@ if [ -n "$problems" ]; then echo "refused, scrub incomplete:"; echo "$problems";
 # survives (free-text fields included). Counts only, nothing printed.
 # Reference text (textbook and podcast chunks) quotes publishers' addresses: not people.
 email_leaks() { # distinct real-looking addresses left in a db; grep finding none is fine
+  # Any address at any domain counts (.edu, .gov, .info, new TLDs…), except
+  # the dev, placeholder and reserved ones, and file names like logo@2x.png.
   set +o pipefail
   sqlite3 "$1" .dump \
     | grep -vE '^INSERT INTO "?(KnowledgeChunk|PodcastChunk)"? ' \
-    | grep -oiE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.(com|net|org|io|ca|co|uk|ai|app|me)\b' \
-    | grep -viE '@(dev\.invalid|axiom\.local|axiomtraining\.io|example\.(com|org|net))$' \
+    | grep -oiE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}\b' \
+    | grep -viE '@(dev\.invalid|axiom\.local|axiomtraining\.io|example\.(com|org|net))$|\.(invalid|test|example|localhost)$' \
+    | grep -viE '\.(png|jpe?g|gif|webp|svg|ico|js|mjs|css|json|map|mp4|mov|webm|pdf|txt|html?)$' \
     | sort -u | wc -l
 }
 leaks="$(email_leaks "$TMP")"
@@ -63,10 +72,24 @@ if [ "$leaks" != 0 ]; then echo "refused: $leaks distinct real-looking email add
 sqlite3 "$TMP" "PRAGMA integrity_check;" | grep -qx ok || { echo "integrity check failed"; exit 1; }
 sqlite3 "$TMP" "VACUUM;"
 
-mv -f "$TMP" "$OUT"; trap - EXIT
-# Mock history for the dev login (workouts, meals, weigh-ins, check-ins).
+# Swap with the dev API stopped: it runs SQLite in WAL mode, and replacing the
+# file under open connections (or next to the old -wal/-shm) can replay the
+# old journal into the new copy. If anything fails after the stop, the trap
+# starts the service again on whatever file is in place.
+was_running=0
+if $SYSTEMCTL is-active --quiet "$SERVICE" 2>/dev/null; then
+  was_running=1
+  echo "── stop $SERVICE for the swap"
+  $SYSTEMCTL stop "$SERVICE"
+  trap 'rm -f "$TMP" "$TMP-wal" "$TMP-shm" "$LOGIN_TMP"; $SYSTEMCTL start "$SERVICE" || true' EXIT
+fi
+rm -f "$OUT-wal" "$OUT-shm"
+mv -f "$TMP" "$OUT"
+mv -f "$LOGIN_TMP" "$LOGIN_FILE"   # same directory as the old file: an atomic rename
+trap - EXIT
+# Mock history for the dev login (workouts, meals, weigh-ins, check-ins), written while the API is stopped.
 ( cd "$BACKEND" && APP_ENV=development DATABASE_URL="file:$OUT" node scripts/dev-db/seed-dev-login.mjs ) || echo "   (seed skipped: run scripts/dev-db/seed-dev-login.mjs in the dev backend)"
 echo "✓ $OUT ready ($(du -h "$OUT" | cut -f1)), users: $(sqlite3 "$OUT" 'select count(*) from User'). Dev login in $LOGIN_FILE"
-if systemctl list-unit-files fitness-ai-dev.service >/dev/null 2>&1 && systemctl is-active --quiet fitness-ai-dev.service; then
-  sudo -n systemctl restart fitness-ai-dev.service && echo "✓ restarted fitness-ai-dev.service on the new copy"
+if [ "$was_running" = 1 ]; then
+  $SYSTEMCTL start "$SERVICE" && echo "✓ started $SERVICE on the new copy"
 fi
