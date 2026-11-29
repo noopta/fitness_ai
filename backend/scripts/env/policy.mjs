@@ -10,8 +10,11 @@
 //   override    — dev gets a fixed dev value (below).
 //   copy        — same as prod: model names, flags, read-only API keys.
 //
-// Anything not listed falls under `copy`, except names matching SECRETISH,
-// which are blanked to be safe. src/__tests__/envPolicy.test.ts fails when
+// Anything not listed falls under `copy`, except names matching SECRETISH
+// (secrets, tokens, API keys, credentials), which are blanked to be safe.
+// A paid API key (an AI provider, say) reaches dev only when the person
+// building the file names it: make-dev-env.mjs --allow-prod-keys NAME,...
+// and only names OPT_IN_ALLOWED accepts. src/__tests__/envPolicy.test.ts fails when
 // the code reads a variable .env.example doesn't document.
 
 export const BLANK = new Set([
@@ -63,8 +66,20 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
   };
 }
 
-/** Never copied into dev, whatever the table says. */
-export const SECRETISH = /(SECRET|PRIVATE_KEY|PASSWORD|AUTH_TOKEN|WEBHOOK|SERVICE_ACCOUNT)/;
+/** Never copied into dev by default: secrets, tokens, API keys, credentials. */
+export const SECRETISH = /(SECRET|PRIVATE_KEY|PASSWORD|AUTH_TOKEN|WEBHOOK|SERVICE_ACCOUNT|API_KEY|ACCESS_KEY|_TOKEN$|CREDENTIALS)/;
+
+/** Signing, payment, messaging and account secrets: never copied, even when asked. */
+const NEVER_OPT_IN = /(SECRET|PRIVATE_KEY|PASSWORD|WEBHOOK|SERVICE_ACCOUNT)/;
+
+/**
+ * Whether a prod value may be copied into dev on explicit request
+ * (--allow-prod-keys): only read/compute API keys and tokens blanked by the
+ * SECRETISH default, never anything in BLANK or REGENERATE.
+ */
+export function optInAllowed(name) {
+  return !BLANK.has(name) && !REGENERATE.has(name) && !NEVER_OPT_IN.test(name) && /(API_KEY|ACCESS_KEY|_TOKEN$|CREDENTIALS)/.test(name);
+}
 
 /** Short notes for .env.example, by name or prefix. */
 export const NOTES = {

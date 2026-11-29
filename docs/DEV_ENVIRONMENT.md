@@ -19,10 +19,12 @@ Responses from dev carry the header `X-Axiom-Env: development`.
 
 `APP_ENV=development` turns off every scheduler (payouts, digests, sweeps,
 reminders) and stops email and push at the sender. The dev env file has no
-Stripe, Twilio, SendGrid, Telegram or app-store keys, and fresh signing keys,
-so a dev login token is rejected by prod. The sandbox database has no real
-emails, names, passwords, push tokens or payment ids; training, nutrition and
-chat data are kept. See `backend/src/config/runtime.ts` and
+Stripe, Twilio, SendGrid, Telegram or app-store keys, no API keys or tokens
+unless named on purpose (below), and fresh signing keys, so a dev login token
+is rejected by prod. The sandbox database has no real emails, names,
+passwords, push tokens, payment ids, join codes or claim links, and nothing
+trainers wrote about their clients and prospects (names, injuries, notes);
+users' own training, nutrition and chat data are kept. See `backend/src/config/runtime.ts` and
 `backend/scripts/env/policy.mjs`.
 
 The dev API is capped (1.1 GB, 768 MB heap, 60% of one CPU, lowest priority) so it can't
@@ -67,6 +69,20 @@ only), build, restart. By hand on the box:
 bash /home/ubuntu/axiom-dev/scripts/deploy.sh deploy-dev
 ```
 
+### Running dev as its own user
+
+Dev-branch code is reviewed less than `main`. Two things keep it away from
+prod's secrets:
+
+1. **Reviewed merges only.** `dev` accepts only server-side merges
+   (`scripts/entire-cicd-setup.sh`).
+2. **Its own user.** `sudo bash scripts/dev-user-setup.sh` creates an
+   unprivileged `axiom-dev` user and moves the checkout to `/srv/axiom-dev`.
+   The service then runs as that user with `ProtectHome`. It also writes
+   `/etc/axiom/deploy.conf`, after which `deploy-dev` runs the fetch, `npm ci`,
+   prisma and the build as that user. Only the restart runs as the deploy user.
+   Until that's run, dev builds as `ubuntu`, the same user as prod.
+
 ## Refresh the dev data
 
 ```bash
@@ -74,8 +90,10 @@ bash /home/ubuntu/axiom-dev/backend/scripts/dev-db/refresh.sh
 ```
 Takes an online copy of prod (read-only), applies `scrub-rules.sql`, checks
 `verify.sql` plus a sweep for any real email address left in any table,
-re-creates the dev login, then swaps the file in and restarts the dev API.
-It refuses and keeps the old copy if anything is left.
+and re-creates the dev login. Then it stops the dev API, which runs SQLite in
+WAL mode, clears the old journal, swaps the file in, installs the new login
+and starts the dev API again. If anything is left, it refuses and keeps both
+the old copy and the password that works with it.
 
 ## Env files
 
@@ -87,6 +105,17 @@ from prod's with:
 ```bash
 cd /home/ubuntu/axiom-dev/backend && node scripts/env/make-dev-env.mjs /home/ubuntu/fitness_ai_repo/backend/.env .env.development
 ```
+
+API keys and tokens (Anthropic, OpenAI, OpenRouter, USDA, YouTube…) come out
+blank by default. Copying one lets dev spend that provider's budget as prod
+and send it the scrubbed dev data, so name each one on purpose:
+
+```bash
+node scripts/env/make-dev-env.mjs <prod .env> .env.development --allow-prod-keys ANTHROPIC_API_KEY,OPENAI_API_KEY
+```
+
+The AI coach on dev needs at least `ANTHROPIC_API_KEY`. Secrets, signing keys
+and messaging or payment tokens are refused even when named.
 
 ## A second EC2 box
 
