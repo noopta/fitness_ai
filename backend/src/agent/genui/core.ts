@@ -41,6 +41,8 @@ export const LIMITS = {
   points: 60,
   bars: 31,
   contextKeys: 10,
+  /** Child references across all components (keeps validation linear and cheap). */
+  edges: 400,
 } as const;
 
 /**
@@ -331,17 +333,29 @@ export function validateSurface(input: unknown, opts: ValidateOptions = {}): A2u
       else if (ref === 'root') err(`/components/${i}`, 'root cannot be a child', 'UNALLOWED_CHILD');
     }
   });
-  // Cycles and depth, from root. Unreachable components are allowed (A2UI renders lazily) but count toward the limit.
-  if (byId.has('root')) {
-    const visit = (id: string, depth: number, trail: Set<string>): void => {
-      if (depth > LIMITS.depth) { err('/components', `nesting deeper than ${LIMITS.depth}`); return; }
-      const c = byId.get(id); if (!c) return;
-      for (const ref of childIds(c)) {
-        if (trail.has(ref)) { err('/components', `cycle through "${ref}"`, 'INTEGRITY_ERROR'); continue; }
-        trail.add(ref); visit(ref, depth + 1, trail); trail.delete(ref);
-      }
+  // Cycles and depth, from root, in one linear pass: each component is
+  // visited once (DFS colouring), its height memoised, so shared children
+  // can't make the walk exponential (review of trail #4). Unreachable
+  // components are allowed (A2UI renders lazily) but count toward the limit.
+  let edges = 0;
+  for (const c of sfc.components) if (c && typeof c === 'object' && byId.has(c.id)) edges += childIds(c).length;
+  if (edges > LIMITS.edges) err('/components', `more than ${LIMITS.edges} child references`);
+  else if (byId.has('root')) {
+    const state = new Map<string, 1 | 2>(); // 1 = on the current path, 2 = done
+    const height = new Map<string, number>();
+    let cycle = false;
+    const visit = (id: string): number => {
+      const s = state.get(id);
+      if (s === 2) return height.get(id)!;
+      if (s === 1) { if (!cycle) err('/components', `cycle through "${id}"`, 'INTEGRITY_ERROR'); cycle = true; return 0; }
+      state.set(id, 1);
+      let h = 0;
+      const c = byId.get(id);
+      if (c) for (const ref of childIds(c)) if (byId.has(ref) && ref !== 'root') h = Math.max(h, 1 + visit(ref));
+      state.set(id, 2); height.set(id, h);
+      return h;
     };
-    visit('root', 0, new Set(['root']));
+    if (visit('root') > LIMITS.depth) err('/components', `nesting deeper than ${LIMITS.depth}`);
   }
   // Touch is the point: an open-form surface with nothing to tap or drag is a preset card's job, or words.
   if (!opts.allowServerOnly && !sfc.components.some((c) => c && (INTERACTIVE as readonly string[]).includes(c.component))) {
