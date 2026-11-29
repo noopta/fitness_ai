@@ -2,6 +2,7 @@
 // dev login on the shared host can't touch prod's session (review of trail #2).
 import { describe, it, expect } from 'vitest';
 import { authCookieName, authCookieOptions, authCookieBase, cookieSecure } from '../config/authCookie.js';
+// @ts-expect-error — plain .mjs build script, no type declarations
 import { devOverrides } from '../../scripts/env/policy.mjs';
 
 describe('auth cookie config', () => {
