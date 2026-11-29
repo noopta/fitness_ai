@@ -77,8 +77,8 @@ if [ "$VERB" = "deploy-web" ]; then
     echo "skip: requested $WANT but $REMOTE/main is now $HEAD_SHA (a newer push will deploy itself)"; exit 0
   fi
   git checkout --quiet --force --detach "$HEAD_SHA"
-  # Only the web app and the shared package go into the build: skip when neither changed.
-  TREE="$(git rev-parse "HEAD:frontend-v2"):$(git rev-parse "HEAD:packages" 2>/dev/null || echo none)"
+  # Only the web app, the shared packages and the content pages go into the build: skip when none changed.
+  TREE="$(git rev-parse "HEAD:frontend-v2"):$(git rev-parse "HEAD:packages" 2>/dev/null || echo none):$(git rev-parse "HEAD:content" 2>/dev/null || echo none)"
   if [ "${WEB_FORCE:-0}" != 1 ] && [ "$(cat "$WEB_ROOT/current/.axiom-tree" 2>/dev/null)" = "$TREE" ]; then
     echo "skip: web unchanged since $(cat "$WEB_ROOT/current/.axiom-sha" 2>/dev/null | cut -c1-7)"; exit 0
   fi
@@ -93,6 +93,8 @@ if [ "$VERB" = "deploy-web" ]; then
   rm -rf dist/public
   nice -n 10 env NODE_OPTIONS="--max-old-space-size=${WEB_BUILD_HEAP_MB:-2048}" npx vite build
   [ -s dist/public/index.html ] || { echo "ERROR: build wrote no index.html"; exit 1; }
+  # Static content pages (content/pages/*.md → <slug>/index.html, plain HTML for crawlers).
+  if [ -f script/render-pages.tsx ]; then npx tsx script/render-pages.tsx; fi
   ASSET="$(grep -oE '/assets/[^"]+\.js' dist/public/index.html | head -1 || true)"
   [ -n "$ASSET" ] && [ -s "dist/public$ASSET" ] || { echo "ERROR: index.html points at a script the build didn't write"; exit 1; }
   echo "── web 4/4 release ${HEAD_SHA:0:12}"
