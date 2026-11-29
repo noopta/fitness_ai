@@ -25,7 +25,7 @@ emails, names, passwords, push tokens or payment ids; training, nutrition and
 chat data are kept. See `backend/src/config/runtime.ts` and
 `backend/scripts/env/policy.mjs`.
 
-The dev API is capped (700 MB, 60% of one CPU, lowest priority) so it can't
+The dev API is capped (1.1 GB, 768 MB heap, 60% of one CPU, lowest priority) so it can't
 starve prod.
 
 ## Log in

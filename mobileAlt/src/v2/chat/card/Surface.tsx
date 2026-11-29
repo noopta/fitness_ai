@@ -23,6 +23,11 @@ import { v2 } from '../../theme';
 import { K, S } from './tokens';
 import { Hero, Sparkline, Bars } from './charts';
 import { ChangeValue, Segmented } from './primitives';
+import {
+  WidgetShell, useWidgetTheme, RingWidget, MeterView, MacroBarsView, ChoiceCards, ChipsView, DialView, HoldButtonView, ScrubberView, StatGridView, TimelineView, EffortScaleView,
+  type MacroBarRow,
+} from './widgets';
+import type { Shell, MacroKey } from '@axiom/agent-ui-core';
 
 interface Ctx { model: Record<string, unknown>; live: boolean; set: (path: string, scope: string, v: unknown) => void; bound: (v: unknown) => string | null; renderNode: (id: string, scope: string) => React.ReactNode }
 interface NodeProps { c: A2uiComponent; scope: string; ctx: Ctx }
@@ -78,7 +83,7 @@ export function SurfaceView({ surface, live, onTap }: { surface: Surface; live: 
       case 'Text': {
         const variant = String(c.variant ?? 'body');
         const style = variant === 'h1' ? st.h1 : variant === 'h2' ? st.h2 : variant === 'h3' ? S.askQ : variant === 'caption' ? S.note : st.body;
-        return <Text style={style} accessibilityRole={variant.startsWith('h') ? 'header' : 'text'}>{txt(c.text)}</Text>;
+        return <ThemedText style={style} header={variant.startsWith('h')} muted={variant === 'caption'}>{txt(c.text)}</ThemedText>;
       }
       case 'Image': {
         const url = String(c.url ?? '');
@@ -181,6 +186,44 @@ export function SurfaceView({ surface, live, onTap }: { surface: Surface; live: 
           </View>
         );
       case 'Change': return <ChangeValue change={{ key: txt(c.key), from: txt(c.from), to: txt(c.to), note: c.note ? txt(c.note) : undefined }} />;
+      // Widget primitives (widgets.tsx).
+      case 'Widget':
+        return <WidgetShell tone={String(c.tone ?? 'neutral')} shell={(c.shell as Shell) ?? 'raised'} label={c.label ? txt(c.label) : undefined} live={c.live === true && live}>{renderNode(String(c.child), scope)}</WidgetShell>;
+      case 'Ring': return <RingWidget rings={c.rings as any} center={c.center ? txt(c.center) : undefined} centerLabel={c.centerLabel ? txt(c.centerLabel) : undefined} />;
+      case 'Meter': return <MeterView label={txt(c.label)} value={Number(resolveValue(c.value as DynamicValue, model, scope))} max={c.max as number} unit={c.unit as string | undefined} macro={c.macro as MacroKey | undefined} />;
+      case 'MacroBars': return <MacroBarsView rows={c.rows as MacroBarRow[]} />;
+      case 'ChoiceCard': {
+        const path = bound(c.value);
+        if (!path) return null;
+        const cur = (getPath(model, path, scope) as string[] | undefined)?.[0] ?? null;
+        return <ChoiceCards options={c.options as any} value={cur} live={live} onPick={(v) => set(path, scope, [v])} />;
+      }
+      case 'Chips': {
+        const path = bound(c.value);
+        if (!path) return null;
+        const cur = (getPath(model, path, scope) as string[] | undefined) ?? [];
+        return <ChipsView label={c.label ? txt(c.label) : undefined} options={c.options as any} value={Array.isArray(cur) ? cur : []} multi={c.multi === true} live={live} onChange={(v) => set(path, scope, v)} />;
+      }
+      case 'Dial': {
+        const path = bound(c.value);
+        if (!path) return null;
+        return <DialView label={txt(c.label)} value={Number(getPath(model, path, scope))} min={typeof c.min === 'number' ? c.min : 0} max={c.max as number}
+          step={typeof c.step === 'number' && c.step > 0 ? c.step : 1} unit={c.unit as string | undefined} presets={c.presets as number[] | undefined} live={live} onChange={(n) => set(path, scope, n)} />;
+      }
+      case 'EffortScale': {
+        const path = bound(c.value);
+        if (!path) return null;
+        return <EffortScaleView label={txt(c.label)} value={Number(getPath(model, path, scope))} min={typeof c.min === 'number' ? c.min : 1} max={typeof c.max === 'number' ? c.max : 10}
+          words={c.words as string[] | undefined} live={live} onChange={(n) => set(path, scope, n)} />;
+      }
+      case 'HoldButton': {
+        const child = byId.get(String(c.child));
+        const label = child?.component === 'Text' ? txt(child.text) : '';
+        return <HoldButtonView label={label} live={live && (!busy || busy === c.id)} busy={busy === c.id} onDone={() => void tap(c, scope)} />;
+      }
+      case 'Scrubber': return <ScrubberView series={c.series as any} labels={c.labels as string[] | undefined} unit={c.unit as string | undefined} marker={c.marker as any} tone={c.tone as string | undefined} />;
+      case 'StatGrid': return <StatGridView stats={c.stats as any} />;
+      case 'Timeline': return <TimelineView steps={c.steps as any} tone={c.tone as string | undefined} />;
       default: return null;
     }
   };
@@ -214,6 +257,12 @@ const st = StyleSheet.create({
   stepper: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: K.hairline, alignItems: 'center', justifyContent: 'center' },
 });
+
+/** Text that follows the widget's ground (light ink on the hero shell). */
+function ThemedText({ style, header, muted, children }: { style: any; header: boolean; muted: boolean; children: React.ReactNode }) {
+  const { dark } = useWidgetTheme();
+  return <Text style={[style, dark && { color: muted ? '#a1a1aa' : '#fafafa' }]} accessibilityRole={header ? 'header' : 'text'}>{children}</Text>;
+}
 
 function TabsNode({ c, scope, ctx }: NodeProps) {
 const { model, renderNode } = ctx;

@@ -13,6 +13,9 @@ export type ClientAction =
   // Sends the args.text as the user's next message (follow-ups like "Rebuild my program").
   | 'send_message' | 'open_page' | 'reset_password';
 
+export interface MacroRow { macro: 'protein' | 'carbs' | 'fat' | 'calories'; have: number; add?: number; goal: number }
+export interface MacroBlock { rows: MacroRow[] }
+
 export interface CardRow {
   key: string;
   value?: string;
@@ -125,6 +128,8 @@ export interface Card {
   invite?: { trainer: string; practice: string; logoUrl?: string | null; expiresAt?: string };
   /** A progress moment (MOM-01, or a logged batch): the congratulation and its share cards. */
   moment?: ProgressMoment;
+  /** Macro progress for the day (nutrition cards): have = eaten before, add = this meal. */
+  macros?: MacroBlock;
   /** Open-form generative UI (render_ui): an A2UI 1.0 surface from the Axiom catalog, validated server-side. */
   surface?: Surface;
   state?: CardState;
