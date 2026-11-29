@@ -1,10 +1,10 @@
-// Static content pages: content/pages/*.md rendered to plain HTML at build time
+// Static content pages: src/content/geo/*.md (where Jam writes GEO pages) rendered to plain HTML at build time
 // (lib/staticPages.tsx, script/render-pages.tsx) and served by nginx.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, SITE_URL } from '@/lib/staticPages';
+import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, SITE_URL } from '@/lib/staticPages';
 import { SiteFooter, LEARN_LINKS } from '@/components/landing/SiteFooter';
 
 const PAGE = `---
@@ -33,9 +33,25 @@ describe('parsePage', () => {
     expect(p.meta).toMatchObject({ title: 'Test "page" <b>', description: 'A & B', slug: '/how-axiom-works', last_checked: '2026-11-29' });
     expect(p.body).toMatch(/^\n# Heading/);
   });
+  it('a page without front matter (as Jam may write one) gets title, description and slug derived', () => {
+    const p = parsePage('# Best protein timing for lifters\n\nEat **30–40 g** of protein within a few hours of training. See [ISSN](https://example.com).\n\n## More\n', 'Protein Timing for Lifters.md');
+    expect(p.meta).toMatchObject({ title: 'Best protein timing for lifters', slug: '/protein-timing-for-lifters' });
+    expect(p.meta.description).toBe('Eat 30–40 g of protein within a few hours of training. See ISSN.');
+    const dated = parsePage('---\ndate: 2026-12-01T10:00:00Z\n---\n# T\n\nIntro.', 'dated-page.md');
+    expect(dated.meta.last_checked).toBe('2026-12-01');
+    const long = parsePage(`# T\n\n${'word '.repeat(60)}`, 'long-page.md');
+    expect(long.meta.description.length).toBeLessThanOrEqual(161);
+    expect(long.meta.description.endsWith('…')).toBe(true);
+  });
+  it('isPageFile skips READMEs and _drafts', () => {
+    expect(['how-axiom-works.md', 'README.md', 'readme.markdown', '_draft.md', 'notes.txt'].filter(isPageFile)).toEqual(['how-axiom-works.md']);
+  });
+  it('slugFromFile makes a clean path', () => {
+    expect(slugFromFile('src/content/geo/How Axiom Works!.md')).toBe('/how-axiom-works');
+  });
   it('refuses pages that would publish wrong', () => {
-    expect(() => parsePage('# no front matter')).toThrow(/front matter/);
-    expect(() => parsePage('---\ntitle: x\ndescription: y\n---\nbody')).toThrow(/slug/);
+    expect(() => parsePage('no heading, nothing', 'x.md')).toThrow(/no title/);
+    expect(() => parsePage('---\ntitle: x\ndescription: y\n---\nbody', '!!!.md')).toThrow(/slug/);
     expect(() => parsePage('---\ntitle: x\ndescription: y\nslug: ../etc\n---\n')).toThrow(/slug/);
     expect(() => parsePage('---\ntitle: x\ndescription: y\nslug: //evil.com\n---\n')).toThrow(/slug/);
     expect(() => parsePage('---\ntitle: x\ndescription: y\nslug: /ok\nlast_checked: yesterday\n---\n')).toThrow(/last_checked/);
@@ -84,9 +100,9 @@ describe('withSitemapUrls', () => {
   });
 });
 
-describe('the published pages (content/pages)', () => {
-  const dir = resolve(__dirname, '../../../../content/pages');
-  const files = readdirSync(dir).filter((f) => f.endsWith('.md'));
+describe('the published pages (src/content/geo)', () => {
+  const dir = resolve(__dirname, '../../../../src/content/geo');
+  const files = readdirSync(dir).filter(isPageFile);
   const pages = files.map((f) => parsePage(readFileSync(join(dir, f), 'utf8'), f));
   const app = readFileSync(resolve(__dirname, '../App.tsx'), 'utf8');
   const staticSlugs = new Set(pages.map((p) => p.meta.slug));
@@ -103,6 +119,10 @@ describe('the published pages (content/pages)', () => {
         expect(ok, `${p.meta.slug} links to ${path}`).toBe(true);
       }
     }
+  });
+  it('no page takes over an app route (the build would skip it)', () => {
+    const routes = new Set([...app.matchAll(/path="(\/[^":]*)"/g)].map((m) => m[1]));
+    for (const s of staticSlugs) expect(routes.has(s), s).toBe(false);
   });
   it('every page renders', () => {
     for (const p of pages) expect(renderPage(p)).toContain(`<link rel="canonical" href="${SITE_URL}${p.meta.slug}">`);
