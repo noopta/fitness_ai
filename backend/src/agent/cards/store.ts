@@ -11,7 +11,7 @@ import { clockTime, todayIn } from './format.js';
 import { applyBatchSelection, type BatchSelection } from '../../services/workoutBackfill.js';
 import { onTimezoneChange } from '../../services/userTimezone.js';
 import { declaredActions } from '../genui/core.js';
-import { rememberTap } from '../uiTap.js';
+import { rememberTap, forgetTap } from '../uiTap.js';
 
 const prisma = new PrismaClient();
 
@@ -386,7 +386,10 @@ export async function uiActionCard(userId: string, cardId: string, tap: { name: 
   for (const [k, spec] of Object.entries(event.context ?? {})) {
     const bound = !!spec && typeof spec === 'object' && '@path' in (spec as object);
     const raw = bound ? tap.context?.[k] : spec;
-    values[k] = raw == null ? null : typeof raw === 'number' || typeof raw === 'boolean' ? raw : String(raw).slice(0, 600);
+    // Lists (Chips, ChoiceCard, ChoicePicker) ride as JSON, the way the shared resolveAction serialises them.
+    values[k] = raw == null ? null : typeof raw === 'number' || typeof raw === 'boolean' ? raw
+      : Array.isArray(raw) ? JSON.stringify(raw.filter((x) => x === null || ['string', 'number', 'boolean'].includes(typeof x)).slice(0, 50)).slice(0, 600)
+      : typeof raw === 'object' ? null : String(raw).slice(0, 600);
   }
   // The label the user saw, never a fallback to the model-written event name (audit run-1, B).
   const label = labelOf(surface, button);
@@ -396,6 +399,20 @@ export async function uiActionCard(userId: string, cardId: string, tap: { name: 
   // The values ride server-side to the next turn (agent/uiTap.ts); the message is only the label.
   rememberTap(userId, { label, title: surface.title ?? 'interactive', event: tap.name, values });
   return { card, sendAsMessage: label };
+}
+
+/**
+ * Undo a tap whose turn never ran (another turn was running, or the label was
+ * refused): the surface is live again and the remembered values are dropped,
+ * so the person can tap again. Only an answered card with that label reopens.
+ */
+export async function reopenUiCard(userId: string, cardId: string, label: string): Promise<boolean> {
+  const { card } = await load(userId, cardId);
+  forgetTap(userId, label);
+  if (!card.surface || card.state?.status !== 'answered' || card.state.line !== label) return false;
+  delete card.state;
+  await persist(cardId, card);
+  return true;
 }
 
 function labelOf(surface: NonNullable<Card["surface"]>, button: { child?: unknown; [k: string]: unknown }): string {

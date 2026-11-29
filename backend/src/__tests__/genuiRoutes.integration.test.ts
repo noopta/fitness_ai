@@ -96,6 +96,42 @@ describe('POST /coach/agent/ag-ui (RunAgentInput)', () => {
     expect(unknown.status).toBe(404);
     expect(seen.messages.length).toBe(before);
   });
+  it('never consumes a tap while another turn runs; a refused turn reopens the card (review of trail #4)', async () => {
+    const { startRun, finishRun } = await import('../agent/turnRun.js');
+    const uiTap = await import('../agent/uiTap.js');
+    const card = await store.saveCard(user, { fn: 'GEN-01', pattern: 'ask', rule: 'show', meta: { label: 'Pick' }, surface: { surfaceId: 'g_busy', catalogId: 'axiom/v2@1', title: 'Pick', components: [
+      { id: 'root', component: 'Button', child: 'l', action: { event: { name: 'choose', context: { day: 'mon' } } } }, { id: 'l', component: 'Text', text: 'Monday works' },
+    ] } } as any);
+    const tap = { messages: [], forwardedProps: { a2uiAction: { userAction: { name: 'choose', surfaceId: 'g_busy', sourceComponentId: 'root', context: {} } } } };
+    const run = startRun(user, 'another tab')!;
+    const busy = await request(app).post('/api/coach/agent/ag-ui').set('X-Test-User', user).send(tap);
+    expect(busy.status).toBe(409);
+    expect((await store.getCard(user, card.id)).state?.status ?? 'live').toBe('live');
+    finishRun(run);
+    // The run lock is taken between the check and the turn (a race): the tap is given back.
+    await store.uiActionCard(user, card.id, { name: 'choose', sourceComponentId: 'root', context: {} });
+    expect((await store.getCard(user, card.id)).state?.status).toBe('answered');
+    expect(await store.reopenUiCard(user, card.id, 'Monday works')).toBe(true);
+    expect((await store.getCard(user, card.id)).state).toBeUndefined();
+    expect(uiTap.takeTap(user, 'Monday works')).toBeNull();
+    expect(await store.reopenUiCard(user, card.id, 'Something else')).toBe(false);
+    const ok = await request(app).post('/api/coach/agent/ag-ui').set('X-Test-User', user).send(tap);
+    expect(ok.status).toBe(200);
+  });
+  it('list values from Chips, ChoiceCard and ChoicePicker arrive as JSON, bounded (review of trail #4)', async () => {
+    const uiTap = await import('../agent/uiTap.js');
+    await store.saveCard(user, { fn: 'GEN-01', pattern: 'ask', rule: 'show', meta: { label: 'Kit' }, surface: { surfaceId: 'g_list', catalogId: 'axiom/v2@1', title: 'Kit', dataModel: { kit: [] }, components: [
+      { id: 'root', component: 'Column', children: ['c', 'go'] },
+      { id: 'c', component: 'Chips', multi: true, options: [{ label: 'DB', value: 'db' }, { label: 'Bench', value: 'bench' }], value: { '@path': '/kit' } },
+      { id: 'go', component: 'Button', child: 'l', action: { event: { name: 'build', context: { kit: { '@path': '/kit' }, note: { '@path': '/note' } } } } }, { id: 'l', component: 'Text', text: 'Build it' },
+    ] } } as any);
+    const res = await request(app).post('/api/coach/agent/ag-ui').set('X-Test-User', user)
+      .send({ messages: [], forwardedProps: { a2uiAction: { userAction: { name: 'build', surfaceId: 'g_list', sourceComponentId: 'go', context: { kit: ['db', 'bench'], note: { nested: 'object' } } } } } });
+    expect(res.status).toBe(200);
+    const t = uiTap.takeTap(user, 'Build it');
+    // takeTap after the turn: the mocked loadTurn didn't consume it, so it's still waiting here.
+    expect(t?.values).toEqual({ kit: '["db","bench"]', note: null });
+  });
   it('rejects a RunAgentInput with no user message', async () => {
     const res = await request(app).post('/api/coach/agent/ag-ui').set('X-Test-User', user).send({ messages: [{ role: 'assistant', content: 'x' }] });
     expect(res.status).toBe(400);
