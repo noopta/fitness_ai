@@ -14,7 +14,7 @@ import {
 
 /** What a declarative card needs from the page: run one of its actions. */
 export interface GenUICardActions {
-  act: (cardId: string, actionId: string, extra?: { choice?: number }) => Promise<void>;
+  act: (cardId: string, actionId: string, extra?: { choice?: number; typed?: string }) => Promise<void>;
   undo: (cardId: string) => Promise<void>;
   answer?: (cardId: string, a: { option?: number; text?: string }) => Promise<void>;
   /** Post a message as the user (a card's send_message action). */
@@ -25,6 +25,17 @@ export interface GenUICardActions {
   followUpOf?: (cardId: string) => any | undefined;
 }
 export const GenUICardContext = createContext<GenUICardActions>({ act: async () => {}, undo: async () => {} });
+
+/**
+ * Card parts this web view doesn't render. A card carrying any of them could
+ * ask the user to act on something they can't see, so its actions are
+ * replaced by a pointer to the app. Safe by default: a part added to cards
+ * later is unsupported here until this view renders it.
+ */
+export const WEB_RENDERED_PARTS = new Set(['id', 'fn', 'pattern', 'rule', 'meta', 'private', 'step', 'hero', 'line', 'bars', 'change', 'diff', 'rows', 'ask', 'options', 'choice', 'draft', 'lose', 'why', 'note', 'empty', 'macros', 'moment', 'actions', 'state', 'expiresAt', 'entity']);
+export function unsupportedParts(card: any): string[] {
+  return Object.keys(card ?? {}).filter((k) => card[k] != null && card[k] !== false && !WEB_RENDERED_PARTS.has(k));
+}
 
 /** App pages a card can open (open_page) that have a web route. Others aren't offered on the web. */
 export const WEB_PAGES: Record<string, string> = { history: '/history', diagnostic: '/onboarding' };
@@ -106,6 +117,9 @@ export function AxiomCardView({ card }: { card: any }) {
   const [picked, setPicked] = useState<number>(choice && typeof choice.value === 'number' ? choice.value : -1);
   const ask = card.ask ?? (!choice && Array.isArray(card.options) && card.options.length ? { options: card.options } : null);
   const followUp = followUpOf?.(card.id);
+  const unsupported = unsupportedParts(card);
+  const typedWord: string | undefined = card.lose?.typed;
+  const [typed, setTyped] = useState('');
   const actions = (Array.isArray(card.actions) ? card.actions : []).filter((a: any) => {
     if (!a.client) return true;
     const w = webClientAction(a);
@@ -113,7 +127,12 @@ export function AxiomCardView({ card }: { card: any }) {
   });
   const run = (a: any) => {
     const w = webClientAction(a);
-    if (!w) return void (choice && picked >= 0 ? act(card.id, a.id, { choice: picked }) : act(card.id, a.id));
+    if (!w) {
+      const extra: { choice?: number; typed?: string } = {};
+      if (choice && picked >= 0) extra.choice = picked;
+      if (a.requiresTyped) extra.typed = typed.trim();
+      return void (Object.keys(extra).length ? act(card.id, a.id, extra) : act(card.id, a.id));
+    }
     if (w.kind === 'send') send?.(w.text); else navigate?.(w.path);
   };
   const live = !card.state || card.state.status === 'live';
@@ -140,6 +159,15 @@ export function AxiomCardView({ card }: { card: any }) {
           </div>
         ))}</dl>
       ) : null}
+      {/* A draft (message, post): exactly what Send/Post will send, and to whom. */}
+      {card.draft ? (
+        <div className="flex flex-col gap-1.5 rounded-xl bg-zinc-50 p-3" data-card-draft>
+          <span className="text-[13px] text-zinc-500">To <b className="font-semibold text-zinc-950">{card.draft.to}</b>{card.draft.audience ? ` · ${card.draft.audience}` : ''}</span>
+          {card.draft.body ? <p className="m-0 whitespace-pre-wrap text-[17px] leading-[25.5px]">{card.draft.body}</p> : null}
+          {card.draft.attachment ? <span className="text-[13px] font-semibold">{card.draft.attachment.title}{card.draft.attachment.sub ? <span className="font-normal text-zinc-500"> · {card.draft.attachment.sub}</span> : null}</span> : null}
+        </div>
+      ) : null}
+      {card.empty ? <p className="m-0 text-[15px] leading-[22.5px]">{card.empty}</p> : null}
       {card.macros?.rows?.length ? <MacroBarsView rows={card.macros.rows} /> : null}
       {Array.isArray(card.rows) && card.rows.length ? (
         <dl>{card.rows.map((r: any, i: number) => (
@@ -157,8 +185,15 @@ export function AxiomCardView({ card }: { card: any }) {
           {card.lose.keep ? <p className="m-0 text-[13px] text-zinc-500">{card.lose.keep}</p> : null}
         </div>
       ) : null}
+      {live && typedWord && unsupported.length === 0 ? (
+        <label className="flex flex-col gap-1.5 text-[13px] text-zinc-500">
+          Type {typedWord} to confirm
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} aria-label={`Type ${typedWord} to confirm`}
+            className="rounded-lg border border-zinc-300 px-3 py-2 text-[17px] tracking-[0.08em] text-zinc-950 outline-none focus:border-zinc-950" />
+        </label>
+      ) : null}
       {/* A question with its answers (assessments, proactive asks): posted to the card's answer endpoint. */}
-      {live && choice ? (
+      {live && choice && unsupported.length === 0 ? (
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={choice.label ?? 'Choose one'} data-card-choice>
           {choice.options.map((o: string, i: number) => (
             <button key={i} type="button" role="radio" aria-checked={picked === i} onClick={() => setPicked(i)}
@@ -166,7 +201,7 @@ export function AxiomCardView({ card }: { card: any }) {
           ))}
         </div>
       ) : null}
-      {live && ask && answer ? (
+      {live && ask && answer && unsupported.length === 0 ? (
         <div className="flex flex-col gap-2" data-card-ask>
           {ask.q ? <p className="m-0 text-xl font-semibold leading-[26px] tracking-[-0.01em]">{ask.q}</p> : null}
           <div className="flex flex-col">
@@ -178,10 +213,13 @@ export function AxiomCardView({ card }: { card: any }) {
           </div>
         </div>
       ) : null}
-      {live && actions.length ? (
+      {live && unsupported.length ? (
+        <p className="m-0 text-[13px] text-zinc-500" data-card-app-only>Finish this in the Axiom app.</p>
+      ) : null}
+      {live && actions.length && unsupported.length === 0 ? (
         <div className="flex items-center gap-5">
           {actions.map((a: any, i: number) => (
-            <button key={a.id} type="button" onClick={() => run(a)} disabled={!!choice && picked < 0 && a.kind !== 'cancel' && a.kind !== 'secondary'}
+            <button key={a.id} type="button" onClick={() => run(a)} disabled={(!!choice && picked < 0 && a.kind !== 'cancel' && a.kind !== 'secondary') || (!!a.requiresTyped && typed.trim() !== a.requiresTyped)}
               className={`min-h-11 font-semibold ${i === 0 && a.kind !== 'undo' && a.kind !== 'cancel' ? 'text-[15px] text-[#A51C30]' : 'text-[13px] text-zinc-500'}`}>{a.label}</button>
           ))}
         </div>

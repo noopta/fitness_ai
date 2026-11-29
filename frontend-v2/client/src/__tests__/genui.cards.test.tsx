@@ -111,3 +111,47 @@ describe('the next card an answer returns', () => {
     expect(screen.getByRole('button', { name: 'Dairy' })).toBeInTheDocument();
   });
 });
+
+describe('typed confirmation, drafts, and parts the web cannot show (trail #4 round 4)', () => {
+  const del = { id: 'd1', fn: 'ACC-03', pattern: 'confirm', state: { status: 'live' }, meta: { label: 'Delete account' },
+    lose: { items: ['8 months of data'], keep: 'Payment records are kept for 7 years.', typed: 'DELETE' },
+    options: ['Too expensive', 'Other'], choice: { options: ['Too expensive', 'Other'], value: -1, field: 'reason' },
+    actions: [{ id: 'delete', label: 'Delete account', kind: 'destructive', requiresTyped: 'DELETE' }, { id: 'keep', label: 'Keep my account', kind: 'cancel' }] };
+  it('account deletion needs the typed word, and sends it (with the reason) with the action', () => {
+    const { act } = show(del);
+    const btn = screen.getByRole('button', { name: 'Delete account' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
+    expect(btn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), { target: { value: 'delet' } });
+    expect(btn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), { target: { value: 'DELETE' } });
+    expect(btn).not.toBeDisabled();
+    fireEvent.click(btn);
+    expect(act).toHaveBeenCalledWith('d1', 'delete', { choice: 1, typed: 'DELETE' });
+    expect(screen.getByRole('button', { name: 'Keep my account' })).not.toBeDisabled();
+  });
+  it('a draft shows recipient, audience and message before Send', () => {
+    show({ id: 'm1', fn: 'SOC-12', pattern: 'draft', state: { status: 'live' }, meta: { label: 'Draft · message' },
+      draft: { to: 'Sam', audience: 'Only Sam sees this', body: 'Leg day at 6?' },
+      actions: [{ id: 'send', label: 'Send', kind: 'primary' }, { id: 'cancel', label: 'Cancel', kind: 'cancel' }] });
+    const d = document.querySelector('[data-card-draft]')!;
+    expect(d.textContent).toContain('Sam');
+    expect(d.textContent).toContain('Only Sam sees this');
+    expect(d.textContent).toContain('Leg day at 6?');
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(d.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('a card with a part the web cannot show offers no actions, and points to the app', () => {
+    const { act } = show({ id: 's1', fn: 'SCH-01', pattern: 'proposal', state: { status: 'live' }, meta: { label: 'This week' },
+      tiles: [{ d: 'Mon', s: 'planned' }], actions: [{ id: 'apply', label: 'Apply', kind: 'primary' }] });
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    expect(screen.getByText('Finish this in the Axiom app.')).toBeInTheDocument();
+    expect(act).not.toHaveBeenCalled();
+  });
+  it('unsupportedParts is safe by default: an unknown part counts as unsupported', async () => {
+    const { unsupportedParts } = await import('@/features/genui/catalog');
+    expect(unsupportedParts({ id: 'x', fn: 'X', rows: [], actions: [] })).toEqual([]);
+    expect(unsupportedParts({ id: 'x', batch: {}, futurePart: 1 })).toEqual(['batch', 'futurePart']);
+    expect(unsupportedParts({ id: 'x', tiles: null, review: false })).toEqual([]);
+  });
+});

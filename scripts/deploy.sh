@@ -54,10 +54,18 @@ if [ "$VERB" = "deploy-dev" ] && [ -n "$DEV_RUN_AS" ] && [ -z "${AXIOM_DEV_CHILD
   [[ "$DEV_RUN_AS" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "refused: DEV_RUN_AS is not a user name"; exit 3; }
   if [ "$DEV_RUN_AS" = root ] || [ "$DEV_RUN_AS" = "$(id -un)" ]; then echo "refused: DEV_RUN_AS must be a separate unprivileged user, not $DEV_RUN_AS"; exit 3; fi
   DEV_DIR="${DEV_REPO_DIR:-/srv/axiom-dev}"
+  # The dev user never holds Entire credentials: this (deploy) user fetches the
+  # dev branch into a local mirror the dev user can read, and the build fetches
+  # from that path. scripts/dev-user-setup.sh creates the mirror.
+  MIRROR="${DEV_MIRROR:-/srv/axiom-dev-mirror.git}"
+  [ -d "$MIRROR" ] && [ -w "$MIRROR" ] || { echo "refused: no writable dev mirror at $MIRROR (run scripts/dev-user-setup.sh)"; exit 3; }
+  SRC_URL="${DEV_MIRROR_SOURCE:-$(git -C "$(dirname "${BASH_SOURCE[0]}")/.." remote get-url "${DEPLOY_REMOTE:-entire}")}"
+  echo "── dev mirror: fetch dev into $MIRROR"
+  git -C "$MIRROR" fetch --quiet "$SRC_URL" "+refs/heads/dev:refs/heads/dev"
   echo "── dev build as $DEV_RUN_AS in $DEV_DIR"
   # This same script, fed on stdin: the dev user can't read this checkout.
-  out="$(${DEPLOY_SUDO:-sudo} -n -u "$DEV_RUN_AS" -H env AXIOM_DEV_CHILD=1 DEV_REPO_DIR="$DEV_DIR" DEPLOY_REMOTE="${DEPLOY_REMOTE:-entire}" \
-        ENTIRE_TOKEN="${ENTIRE_TOKEN:-}" PATH="/usr/local/bin:/usr/bin:/bin" bash -s -- deploy-dev "$WANT" < "${BASH_SOURCE[0]}" 2>&1)" && rc=0 || rc=$?
+  out="$(${DEPLOY_SUDO:-sudo} -n -u "$DEV_RUN_AS" -H env AXIOM_DEV_CHILD=1 DEV_REPO_DIR="$DEV_DIR" DEPLOY_REMOTE="$MIRROR" \
+        PATH="/usr/local/bin:/usr/bin:/bin" bash -s -- deploy-dev "$WANT" < "${BASH_SOURCE[0]}" 2>&1)" && rc=0 || rc=$?
   printf '%s\n' "$out"
   [ "$rc" = 0 ] || exit "$rc"
   case "$out" in *"built, restart pending"*) ;; *) exit 0 ;; esac   # skipped (stale request): nothing to restart
@@ -82,7 +90,12 @@ REMOTE="${DEPLOY_REMOTE:-entire}"
 cd "$REPO_DIR"
 
 echo "── 1/5 git fetch $REMOTE/$BRANCH"
-git fetch --quiet "$REMOTE" "$BRANCH"
+if [ -n "${AXIOM_DEV_CHILD:-}" ] && [ -d "$REMOTE" ]; then
+  # The dev mirror belongs to the deploy user: trust that one path for this fetch.
+  git -c safe.directory="$REMOTE" fetch --quiet "$REMOTE" "$BRANCH"
+else
+  git fetch --quiet "$REMOTE" "$BRANCH"
+fi
 HEAD_SHA="$(git rev-parse FETCH_HEAD)"
 if [ -n "$WANT" ] && [[ "$HEAD_SHA" != "$WANT"* ]]; then
   echo "skip: requested $WANT but $REMOTE/$BRANCH is now $HEAD_SHA (a newer push will deploy itself)"
