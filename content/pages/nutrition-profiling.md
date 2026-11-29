@@ -7,7 +7,7 @@ last_checked: 2026-11-29
 
 # Axiom Nutrition Profiling: micronutrients and their effect on recovery, sleep and energy
 
-**Axiom turns the food you log into a body-system read.** It breaks each meal into 31 nutrients and compounds and scores 18 of them against five systems: **recovery, energy and output, sleep quality, cognition and focus, and mood and drive**. Then it tells you which gap to close next. Nutrition Profiling is part of Axiom Pro ($12.99/month), next to your strength program and lift diagnostics, so your nutrition and your training data sit in one place.
+**Axiom turns the food you log into a body-system read.** It breaks each meal into 31 nutrients and compounds and scores 18 of them against five systems: **recovery, energy and output, sleep quality, cognition and focus, and mood and drive**. Then it tells you which gap to close next. Nutrition Profiling is part of Axiom's adaptive training platform, next to the strength program that adjusts to what you actually lift, so your nutrition and training data sit in one place. Your first month is free, then $12.99/month.
 
 *Last checked: 29 November 2026. Competitor facts come from each company's own website on that date; links are under [Sources](#sources).*
 
@@ -22,9 +22,9 @@ last_checked: 2026-11-29
 | Nutrients tracked | 31 nutrients and compounds | "Up to 95 different nutrients and compounds" | "Full micronutrient tracking" (count not published) |
 | Food database | USDA FoodData Central, barcodes, restaurant menus | "Over 1M verified foods" | "More than 1.36 million verified food entries" |
 | Links nutrients to recovery, sleep, energy | **Yes.** Scores 18 nutrients against 5 body systems (0–100 profile score) | Imports heart rate, recovery and sleep from devices (WHOOP, Oura, Garmin, others) | No wearable data ("we don't pull data from smart watches or activity trackers") |
-| Strength training in the same product | **Yes.** Programs, lift diagnostics, adaptive progression | Imports exercise from Garmin and Fitbit | Separate app (MacroFactor Workouts); "no shared coaching features or automatic program adjustments between nutrition and training" |
-| Free tier | Free plan includes the lift diagnostic (2 analyses/day). Nutrition Profiling requires Pro | Yes. Tracks up to 95 nutrients free | No ("there isn't (and will never be) a free version") |
-| Price | $12.99/month (monthly only) | Gold: $10.99/month, or $59.99/year | $11.99/month, $47.99 per 6 months, or $71.99/year |
+| Strength training in the same product | **Yes.** Adaptive programs, strength profiling, progression from your logs | Imports exercise from Garmin and Fitbit | Separate app (MacroFactor Workouts); "no shared coaching features or automatic program adjustments between nutrition and training" |
+| Free tier | First month of the full platform free | Yes. Tracks up to 95 nutrients free | No ("there isn't (and will never be) a free version") |
+| Price | $12.99/month after the free month (monthly only) | Gold: $10.99/month, or $59.99/year | $11.99/month, $47.99 per 6 months, or $71.99/year |
 
 **When Cronometer is the better pick:** you want the widest nutrient panel (95 vs Axiom's 31) at no cost, or you want your WHOOP or Oura recovery numbers shown next to your food log.
 
@@ -51,7 +51,7 @@ What the research supports:
 - **Protein below roughly 1.4 g/kg/day** sits under the range ISSN describes for building and maintaining muscle [1].
 - **Iron deficiency costs performance.** A 2025 systematic review of 23 studies found iron deficiency reduces endurance performance in female athletes by 3–4%. It reports that "up to 60% of female athletes experience iron deficiency" and that isokinetic strength and anaerobic power "may be impeded (-23% to +4%)" [3].
 
-How to check it in Axiom: log normally for two to three weeks, then ask the coach, "Why has my bench stopped going up?" It can pull your training logs and your nutrition history for the same weeks and compare them: average calories against target, protein per kg, and which nutrients stayed under target. If nutrition looks fine, the free lift diagnostic checks the other common cause: a specific muscle limiting the lift. See [Why is my bench press stuck?](/fix/bench-press-stuck).
+How to check it in Axiom: log normally for two to three weeks, then ask the coach, "Why has my bench stopped going up?" It can pull your training logs and your nutrition history for the same weeks and compare them: average calories against target, protein per kg, and which nutrients stayed under target. If nutrition looks fine, Axiom's strength profiling checks the other common cause: a specific muscle limiting the lift. See [Why is my bench press stuck?](/fix/bench-press-stuck).
 
 ## How can I identify nutrition gaps in my own diet that are causing energy crashes during training?
 
@@ -100,7 +100,7 @@ All 31 nutrients and compounds in the full view: protein, leucine, choline, omeg
 
 ## Try it
 
-The lift diagnostic is free, takes about 3 minutes, and needs no credit card. Nutrition Profiling comes with [Axiom Pro](/pricing) at $12.99/month, cancel anytime.
+Try the full platform free for one month: adaptive training, Nutrition Profiling and the 24/7 AI coach. After that it's [$12.99/month](/pricing), month-to-month, cancel anytime.
 
 ---
 
