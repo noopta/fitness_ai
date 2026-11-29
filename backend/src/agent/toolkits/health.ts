@@ -843,12 +843,14 @@ HEALTH_TOOLS.push(tool({
       import('../../services/podcast/podcastRagService.js'),
       import('../../services/research/relevance.js'),
     ]);
-    // Library (embeddings, by meaning) + podcasts + feed papers whose titles name the subject. Each degrades to [] on failure.
+    // Library (embeddings, by meaning) + podcasts + feed papers (FTS5 fast-path with Prisma fallback).
     const words = rel.contentWords(q).slice(0, 4);
-    const [book, pod, feed] = await Promise.all([
-      retrieveRelevantChunks(q, limit).catch(() => []),
-      retrievePodcastChunks(q, Math.min(3, limit)).catch(() => []),
-      words.length ? prisma.feedItem.findMany({
+    const feedP = (async () => {
+      const { ftsSearchFeedItems } = await import('../../services/research/ftsIndex.js');
+      const fts = await ftsSearchFeedItems(q, 20).catch(() => null);
+      if (fts && fts.length) return fts;
+      if (!words.length) return [] as any[];
+      return prisma.feedItem.findMany({
         where: {
           AND: [
             { OR: words.flatMap((w) => [{ title: { contains: w } }, { summary: { contains: w } }]) },
@@ -856,7 +858,12 @@ HEALTH_TOOLS.push(tool({
           ],
         },
         orderBy: { fetchedAt: 'desc' }, take: 30, select: { title: true, summary: true, source: true, url: true },
-      }).catch(() => []) : Promise.resolve([] as any[]),
+      }).catch(() => []);
+    })();
+    const [book, pod, feed] = await Promise.all([
+      retrieveRelevantChunks(q, limit).catch(() => []),
+      retrievePodcastChunks(q, Math.min(3, limit)).catch(() => []),
+      feedP,
     ]);
     // Match FeedItems where either title passes feedItemRelevant OR title+summary hits >=2 content words.
     const feedHits = feed.filter((x: any) => {

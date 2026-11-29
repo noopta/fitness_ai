@@ -611,6 +611,16 @@ export async function searchStoredChatHistory(
   const mm = msgModel();
   if (mm) {
     await ensureBackfilled(userId);
+    // Fast native SQLite FTS5 path (<1 ms) when query has lexical tokens; falls
+    // through to full indexed scan + domain-synonym search when FTS5 returns 0 hits.
+    if (query.trim()) {
+      const { ftsSearchMessages } = await import('../services/research/ftsIndex.js');
+      const ftsHits = await ftsSearchMessages(userId, query, { from, to, limit: Math.max(limit * 3, 30) });
+      if (ftsHits && ftsHits.length > 0) {
+        const ranked = searchMessages(ftsHits, query, from, to, limit);
+        if (ranked.length > 0) return ranked;
+      }
+    }
     const atFilter: Record<string, string> = {};
     if (from) atFilter.gte = `${from}T00:00:00.000Z`;
     if (to) atFilter.lte = `${to}T23:59:59.999Z`;

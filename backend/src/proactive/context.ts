@@ -3,12 +3,10 @@
 // threads (so "how's the elbow?" has somewhere to land). Short, and empty
 // when the feature is off for the user.
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db.js';
 import { proactiveAvailableFor } from '../services/featureFlags.js';
 import { getProactivePrefs } from './prefs.js';
 import { openThreads } from './threads.js';
-
-const prisma = new PrismaClient();
 
 export async function proactiveContextText(userId: string): Promise<string> {
   try {

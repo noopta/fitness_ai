@@ -1,10 +1,11 @@
 // Shared per-call machinery for both agent loops: which tools are sent to
 // the model (core loaded, the rest behind tool search), how one tool call
-// runs (write guard by kind), and how its cards are built and capped.
+// runs (write guard by kind), tool-result payload capping, and how its cards
+// are built and capped.
 
 import { CONSENT_GATED, consentRefusal, readConsent } from './consent.js';
 import type Anthropic from '@anthropic-ai/sdk';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db.js';
 import type { AgentTool, ToolCtx } from './types.js';
 import type { Card, CardDraft } from './cards/types.js';
 import { withWriteGuard, type ExecutedChange } from './ops.js';
@@ -12,14 +13,7 @@ import { saveCard, userTz } from './cards/store.js';
 import { todayIn } from './cards/format.js';
 import { isUntrustedTool, isImmediateWrite, untrustedEnvelope, WRITE_BLOCKED_RESULT } from './untrusted.js';
 
-const prisma = new PrismaClient();
-
 // ── Tool search ──────────────────────────────────────────────────────────────
-// ~120 tools is too many to send in full on every call. Core tools stay
-// loaded; everything else is declared with defer_loading and found through
-// the BM25 tool-search tool. If the API ever rejects it (model or platform
-// without tool search), fall back to sending everything for the rest of the
-// process's life.
 let toolSearchDisabled = process.env.AGENT_TOOL_SEARCH === '0';
 export function disableToolSearch(reason: string) {
   if (!toolSearchDisabled) console.warn(`[agent] tool search disabled: ${reason}`);
@@ -43,23 +37,58 @@ export function toolParams(tools: AgentTool[]): Anthropic.Tool[] {
   return defs as Anthropic.Tool[];
 }
 
+export interface ResolvedPromotionFlags {
+  hasNutritionDraft?: boolean;
+  rehabAllowed?: boolean;
+  swapAllowed?: boolean;
+  genuiAllowed?: boolean;
+}
+
 /**
- * Tools loaded for this user's turn only: a flow they're in the middle of
- * keeps its tools in hand (20 Oct 2026: plain-chat answers to the gut
- * questions went unrecorded because the tool was deferred and never searched).
+ * Tools loaded for this user's turn only. When `resolved` flags are passed from
+ * `loop.ts`, executes in 0 DB queries instead of repeating User/flag lookups.
  */
-export async function promoteTools(userId: string, tools: AgentTool[]): Promise<AgentTool[]> {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { coachProfile: true } }).catch(() => null);
-  let cp: any = {};
-  try { cp = u?.coachProfile ? JSON.parse(u.coachProfile) : {}; } catch { cp = {}; }
+export async function promoteTools(
+  userId: string,
+  tools: AgentTool[],
+  resolved?: ResolvedPromotionFlags,
+): Promise<AgentTool[]> {
   const names = new Set<string>();
-  if (Array.isArray(cp.nutritionDraft?.answered) && cp.nutritionDraft.answered.length) ['answer_nutrition_questions', 'start_nutrition_assessment'].forEach((n) => names.add(n));
-  // Flagged features whose tool the model must not have to search for (Oct 2026).
-  const [{ rehabOn }, { swapOn }] = await Promise.all([import('../services/rehab/flag.js'), import('../services/swap/flag.js')]);
-  if (await rehabOn(userId).catch(() => false)) names.add('propose_rehab_program');
-  if (await swapOn(userId).catch(() => false)) names.add('find_exercise_swaps');
-  const { genuiOn } = await import('../services/genui/flag.js');
-  if (await genuiOn(userId).catch(() => false)) names.add('render_ui');
+  let hasNutritionDraft = resolved?.hasNutritionDraft;
+  let rehabAllowed = resolved?.rehabAllowed;
+  let swapAllowed = resolved?.swapAllowed;
+  let genuiAllowed = resolved?.genuiAllowed;
+
+  if (hasNutritionDraft === undefined) {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { coachProfile: true } }).catch(() => null);
+    let cp: any = {};
+    try { cp = u?.coachProfile ? JSON.parse(u.coachProfile) : {}; } catch { cp = {}; }
+    hasNutritionDraft = Array.isArray(cp.nutritionDraft?.answered) && cp.nutritionDraft.answered.length > 0;
+  }
+  if (hasNutritionDraft) {
+    names.add('answer_nutrition_questions');
+    names.add('start_nutrition_assessment');
+  }
+
+  if (rehabAllowed === undefined || swapAllowed === undefined || genuiAllowed === undefined) {
+    const [{ rehabOn }, { swapOn }, { genuiOn }] = await Promise.all([
+      import('../services/rehab/flag.js'),
+      import('../services/swap/flag.js'),
+      import('../services/genui/flag.js'),
+    ]);
+    const [r, s, g] = await Promise.all([
+      rehabAllowed === undefined ? rehabOn(userId).catch(() => false) : Promise.resolve(rehabAllowed),
+      swapAllowed === undefined ? swapOn(userId).catch(() => false) : Promise.resolve(swapAllowed),
+      genuiAllowed === undefined ? genuiOn(userId).catch(() => false) : Promise.resolve(genuiAllowed),
+    ]);
+    rehabAllowed = r;
+    swapAllowed = s;
+    genuiAllowed = g;
+  }
+
+  if (rehabAllowed) names.add('propose_rehab_program');
+  if (swapAllowed) names.add('find_exercise_swaps');
+  if (genuiAllowed) names.add('render_ui');
   if (!names.size) return tools;
   return tools.map((t) => (names.has(t.name) && !t.core ? { ...t, core: true } : t));
 }
@@ -71,6 +100,66 @@ export async function toolCtx(userId: string): Promise<ToolCtx> {
     userTz(userId),
   ]);
   return { userId, unit: u?.unitPreference === 'metric' ? 'metric' : 'imperial', tz, today: todayIn(tz) };
+}
+
+/** True when a tool call is a pure side-effect-free read safe to run concurrently. */
+export function isParallelizableRead(tool: AgentTool | undefined): boolean {
+  return Boolean(tool && tool.kind === 'read' && tool.name !== 'delegate_task');
+}
+
+export const MAX_TOOL_RESULT_CHARS = 16_000;
+
+/**
+ * Bound serialized `tool_result` JSON payloads so oversized read outputs don't
+ * inflate input tokens across iterations 2..8 of a multi-step tool loop.
+ * Preserves control metadata (`card_shown`, `awaiting_tap`, `changed`, `error`, `moment`).
+ */
+export function capToolResultJson(modelResult: unknown, maxChars = MAX_TOOL_RESULT_CHARS): string {
+  const raw = JSON.stringify(modelResult);
+  if (raw.length <= maxChars) return raw;
+
+  const trimValue = (v: unknown, depth: number): unknown => {
+    if (typeof v === 'string') return v.length > 900 ? `${v.slice(0, 900)}…` : v;
+    if (Array.isArray(v)) {
+      const cap = depth === 0 ? 15 : 8;
+      const sliced = v.slice(0, cap).map((x) => trimValue(x, depth + 1));
+      if (v.length > cap) sliced.push({ _omittedItems: v.length - cap });
+      return sliced;
+    }
+    if (v && typeof v === 'object') {
+      if (depth >= 3) return '[nested object truncated]';
+      const out: Record<string, unknown> = {};
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+        out[k] = trimValue(val, depth + 1);
+      }
+      return out;
+    }
+    return v;
+  };
+
+  const trimmed = trimValue(modelResult, 0);
+  const trimmedJson = JSON.stringify(
+    trimmed && typeof trimmed === 'object' && !Array.isArray(trimmed)
+      ? { ...(trimmed as Record<string, unknown>), _truncated: true }
+      : { data: trimmed, _truncated: true },
+  );
+  if (trimmedJson.length <= maxChars) return trimmedJson;
+
+  // Hard fallback: preserve critical control flags + prefix of original payload.
+  const preserved: Record<string, unknown> = { _truncated: true };
+  if (modelResult && typeof modelResult === 'object' && !Array.isArray(modelResult)) {
+    for (const k of ['card_shown', 'awaiting_tap', 'changed', 'undoable', 'error', 'note', 'moment', 'source']) {
+      if (k in (modelResult as Record<string, unknown>)) preserved[k] = (modelResult as any)[k];
+    }
+  }
+  const baseLen = JSON.stringify(preserved).length;
+  let budget = Math.max(128, Math.floor((maxChars - baseLen - 32) * 0.75));
+  let out = JSON.stringify({ ...preserved, preview: `${raw.slice(0, budget)}…` });
+  while (out.length > maxChars && budget > 32) {
+    budget = Math.floor(budget * 0.7);
+    out = JSON.stringify({ ...preserved, preview: `${raw.slice(0, budget)}…` });
+  }
+  return out;
 }
 
 // ── One tool call ────────────────────────────────────────────────────────────
@@ -131,20 +220,16 @@ export async function runToolCall(
   let modelResult: unknown = raw;
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const { _change } = raw as any;
-    // Internal fields (prefixed _) and whole-program / whole-week payloads are
-    // for the card and the apply op; the model only needs the summary.
     const rest = Object.fromEntries(Object.entries(raw as any).filter(([k]) => !k.startsWith('_') && k !== 'updatedProgram' && k !== 'proposedWeek' && k !== 'program'));
     modelResult = {
       ...rest,
       ...(_change ? { changed: _change.summary, undoable: _change.reversible } : {}),
-      // What the log earned, in their numbers: congratulate from this (the card offers the share cards).
       ...(!('moment' in (rest as any)) && _change?.result?.moment?.id ? { moment: { title: _change.result.moment.title, praise: _change.result.moment.praise, why: _change.result.moment.why, shareCardShown: true } } : {}),
       ...(cards.length ? { card_shown: cards.map((c) => c.meta?.label ?? c.pattern).join('; '), awaiting_tap: cards.some((c) => ['proposal', 'draft', 'confirm'].includes(c.pattern)) } : {}),
     };
   }
   const untrusted = isUntrustedTool(tool.name, tool.untrusted);
   if (untrusted) {
-    // Third-party text goes back inside an envelope; card meta stays outside it.
     const m: any = modelResult;
     const meta = m && typeof m === 'object' && !Array.isArray(m) && 'card_shown' in m ? { card_shown: m.card_shown, awaiting_tap: m.awaiting_tap } : {};
     const inner = m && typeof m === 'object' && !Array.isArray(m) ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'card_shown' && k !== 'awaiting_tap')) : m;
@@ -159,8 +244,6 @@ export async function runToolCall(
  */
 export async function capCards(userId: string, cards: Card[]): Promise<Card[]> {
   if (cards.length <= 3) return cards;
-  // Cards awaiting a tap are never collapsed — a hidden proposal could never
-  // be applied. Informational cards collapse first.
   const needsTap = (c: Card) => ['proposal', 'draft', 'confirm', 'ask', 'flow', 'capture'].includes(c.pattern) && (c.state?.status ?? 'live') === 'live';
   const keep = new Set<Card>();
   for (const c of cards) if (needsTap(c) && keep.size < 3) keep.add(c);

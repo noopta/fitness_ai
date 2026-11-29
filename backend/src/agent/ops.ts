@@ -9,9 +9,7 @@
 // kind tool that tried to call executeOp throws.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../db.js';
 
 export interface OpOutcome {
   /** What the op produced (row, new value…); returned to the caller. */

@@ -4,7 +4,7 @@
 // (One bounded exception: a batch card's `selection`, which can only drop
 // sessions the card already holds or date its undated ones — validated here.)
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../db.js';
 import type { Card, CardDraft, CardState, PendingActions, PendingOp } from './types.js';
 import { executeOp, revertChange, withWriteGuard, UndoError, UNDO_LOG_MS } from '../ops.js';
 import { clockTime, todayIn } from './format.js';
@@ -12,8 +12,6 @@ import { applyBatchSelection, type BatchSelection } from '../../services/workout
 import { onTimezoneChange } from '../../services/userTimezone.js';
 import { declaredActions } from '../genui/core.js';
 import { rememberTap } from '../uiTap.js';
-
-const prisma = new PrismaClient();
 
 type Stored = { card: Card; pending: PendingActions & { entity?: string; undoLine?: string } };
 

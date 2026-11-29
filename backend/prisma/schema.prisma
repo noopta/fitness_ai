@@ -151,6 +151,7 @@ model User {
   savedPosts               SavedPost[]
   agentMemory              AgentMemory?
   agentMemoryFacts         AgentMemoryFact[]
+  athleteProfile           AthleteProfile?
   agentCards               AgentCard[]
   logFlags                 LogFlag[]
   agentChanges             AgentChange[]
@@ -773,13 +774,14 @@ model ScheduleOverride {
 }
 
 model KnowledgeChunk {
-  id         String   @id @default(uuid())
-  source     String
-  chapter    String?
-  content    String
-  embedding  String
-  tokenCount Int      @default(0)
-  createdAt  DateTime @default(now())
+  id            String   @id @default(uuid())
+  source        String
+  chapter       String?
+  content       String
+  embedding     String
+  embeddingBlob Bytes?   // Phase 3B: binary L2-normalized Float32Array (6 KB vs 22 KB JSON)
+  tokenCount    Int      @default(0)
+  createdAt     DateTime @default(now())
 }
 
 // Swap catalog fields for an exercise the hand-authored catalog doesn't know
@@ -1224,6 +1226,25 @@ model AgentMemoryFact {
   @@index([userId, category])
 }
 
+// Phase 4 living user profile ("Athlete Digital Twin"): materialized compact
+// snapshot built asynchronously from conversations (AgentMessage/AgentMemoryFact),
+// behavioral logs (WorkoutLog/MealEntry/WellnessCheckin), and card outcomes
+// (AgentCard applied/dismissed/reverted) so every turn reads a personalized,
+// KV-cache-friendly profile in <2 ms with zero TTFT overhead.
+model AthleteProfile {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  profileJson     String    @default("{}") // Structured AthleteProfileData
+  renderedPrompt  String    @default("")   // Compact <=1800 char block for KV-cached system[1]
+  behavioralJson  String    @default("{}") // Deterministic SQL-mined behavioral stats
+  version         Int       @default(1)
+  lastExtractedAt DateTime?
+  lastMinedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 // ─── Group Chats (#4: social groupchats + Anakin accountability) ───────────
 // Lightweight messaging between users with an opt-in "Anakin drops by every
 // morning" accountability layer. Each member can share their workout goal;
@@ -1288,6 +1309,7 @@ model PodcastChunk {
   content          String   // cleaned, speaker-tagged chunk text
   contextHeader    String?  // situating prefix embedded with the chunk
   embedding        String   // JSON number[] (Vertex text-embedding-005, 768-d)
+  embeddingBlob    Bytes?   // Phase 3B: binary L2-normalized Float32Array (3 KB vs 17 KB JSON)
   embeddingModel   String   @default("text-embedding-005")
   tokenCount       Int      @default(0)
   createdAt        DateTime @default(now())

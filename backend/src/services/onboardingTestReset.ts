@@ -26,6 +26,7 @@ async function deleteOnboardingArtifacts(userId: string): Promise<void> {
   await prisma.featureUsage.deleteMany({ where: { userId } });
   await (prisma as any).agentMessage?.deleteMany?.({ where: { userId } });
   await prisma.agentConversation.deleteMany({ where: { userId } });
+  await (prisma as any).athleteProfile?.deleteMany?.({ where: { userId } });
   await (prisma as any).agentMemoryFact?.deleteMany?.({ where: { userId } });
   await prisma.agentMemory.deleteMany({ where: { userId } });
   await prisma.nutritionPlan.deleteMany({ where: { userId } });

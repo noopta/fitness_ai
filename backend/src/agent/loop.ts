@@ -16,7 +16,7 @@ import type { AgentTool, AgentTurnResult, AgentProposal, ToolCtx } from './types
 import { receiptForCall, summarizeResult, cardForResult, type AgentCard, type ReceiptVerb } from './receipts.js';
 import type { Card } from './cards/types.js';
 import { CardNoteFilter, stripCardNotes } from './cardNotes.js';
-import { toolParams, toolCtx, runToolCall, capCards, disableToolSearch, isToolSearchRejection, promoteTools } from './turn.js';
+import { toolParams, toolCtx, runToolCall, capCards, disableToolSearch, isToolSearchRejection, promoteTools, isParallelizableRead, capToolResultJson } from './turn.js';
 import { setTurnMessage } from './turnMessage.js';
 import { needsPlanCard, PLAN_CARD_NUDGE, needsIntakeLog, INTAKE_LOG_NUDGE, stripNudgeTalk } from './nutrientAdvice.js';
 import { claimsCaptureWithoutTool, CAPTURE_NUDGE, claimsShownWithoutTool, SHOWN_NUDGE, claimsLogWithoutSave, LOG_CLAIM_NUDGE, dropLogClaims } from './actionClaims.js';
@@ -316,6 +316,36 @@ async function createWithFallback(anthropic: Pick<Anthropic, 'messages'>, params
   }
 }
 
+function addUsage(
+  acc: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheCreationTokens: number },
+  res: any,
+) {
+  const u = res?.usage;
+  if (!u) return;
+  acc.inputTokens += Number(u.input_tokens ?? 0);
+  acc.outputTokens += Number(u.output_tokens ?? 0);
+  acc.cacheReadTokens += Number(u.cache_read_input_tokens ?? 0);
+  acc.cacheCreationTokens += Number(u.cache_creation_input_tokens ?? 0);
+}
+
+/** Group consecutive parallelizable read tool_use blocks into concurrent batches while keeping writes sequential. */
+function batchToolUseBlocks(
+  blocks: Anthropic.ToolUseBlock[],
+  byName: Record<string, AgentTool>,
+): Array<{ parallel: boolean; blocks: Anthropic.ToolUseBlock[] }> {
+  const groups: Array<{ parallel: boolean; blocks: Anthropic.ToolUseBlock[] }> = [];
+  for (const b of blocks) {
+    const canPar = isParallelizableRead(byName[b.name]);
+    const prev = groups[groups.length - 1];
+    if (canPar && prev?.parallel) {
+      prev.blocks.push(b);
+    } else {
+      groups.push({ parallel: canPar, blocks: [b] });
+    }
+  }
+  return groups;
+}
+
 export async function runAgentTurn(
   userId: string,
   userMessage: string,
@@ -359,14 +389,30 @@ export async function runAgentTurn(
     },
   }] : [];
 
-  // Per-call tool set = standard registry + delegate (if allowed) + any extras.
-  const tools = [...await promoteTools(userId, toolsFor(opts.cardContract === 2 ? 2 : 1)), ...delegateTools, ...(opts.extraTools ?? []).map((t) => ({ core: true, ...t }))];
-  const byName: Record<string, AgentTool> = Object.fromEntries(tools.map((t) => [t.name, t]));
-
-  const [ctx, tctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
-    assembleContext(userId), toolCtx(userId), logReviewOn(userId), swapOn(userId), rehabOn(userId),
-    opts.cardContract === 2 ? genuiOn(userId) : Promise.resolve(false), proactiveContextText(userId),
+  const [ctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
+    assembleContext(userId, { userMessage: depth === 0 ? userMessage : undefined }),
+    logReviewOn(userId),
+    swapOn(userId),
+    rehabOn(userId),
+    opts.cardContract === 2 ? genuiOn(userId) : Promise.resolve(false),
+    proactiveContextText(userId),
   ]);
+  const tctx: ToolCtx = ctx.now
+    ? { userId, unit: ctx.profile.unitPreference, tz: ctx.now.tz, today: ctx.now.date }
+    : await toolCtx(userId);
+  // Per-call tool set = standard registry + delegate (if allowed) + any extras.
+  // Passing already-resolved flags avoids repeating 4 DB queries in promoteTools.
+  const tools = [
+    ...await promoteTools(userId, toolsFor(opts.cardContract === 2 ? 2 : 1), {
+      hasNutritionDraft: Boolean(ctx.nutritionQuestions),
+      rehabAllowed,
+      swapAllowed: swpOn,
+      genuiAllowed,
+    }),
+    ...delegateTools,
+    ...(opts.extraTools ?? []).map((t) => ({ core: true, ...t })),
+  ];
+  const byName: Record<string, AgentTool> = Object.fromEntries(tools.map((t) => [t.name, t]));
   const baseSystem = opts.systemOverride ?? SYSTEM_PROMPT;
   // Conditional rule addenda ride in the volatile tail so system[0] stays identical across every user.
   const ruleTail = opts.systemOverride
@@ -409,11 +455,13 @@ export async function runAgentTurn(
   // Tool calls that saved something (kind log/set, no error) — what a "logged" claim needs behind it.
   const saved: string[] = [];
   let nudgedReply = '';
+  const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
 
   while (iterations < MAX_ITERATIONS && guard.modelCalls < MAX_MODEL_CALLS_PER_TURN) {
     iterations++;
     guard.modelCalls++;
     const res = await createWithFallback(anthropic, { system, tools, messages }, false);
+    addUsage(usage, res);
     // Record the assistant turn verbatim so tool_use ids line up with the
     // tool_result blocks we send next (tool-search blocks included).
     messages.push({ role: 'assistant', content: res.content });
@@ -496,6 +544,7 @@ export async function runAgentTurn(
         toolsUsed,
         iterations,
         proposal,
+        usage,
         ...(opts.cardContract === 2 ? { cards: await capCards(userId, cards) } : {}),
       };
     }
@@ -503,25 +552,45 @@ export async function runAgentTurn(
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
     // Decided per step: tools the model chose before it saw untrusted text keep running.
     const blockWrites = writesBlocked(guard);
-    for (const block of res.content) {
-      if (block.type !== 'tool_use') continue;
-      toolsUsed.push(block.name);
-      const tool = byName[block.name];
-      if (!tool) {
-        toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: `Unknown tool: ${block.name}`, is_error: true });
-        continue;
-      }
-      try {
-        const out = await runToolCall(tool, (block.input ?? {}) as Record<string, unknown>, userId, tctx, { buildCards: opts.cardContract === 2, blockWrites });
+    const toolBlocks = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+    for (const group of batchToolUseBlocks(toolBlocks, byName)) {
+      const execOne = async (block: Anthropic.ToolUseBlock) => {
+        const tool = byName[block.name];
+        if (!tool) {
+          return { block, tool: null as AgentTool | null, out: null as any, err: new Error(`Unknown tool: ${block.name}`), unknown: true };
+        }
+        try {
+          const out = await runToolCall(tool, (block.input ?? {}) as Record<string, unknown>, userId, tctx, { buildCards: opts.cardContract === 2, blockWrites });
+          return { block, tool, out, err: null as any, unknown: false };
+        } catch (err: any) {
+          return { block, tool, out: null as any, err, unknown: false };
+        }
+      };
+
+      const settled = group.parallel && group.blocks.length > 1
+        ? await Promise.all(group.blocks.map(execOne))
+        : await (async () => {
+            const arr = [];
+            for (const b of group.blocks) arr.push(await execOne(b));
+            return arr;
+          })();
+
+      for (const item of settled) {
+        toolsUsed.push(item.block.name);
+        if (item.unknown) {
+          toolResults.push({ type: 'tool_result', tool_use_id: item.block.id, content: `Unknown tool: ${item.block.name}`, is_error: true });
+          continue;
+        }
+        if (item.err) {
+          toolResults.push({ type: 'tool_result', tool_use_id: item.block.id, content: `Error: ${item.err?.message ?? String(item.err)}`, is_error: true });
+          continue;
+        }
+        const out = item.out;
         if (out.untrusted) guard.untrustedSeen = true;
-        if (savesSomething(tool, out.raw)) saved.push(block.name);
+        if (savesSomething(item.tool!, out.raw)) saved.push(item.block.name);
         proposal = extractProposal(out.raw) ?? proposal;
         cards.push(...out.cards);
-        toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(out.modelResult) });
-      } catch (err: any) {
-        // Feed the error back to the model rather than throwing — it can
-        // recover (try a different tool, or explain to the user).
-        toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: `Error: ${err?.message ?? String(err)}`, is_error: true });
+        toolResults.push({ type: 'tool_result', tool_use_id: item.block.id, content: capToolResultJson(out.modelResult) });
       }
     }
     messages.push({ role: 'user', content: toolResults });
@@ -534,6 +603,7 @@ export async function runAgentTurn(
     toolsUsed,
     iterations,
     proposal,
+    usage,
     ...(opts.cardContract === 2 ? { cards: await capCards(userId, cards) } : {}),
   };
 }
@@ -592,10 +662,20 @@ export async function streamAgentTurn(
   const anthropic = opts.injectClient ?? getClient();
   const contract = opts.cardContract ?? 1;
   const turnId = opts.turnId ?? `t${Date.now().toString(36)}`;
-  const [ctx, tctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
-    assembleContext(userId), toolCtx(userId), logReviewOn(userId), swapOn(userId), rehabOn(userId),
-    contract === 2 ? genuiOn(userId) : Promise.resolve(false), proactiveContextText(userId),
+  const turnStartMs = Date.now();
+  let ttftMs: number | undefined;
+  const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
+  const [ctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
+    assembleContext(userId, { userMessage }),
+    logReviewOn(userId),
+    swapOn(userId),
+    rehabOn(userId),
+    contract === 2 ? genuiOn(userId) : Promise.resolve(false),
+    proactiveContextText(userId),
   ]);
+  const tctx: ToolCtx = ctx.now
+    ? { userId, unit: ctx.profile.unitPreference, tz: ctx.now.tz, today: ctx.now.date }
+    : await toolCtx(userId);
   const ruleTail = [
     contract === 2 ? '' : V1_ADDENDUM,
     logRevOn ? LOG_REVIEW_RULES : '',
@@ -609,7 +689,12 @@ export async function streamAgentTurn(
     stable: ctxParts.stable,
     volatile: [ctxParts.volatile, proactiveTail.trim(), ruleTail].filter(Boolean).join('\n\n'),
   });
-  const tools = await promoteTools(userId, toolsFor(contract));
+  const tools = await promoteTools(userId, toolsFor(contract), {
+    hasNutritionDraft: Boolean(ctx.nutritionQuestions),
+    rehabAllowed,
+    swapAllowed: swpOn,
+    genuiAllowed,
+  });
   const guard = newTurnGuard(userMessage);
   const byName: Record<string, AgentTool> = Object.fromEntries(tools.map((t) => [t.name, t]));
 
@@ -650,11 +735,11 @@ export async function streamAgentTurn(
       const shown = await capCards(userId, cards);
       for (const c of shown) onEvent({ type: 'card2', turnId, card: c });
       onEvent({ type: 'done', reply, toolsUsed, iterations, proposal, cards: shown, turnId });
-      return { reply, toolsUsed, iterations, proposal, cards: shown };
+      return { reply, toolsUsed, iterations, proposal, cards: shown, usage, ...(ttftMs !== undefined ? { ttftMs } : {}) };
     }
     if (card) onEvent({ type: 'card', card });
     onEvent({ type: 'done', reply, toolsUsed, iterations, card, proposal });
-    return { reply, toolsUsed, iterations, proposal };
+    return { reply, toolsUsed, iterations, proposal, usage, ...(ttftMs !== undefined ? { ttftMs } : {}) };
   };
 
   while (iterations < MAX_ITERATIONS && guard.modelCalls < MAX_MODEL_CALLS_PER_TURN) {
@@ -663,8 +748,13 @@ export async function streamAgentTurn(
     onEvent({ type: 'status', phase: 'thinking' });
     const res = await createWithFallback(anthropic, {
       system, tools, messages,
-      onText: (delta: string) => { finalText += delta; emitText(notes.push(delta)); },
+      onText: (delta: string) => {
+        if (ttftMs === undefined && delta) ttftMs = Date.now() - turnStartMs;
+        finalText += delta;
+        emitText(notes.push(delta));
+      },
     }, true);
+    addUsage(usage, res);
     emitText(notes.flush());
     messages.push({ role: 'assistant', content: res.content });
 
@@ -757,48 +847,70 @@ export async function streamAgentTurn(
     finalText = '';
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
     const blockWrites = writesBlocked(guard);
-    for (const block of res.content) {
-      if (block.type !== 'tool_use') continue;
-      toolsUsed.push(block.name);
-      onEvent({ type: 'status', phase: 'tool', tool: block.name });
-      const toolInput = (block.input ?? {}) as Record<string, unknown>;
-      const receiptId = `r${iterations}-${receiptSeq++}`;
-      const tool = byName[block.name];
-      const callReceipt = tool?.receipt ? tool.receipt(toolInput, userId) : receiptForCall(block.name, toolInput);
-      onEvent({ type: 'receipt', id: receiptId, verb: callReceipt.verb as ReceiptVerb, text: callReceipt.text });
-      if (!tool) {
-        toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: `Unknown tool: ${block.name}`, is_error: true });
-        continue;
-      }
-      try {
-        const out = await runToolCall(tool, toolInput, userId, tctx, { buildCards: contract === 2, blockWrites });
-        if (out.untrusted) guard.untrustedSeen = true;
-        if (savesSomething(tool, out.raw)) saved.push(block.name);
-        const result = out.raw;
-        // Sharpen the receipt with what the tool found, and surface nested
-        // (sub-agent) tool calls as indented receipts.
-        const refined = tool.refine ? tool.refine(result, toolInput) : summarizeResult(block.name, result);
-        if (refined) {
-          const r = typeof refined === 'string' ? { verb: callReceipt.verb, text: refined } : refined;
-          onEvent({ type: 'receipt', id: receiptId, verb: r.verb as ReceiptVerb, text: r.text, final: true });
+    const toolBlocks = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+    for (const group of batchToolUseBlocks(toolBlocks, byName)) {
+      const prep = group.blocks.map((block) => {
+        const toolInput = (block.input ?? {}) as Record<string, unknown>;
+        const receiptId = `r${iterations}-${receiptSeq++}`;
+        const tool = byName[block.name];
+        const callReceipt = tool?.receipt ? tool.receipt(toolInput, userId) : receiptForCall(block.name, toolInput);
+        onEvent({ type: 'status', phase: 'tool', tool: block.name });
+        onEvent({ type: 'receipt', id: receiptId, verb: callReceipt.verb as ReceiptVerb, text: callReceipt.text });
+        return { block, toolInput, receiptId, tool, callReceipt };
+      });
+
+      const execStreamOne = async (p: typeof prep[number]) => {
+        if (!p.tool) return { ...p, out: null as any, err: new Error(`Unknown tool: ${p.block.name}`), unknown: true };
+        try {
+          const out = await runToolCall(p.tool, p.toolInput, userId, tctx, { buildCards: contract === 2, blockWrites });
+          return { ...p, out, err: null as any, unknown: false };
+        } catch (err: any) {
+          return { ...p, out: null as any, err, unknown: false };
         }
-        if (block.name === 'delegate_task' && result && typeof result === 'object' && Array.isArray((result as any).toolsUsed)) {
+      };
+
+      const settled = group.parallel && prep.length > 1
+        ? await Promise.all(prep.map(execStreamOne))
+        : await (async () => {
+            const arr = [];
+            for (const p of prep) arr.push(await execStreamOne(p));
+            return arr;
+          })();
+
+      for (const item of settled) {
+        toolsUsed.push(item.block.name);
+        if (item.unknown) {
+          toolResults.push({ type: 'tool_result', tool_use_id: item.block.id, content: `Unknown tool: ${item.block.name}`, is_error: true });
+          continue;
+        }
+        if (item.err) {
+          console.error(`[agent] tool error user=${userId.slice(0, 8)} tool=${item.block.name}: ${item.err?.message ?? item.err} input=${JSON.stringify(item.toolInput).slice(0, 400)}`);
+          toolResults.push({ type: 'tool_result', tool_use_id: item.block.id, content: `Error: ${item.err?.message ?? String(item.err)}`, is_error: true });
+          continue;
+        }
+        const out = item.out;
+        if (out.untrusted) guard.untrustedSeen = true;
+        if (savesSomething(item.tool!, out.raw)) saved.push(item.block.name);
+        const result = out.raw;
+        const refined = item.tool!.refine ? item.tool!.refine(result, item.toolInput) : summarizeResult(item.block.name, result);
+        if (refined) {
+          const r = typeof refined === 'string' ? { verb: item.callReceipt.verb, text: refined } : refined;
+          onEvent({ type: 'receipt', id: item.receiptId, verb: r.verb as ReceiptVerb, text: r.text, final: true });
+        }
+        if (item.block.name === 'delegate_task' && result && typeof result === 'object' && Array.isArray((result as any).toolsUsed)) {
           for (const sub of (result as any).toolsUsed as string[]) {
             const st = byName[sub];
             const sr = st?.receipt ? st.receipt({}) : receiptForCall(sub, {});
-            onEvent({ type: 'receipt', id: `${receiptId}-${receiptSeq++}`, verb: sr.verb as ReceiptVerb, text: sr.text, indent: true, final: true });
+            onEvent({ type: 'receipt', id: `${item.receiptId}-${receiptSeq++}`, verb: sr.verb as ReceiptVerb, text: sr.text, indent: true, final: true });
           }
         }
-        if (contract === 1) card = cardForResult(block.name, toolInput, result, card);
+        if (contract === 1) card = cardForResult(item.block.name, item.toolInput, result, card);
         cards.push(...out.cards);
         if (contract === 2 && result && typeof result === 'object' && Array.isArray((result as any)._cardUpdates)) {
           for (const c of (result as any)._cardUpdates as Card[]) onEvent({ type: 'card_update', cardId: c.id, patch: c });
         }
         proposal = extractProposal(result) ?? proposal;
-        toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(out.modelResult) });
-      } catch (err: any) {
-        console.error(`[agent] tool error user=${userId.slice(0, 8)} tool=${block.name}: ${err?.message ?? err} input=${JSON.stringify(toolInput).slice(0, 400)}`);
-        toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: `Error: ${err?.message ?? String(err)}`, is_error: true });
+        toolResults.push({ type: 'tool_result', tool_use_id: item.block.id, content: capToolResultJson(out.modelResult) });
       }
     }
     messages.push({ role: 'user', content: toolResults });

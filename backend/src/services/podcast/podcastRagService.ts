@@ -12,7 +12,7 @@
 
 import { prisma } from '../../db.js';
 import { embedQuery } from './vertexEmbeddings.js';
-import { buildHybridIndex, queryHybridIndex, type HybridIndex } from '../research/hybridSearch.js';
+import { buildHybridIndex, queryHybridIndex, queryEmbeddingCache, encodeEmbeddingBlob, type HybridIndex } from '../research/hybridSearch.js';
 
 const DEFAULT_TOP_K = 4;
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -47,16 +47,27 @@ let cacheAt = 0;
 let refreshInFlight: Promise<HybridIndex<StoredChunk>> | null = null;
 
 async function buildPodcastIndex(): Promise<HybridIndex<StoredChunk>> {
-  const rows = await prisma.podcastChunk.findMany({
-    select: {
-      id: true, episodeTitle: true, episodeSlug: true, youtubeId: true,
-      guestName: true, chapterTitle: true, startSeconds: true, speaker: true,
-      contextHeader: true, content: true, embedding: true,
-    },
-  });
+  let rows: any[];
+  try {
+    rows = await prisma.podcastChunk.findMany({
+      select: {
+        id: true, episodeTitle: true, episodeSlug: true, youtubeId: true,
+        guestName: true, chapterTitle: true, startSeconds: true, speaker: true,
+        contextHeader: true, content: true, embedding: true, embeddingBlob: true,
+      },
+    });
+  } catch {
+    rows = await prisma.podcastChunk.findMany({
+      select: {
+        id: true, episodeTitle: true, episodeSlug: true, youtubeId: true,
+        guestName: true, chapterTitle: true, startSeconds: true, speaker: true,
+        contextHeader: true, content: true, embedding: true,
+      },
+    });
+  }
   const built = await buildHybridIndex(
     rows,
-    (r) => r.embedding,
+    (r) => (r.embeddingBlob && r.embeddingBlob.byteLength >= 4 ? r.embeddingBlob : r.embedding),
     (r) => `${r.episodeTitle} ${r.guestName ?? ''} ${r.chapterTitle ?? ''} ${r.contextHeader ?? ''} ${r.content}`,
   );
   const slim: HybridIndex<StoredChunk> = {
@@ -127,7 +138,10 @@ export async function retrievePodcastChunks(
   try {
     const index = await load();
     if (index.docs.length === 0) return [];
-    const qv = await embedQuery(query);
+    let qv: number[] | Float32Array | null = queryEmbeddingCache.get('rag:pod', query);
+    if (!qv) {
+      qv = queryEmbeddingCache.set('rag:pod', query, await embedQuery(query));
+    }
     return queryHybridIndex(index, query, qv, topK).map((h) => ({
       speaker: h.item.speaker,
       guestName: h.item.guestName,
