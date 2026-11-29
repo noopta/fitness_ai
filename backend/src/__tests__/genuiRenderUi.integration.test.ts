@@ -56,6 +56,20 @@ describe('render_ui', () => {
     expect(r.errors[0]).toMatchObject({ code: 'VALIDATION_FAILED', path: '/components/0/url' });
     expect(tool.card({}, r, {} as any)).toBeNull();
   });
+  it('fixes the two near-misses models make (type key, nested props); validation still decides', async () => {
+    const { normalizeComponents } = await import('../agent/toolkits/genui.js');
+    expect(normalizeComponents([{ id: 'root', type: 'Text', props: { text: 'Hi', variant: 'h3' } }])).toEqual([{ id: 'root', component: 'Text', text: 'Hi', variant: 'h3' }]);
+    const r: any = await tool.execute({ title: 'x', components: [{ id: 'root', type: 'Text', props: { text: 'Hi' } }] }, id.on);
+    expect(r.surface.components[0]).toEqual({ id: 'root', component: 'Text', text: 'Hi' });
+    const bad: any = await tool.execute({ title: 'x', components: [{ id: 'root', type: 'WebView', props: { html: '<b>' } }] }, id.on);
+    expect(bad.errors[0].path).toBe('/components/0/component');
+  });
+  it('the tool schema names every agent component and requires id + component', () => {
+    const items = (tool.input_schema as any).properties.components.items;
+    expect(items.required).toEqual(['id', 'component']);
+    expect(items.properties.component.enum).toContain('Button');
+    expect(items.properties.component.enum).not.toContain('AxiomCard');
+  });
   it('stores a valid surface on an ask card with a server-made surface id', async () => {
     const card = await surfaceCard();
     expect(card.pattern).toBe('ask');
