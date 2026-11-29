@@ -5,23 +5,28 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { A2UIProvider, A2UIRenderer, useA2UI } from '@copilotkit/a2ui-renderer';
 import { A2UI_VERSION, cardToSurface, toA2uiMessages } from '@axiom/genui-core';
 import { axiomCatalog, axiomSurfaceStyle, GenUICardContext } from './catalog';
-import { runCardAction, runCardUndo } from './agui';
+import { runCardAction, runCardUndo, runCardAnswer } from './agui';
 import type { A2uiUserAction, SurfaceActivity } from './flag';
 
-/** Wrap the chat: taps on open-form surfaces go to `onAction`; declarative card actions run here. */
-export function GenUIProvider({ onAction, children }: { onAction: (a: A2uiUserAction) => void; children: ReactNode }) {
+/**
+ * Wrap the chat: taps on open-form surfaces go to `onAction`; declarative card
+ * actions run here. `onSend` posts a message as the user (send_message
+ * actions, answers the server turns into a message); `onNavigate` opens a web
+ * route for open_page actions.
+ */
+export function GenUIProvider({ onAction, onSend, onNavigate, children }: { onAction: (a: A2uiUserAction) => void; onSend?: (text: string) => void; onNavigate?: (path: string) => void; children: ReactNode }) {
   // The provider gets one stable callback; the page's latest handler is read through a ref.
   const latest = useRef(onAction);
   latest.current = onAction;
   const stable = useCallback((msg: any) => { const a = msg?.userAction ?? msg?.action ?? msg; if (a?.name && a?.surfaceId) latest.current(a); }, []);
   return (
     <A2UIProvider catalog={axiomCatalog} onAction={stable}>
-      <CardActions>{children}</CardActions>
+      <CardActions onSend={onSend} onNavigate={onNavigate}>{children}</CardActions>
     </A2UIProvider>
   );
 }
 
-function CardActions({ children }: { children: ReactNode }) {
+function CardActions({ onSend, onNavigate, children }: { onSend?: (text: string) => void; onNavigate?: (path: string) => void; children: ReactNode }) {
   const { processMessages } = useA2UI();
   const redraw = (card: any) => {
     const s = cardToSurface(card);
@@ -29,7 +34,13 @@ function CardActions({ children }: { children: ReactNode }) {
   };
   const act = async (cardId: string, actionId: string) => redraw(await runCardAction(cardId, actionId));
   const undo = async (cardId: string) => redraw(await runCardUndo(cardId));
-  return <GenUICardContext.Provider value={{ act, undo }}>{children}</GenUICardContext.Provider>;
+  const answer = async (cardId: string, a: { option?: number; text?: string }) => {
+    const r = await runCardAnswer(cardId, a);
+    redraw(r.card);
+    if (r.next) redraw(r.next);
+    if (r.sendAsMessage) onSend?.(r.sendAsMessage);
+  };
+  return <GenUICardContext.Provider value={{ act, undo, answer, send: onSend, navigate: onNavigate }}>{children}</GenUICardContext.Provider>;
 }
 
 export function GenUISurfaces({ surfaces }: { surfaces?: SurfaceActivity[] }) {

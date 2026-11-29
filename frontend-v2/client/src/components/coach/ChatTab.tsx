@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -55,6 +55,7 @@ interface Props {
 const NO_MESSAGES: Message[] = [];
 
 export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) {
+  const [, navigate] = useLocation();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -301,5 +302,5 @@ export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) 
       </div>
     </div>
   );
-  return GENUI_WEB_ENABLED ? <Suspense fallback={body}><GenUIProvider onAction={(a) => void sendAction(a)}>{body}</GenUIProvider></Suspense> : body;
+  return GENUI_WEB_ENABLED ? <Suspense fallback={body}><GenUIProvider onAction={(a) => void sendAction(a)} onSend={(text) => void sendMessage(text)} onNavigate={navigate}>{body}</GenUIProvider></Suspense> : body;
 }

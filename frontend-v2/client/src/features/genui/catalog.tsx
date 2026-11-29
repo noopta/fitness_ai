@@ -13,8 +13,28 @@ import {
 } from './widgets';
 
 /** What a declarative card needs from the page: run one of its actions. */
-export interface GenUICardActions { act: (cardId: string, actionId: string) => Promise<void>; undo: (cardId: string) => Promise<void> }
+export interface GenUICardActions {
+  act: (cardId: string, actionId: string) => Promise<void>;
+  undo: (cardId: string) => Promise<void>;
+  answer?: (cardId: string, a: { option?: number; text?: string }) => Promise<void>;
+  /** Post a message as the user (a card's send_message action). */
+  send?: (text: string) => void;
+  /** Open a web route (a card's open_page action). */
+  navigate?: (path: string) => void;
+}
 export const GenUICardContext = createContext<GenUICardActions>({ act: async () => {}, undo: async () => {} });
+
+/** App pages a card can open (open_page) that have a web route. Others aren't offered on the web. */
+export const WEB_PAGES: Record<string, string> = { history: '/history', diagnostic: '/onboarding' };
+
+/** A client action the web can run: send_message always; open_page only to a page the web has. */
+export function webClientAction(a: any): { kind: 'send'; text: string } | { kind: 'open'; path: string } | null {
+  const c = a?.client;
+  if (!c) return null;
+  if (c.action === 'send_message' && typeof c.args?.text === 'string' && c.args.text.trim()) return { kind: 'send', text: c.args.text };
+  if (c.action === 'open_page' && typeof c.args?.page === 'string' && WEB_PAGES[c.args.page]) return { kind: 'open', path: WEB_PAGES[c.args.page] };
+  return null;
+}
 
 /** Same rule as agent-ui-core's undoOpen: a change id and a window still open (24 h logs/settings, 30 s deletes). */
 export function undoOpen(card: any, now = Date.now()): boolean {
@@ -77,7 +97,19 @@ function Spark({ points }: { points: number[] }) {
 
 /** The declarative path: a server card, drawn with the v2 card blocks it carries. */
 export function AxiomCardView({ card }: { card: any }) {
-  const { act, undo } = useContext(GenUICardContext);
+  const { act, undo, answer, send, navigate } = useContext(GenUICardContext);
+  const [answered, setAnswered] = useState<number | null>(null);
+  const ask = card.ask ?? (Array.isArray(card.options) && card.options.length ? { options: card.options } : null);
+  const actions = (Array.isArray(card.actions) ? card.actions : []).filter((a: any) => {
+    if (!a.client) return true;
+    const w = webClientAction(a);
+    return !!w && (w.kind === 'send' ? !!send : !!navigate);
+  });
+  const run = (a: any) => {
+    const w = webClientAction(a);
+    if (!w) return void act(card.id, a.id);
+    if (w.kind === 'send') send?.(w.text); else navigate?.(w.path);
+  };
   const live = !card.state || card.state.status === 'live';
   const canUndo = !live && undoOpen(card);
   return (
@@ -86,6 +118,21 @@ export function AxiomCardView({ card }: { card: any }) {
       {card.hero ? <div className="flex flex-wrap items-baseline gap-2"><span className="text-[44px] font-bold leading-[44px] tracking-[-0.04em] tabular-nums">{card.hero.value}</span>{card.hero.unit ? <span className="text-[17px] font-semibold text-zinc-500">{card.hero.unit}</span> : null}{card.hero.delta ? <span className="text-[15px] font-semibold tabular-nums">{card.hero.delta}</span> : null}</div> : null}
       {Array.isArray(card.line) && card.line.length > 1 ? <Spark points={card.line} /> : null}
       {card.change ? <div><div className="text-[13px] text-zinc-500">{card.change.key}</div><div className="flex items-baseline gap-2.5 tabular-nums"><s className="text-xl font-medium text-zinc-400">{card.change.from}</s><span aria-hidden className="text-zinc-400">→</span><span className="text-xl font-bold">{card.change.to}</span></div></div> : null}
+      {/* Program-edit proposals carry their before/after only here: show it before Apply. */}
+      {Array.isArray(card.diff) && card.diff.length ? (
+        <dl className="m-0" data-card-diff>{card.diff.map((d: any, i: number) => (
+          <div key={i} className={`flex min-h-11 items-baseline gap-3 py-2 ${i ? 'border-t border-zinc-100' : ''}`}>
+            <dt className="flex-1 text-[13px] text-zinc-500">{d.key}</dt>
+            <dd className="m-0 text-right tabular-nums">
+              {d.removed ? <s className="text-[13px] text-zinc-400">{d.to}</s> : <>
+                {d.from ? <><s className="text-[13px] text-zinc-400">{d.from}</s> <span aria-hidden className="text-zinc-400">→</span> </> : null}
+                <span className="text-[15px] font-semibold">{d.to}</span>
+              </>}
+              {d.removed ? <span className="sr-only"> (removed)</span> : null}
+            </dd>
+          </div>
+        ))}</dl>
+      ) : null}
       {card.macros?.rows?.length ? <MacroBarsView rows={card.macros.rows} /> : null}
       {Array.isArray(card.rows) && card.rows.length ? (
         <dl>{card.rows.map((r: any, i: number) => (
@@ -103,10 +150,23 @@ export function AxiomCardView({ card }: { card: any }) {
           {card.lose.keep ? <p className="m-0 text-[13px] text-zinc-500">{card.lose.keep}</p> : null}
         </div>
       ) : null}
-      {live && Array.isArray(card.actions) && card.actions.length ? (
+      {/* A question with its answers (assessments, proactive asks): posted to the card's answer endpoint. */}
+      {live && ask && answer ? (
+        <div className="flex flex-col gap-2" data-card-ask>
+          {ask.q ? <p className="m-0 text-xl font-semibold leading-[26px] tracking-[-0.01em]">{ask.q}</p> : null}
+          <div className="flex flex-col">
+            {ask.options.map((o: string, i: number) => (
+              <button key={i} type="button" disabled={answered !== null} aria-pressed={answered === i}
+                onClick={() => { setAnswered(i); void answer(card.id, { option: i }).catch(() => setAnswered(null)); }}
+                className="flex min-h-12 items-center border-t border-zinc-200 text-left text-[15px] font-medium disabled:opacity-60">{o}</button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {live && actions.length ? (
         <div className="flex items-center gap-5">
-          {card.actions.filter((a: any) => !a.client).map((a: any, i: number) => (
-            <button key={a.id} type="button" onClick={() => void act(card.id, a.id)}
+          {actions.map((a: any, i: number) => (
+            <button key={a.id} type="button" onClick={() => run(a)}
               className={`min-h-11 font-semibold ${i === 0 && a.kind !== 'undo' && a.kind !== 'cancel' ? 'text-[15px] text-[#A51C30]' : 'text-[13px] text-zinc-500'}`}>{a.label}</button>
           ))}
         </div>

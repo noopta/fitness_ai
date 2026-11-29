@@ -69,6 +69,14 @@ export async function runCardUndo(cardId: string): Promise<any> {
   return data.card;
 }
 
+/** Answer a card's question (an option index or typed text); the server may return a message to send and a next card. */
+export async function runCardAnswer(cardId: string, answer: { option?: number; text?: string }): Promise<{ card: any; sendAsMessage?: string; next?: any | null }> {
+  const res = await authFetch(`${API_BASE_URL}/coach/agent/cards/${encodeURIComponent(cardId)}/answer`, { method: 'POST', body: JSON.stringify(answer) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'That answer didn’t go through');
+  return data;
+}
+
 /** Run a declarative card's action (Apply, Keep…); returns the updated card. */
 export async function runCardAction(cardId: string, actionId: string): Promise<any> {
   const res = await authFetch(`${API_BASE_URL}/coach/agent/cards/${encodeURIComponent(cardId)}/action`, { method: 'POST', body: JSON.stringify({ actionId }) });
