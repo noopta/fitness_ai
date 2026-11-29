@@ -102,9 +102,13 @@ describe('outbound gate on real senders', () => {
   });
   it('email: development returns not-sent without a provider call', async () => {
     vi.stubEnv('APP_ENV', 'development');
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const { sendEmail } = await import('../services/mailService.js');
-    const r = await sendEmail({ to: 'someone@example.com', subject: 'S', html: '<p>x</p>' });
+    const r = await sendEmail({ to: 'someone@example.com', subject: 'Your Axiom verification code: 482913', html: '<p>x</p>' });
     expect(r).toEqual({ sent: false, provider: null, reason: 'outbound messaging off' });
+    // One-time codes ride in subjects: the log line must carry neither the subject nor the address (audit run-1).
+    const logged = log.mock.calls.flat().join(' ');
+    expect(logged).not.toContain('482913');
+    expect(logged).not.toContain('someone@');
   });
 });

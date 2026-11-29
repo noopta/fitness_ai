@@ -85,7 +85,7 @@ describe('POST /coach/agent/ag-ui (RunAgentInput)', () => {
     const ok = await request(app).post('/api/coach/agent/ag-ui').set('X-Test-User', user)
       .send({ messages: [], forwardedProps: { a2uiAction: { userAction: { name: 'choose', surfaceId: 'g_route1', sourceComponentId: 'root', context: { day: 'sun' }, timestamp: 'x' } } } });
     expect(ok.status).toBe(200);
-    expect(seen.messages.at(-1)).toMatch(/"values":\{"day":"mon"\}[\s\S]*\nMonday works$/);
+    expect(seen.messages.at(-1)).toBe('Monday works');   // the label only; values wait in agent/uiTap.ts
     expect((await store.getCard(user, card.id)).state?.status).toBe('answered');
     const before = seen.messages.length;
     const bad = await request(app).post('/api/coach/agent/ag-ui').set('X-Test-User', user)

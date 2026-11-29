@@ -54,13 +54,16 @@ TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-met
 HOST=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
 printf '%s' "$HOST"   | depot ci secrets add DEPLOY_SSH_HOST
 printf '%s' ubuntu    | depot ci secrets add DEPLOY_SSH_USER
+ssh-keyscan -t ed25519 "$HOST" 2>/dev/null | depot ci secrets add DEPLOY_SSH_KNOWN_HOSTS
 depot ci secrets add DEPLOY_SSH_PRIVATE_KEY < "$CONF/depot_deploy_ed25519"
 read -rsp "Expo access token (input hidden): " EXPO && echo && printf '%s' "$EXPO" | depot ci secrets add EXPO_TOKEN
 unset EXPO
 
 say "5/7 Protect main: it moves only through an Entire trail merge"
 entire repo protection add "$REPO" main --server-side-merge-only
-entire repo protection add "$REPO" dev
+# dev deploys to the dev API on the prod host and backport/* publish OTAs: merge-only too (audit run-1, D/E).
+entire repo protection add "$REPO" dev --server-side-merge-only
+entire repo protection add "$REPO" "backport/*" --server-side-merge-only
 
 say "6/7 Entire security-review agent on every trail (free credit)"
 entire project agent add security-review --project et/axiom-training || echo "   (already added, or add it in Entire → Agents)"

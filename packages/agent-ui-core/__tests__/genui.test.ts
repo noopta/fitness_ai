@@ -41,8 +41,8 @@ describe('validateSurface: what may render', () => {
   });
   it('loads images only over https from Axiom hosts, never with credentials', () => {
     const img = (url: string) => surface([{ id: 'root', component: 'Image', url, description: 'Form still' }]);
-    expect(validateSurface(img('https://storage.googleapis.com/axiom-media/a.jpg'))).toEqual([]);
-    for (const bad of ['http://storage.googleapis.com/a.jpg', 'https://evil.example/track.gif', 'https://user:pw@api.airthreads.ai/x.png', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 'https://api.airthreads.ai.evil.example/x.png']) {
+    expect(validateSurface(img('https://api.airthreads.ai/media/a.jpg'))).toEqual([]);
+    for (const bad of ['https://storage.googleapis.com/attacker-bucket/p.gif', 'http://api.airthreads.ai/a.jpg', 'https://evil.example/track.gif', 'https://user:pw@api.airthreads.ai/x.png', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 'https://api.airthreads.ai.evil.example/x.png']) {
       expect(codes(img(bad)), bad).toContain('VALIDATION_FAILED@/components/0/url');
     }
     expect(imageAllowed('https://api.airthreads.ai/media/x.jpg')).toBe(true);
@@ -73,6 +73,13 @@ describe('validateSurface: what may render', () => {
   });
   it('KeyValue rows are literal text (bindings inside rows are not resolved by renderers)', () => {
     expect(codes(surface([{ id: 'root', component: 'KeyValue', rows: [{ key: 'Sleep', value: { '@path': '/sleep' } }] }]))).toContain('VALIDATION_FAILED@/components/0/rows/0');
+  });
+  it('a Button label must be a literal Text: what the server sends is what the user saw', () => {
+    const btn = (label: A2uiComponent) => surface([label, { id: 'root', component: 'Button', child: 'l', action: { event: { name: 'go' } } }]);
+    expect(validateSurface(btn({ id: 'l', component: 'Text', text: 'Log it' }))).toEqual([]);
+    expect(codes(btn({ id: 'l', component: 'Text', text: { '@path': '/label' } }))).toContain('VALIDATION_FAILED@/components/1/child');
+    expect(codes(btn({ id: 'l', component: 'Icon', name: 'check' }))).toContain('VALIDATION_FAILED@/components/1/child');
+    expect(codes(btn({ id: 'l', component: 'Text', text: '  ' }))).toContain('VALIDATION_FAILED@/components/1/child');
   });
   it('rejects the wrong catalog, bad ids and non-objects without throwing', () => {
     expect(codes({ ...GOOD, catalogId: 'https://a2ui.org/basic' })).toContain('VALIDATION_FAILED@/catalogId');

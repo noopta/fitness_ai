@@ -43,8 +43,12 @@ export const LIMITS = {
   contextKeys: 10,
 } as const;
 
-/** Image hosts a surface may load from. Anything else is refused, so a surface can't beacon to a third party. */
-export const IMAGE_HOSTS = ['api.airthreads.ai', 'storage.googleapis.com', 'axiomtraining.io'];
+/**
+ * Image hosts a surface may load from: Axiom's own, nothing shared. Anything
+ * else is refused, so a surface can't beacon to a third party. Not
+ * storage.googleapis.com: it serves every public bucket, anyone's (audit run-1, A).
+ */
+export const IMAGE_HOSTS = ['api.airthreads.ai', 'axiomtraining.io'];
 /** Formatting functions a value may call. No openUrl or anything with side effects. */
 export const FUNCTIONS = ['formatNumber', 'formatDate', 'pluralize', 'formatString'] as const;
 export const ICONS = ['add', 'check', 'close', 'edit', 'event', 'favorite', 'help', 'info', 'lock', 'person', 'play', 'refresh', 'search', 'settings', 'share', 'star', 'warning', 'calendarToday', 'arrowForward', 'arrowBack'] as const;
@@ -215,6 +219,12 @@ export function validateSurface(input: unknown, opts: ValidateOptions = {}): A2u
   if (!byId.has('root')) err('/components', 'one component must have id "root"', 'INTEGRITY_ERROR');
   sfc.components.forEach((c, i) => {
     if (!c || typeof c !== 'object' || !byId.has(c.id)) return;
+    // The server sends a tapped button's label as the user's words, so the label
+    // must be exactly what the user saw: a Text child with literal text (audit run-1, B).
+    if (c.component === 'Button' && typeof c.child === 'string') {
+      const label = byId.get(c.child);
+      if (!label || label.component !== 'Text' || !(typeof label.text === 'string' || typeof label.text === 'number') || !String(label.text).trim()) err(`/components/${i}/child`, 'a Button\'s child must be a Text with literal, non-empty text (its label)');
+    }
     for (const ref of childIds(c)) {
       if (!byId.has(ref)) err(`/components/${i}`, `child "${ref}" does not exist`, 'INTEGRITY_ERROR');
       else if (ref === 'root') err(`/components/${i}`, 'root cannot be a child', 'UNALLOWED_CHILD');

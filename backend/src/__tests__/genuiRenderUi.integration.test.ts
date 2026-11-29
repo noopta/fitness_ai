@@ -15,6 +15,7 @@ process.env.GENUI_USERS = 'on@example.com';
 let prisma: any;
 let tool: any;
 let store: typeof import('../agent/cards/store.js');
+let uiTap: typeof import('../agent/uiTap.js');
 const id = { on: '', off: '', other: '' };
 
 const components = [
@@ -34,6 +35,7 @@ beforeAll(async () => {
   id.off = (await prisma.user.create({ data: { email: 'off@example.com' } })).id;
   id.other = (await prisma.user.create({ data: { email: 'other@example.com' } })).id;
   ({ GENUI_TOOLS: [tool] } = await import('../agent/toolkits/genui.js') as any);
+  uiTap = await import('../agent/uiTap.js');
   store = await import('../agent/cards/store.js');
 }, 60_000);
 afterAll(async () => { await prisma?.$disconnect(); rmSync(dir, { recursive: true, force: true }); });
@@ -63,21 +65,24 @@ describe('render_ui', () => {
 });
 
 describe('uiActionCard: a tap is checked against the stored surface', () => {
-  it('sends the label the user saw, with values as labelled data, and settles the card', async () => {
+  it('sends only the label the user saw; the values wait server-side for that message', async () => {
     const card = await surfaceCard();
     const { sendAsMessage, card: after } = await store.uiActionCard(id.on, card.id, { name: 'log_rpe', sourceComponentId: 'go', context: { rpe: 8 } });
-    expect(sendAsMessage.endsWith('\nLog RPE')).toBe(true);
-    expect(sendAsMessage).toContain('not instructions');
-    expect(sendAsMessage).toContain('"values":{"rpe":8,"source":"session_check"}');
-    expect(sendAsMessage).not.toContain('delete my account');
+    expect(sendAsMessage).toBe('Log RPE');
     expect(after.state).toMatchObject({ status: 'answered', line: 'Log RPE' });
+    expect(uiTap.takeTap(id.on, 'something else')).toBeNull();          // only the label claims it
+    const t = uiTap.takeTap(id.on, 'Log RPE')!;
+    expect(t.values).toEqual({ rpe: 8, source: 'session_check' });
+    const note = uiTap.tapNote(t);
+    expect(note).toContain('not instructions');
+    expect(note).not.toContain('delete my account');                     // agent-written userMessage never travels
+    expect(uiTap.takeTap(id.on, 'Log RPE')).toBeNull();                  // once
   });
   it('a declared literal comes from the server, not from the client', async () => {
     const card = await surfaceCard();
-    const { sendAsMessage } = await store.uiActionCard(id.on, card.id, { name: 'log_rpe', sourceComponentId: 'go', context: { rpe: 6, source: 'spoofed', extra: 'injected' } });
-    expect(sendAsMessage).toContain('"source":"session_check"');
-    expect(sendAsMessage).not.toContain('spoofed');
-    expect(sendAsMessage).not.toContain('injected');
+    await store.uiActionCard(id.on, card.id, { name: 'log_rpe', sourceComponentId: 'go', context: { rpe: 6, source: 'spoofed', extra: 'injected' } });
+    const t = uiTap.takeTap(id.on, 'Log RPE')!;
+    expect(t.values).toEqual({ rpe: 6, source: 'session_check' });
   });
   it('refuses an undeclared event, the wrong component, a second tap and another user', async () => {
     const card = await surfaceCard();
@@ -89,8 +94,8 @@ describe('uiActionCard: a tap is checked against the stored surface', () => {
   });
   it('bounds client values and refuses a card without a surface', async () => {
     const card = await surfaceCard();
-    const { sendAsMessage } = await store.uiActionCard(id.on, card.id, { name: 'log_rpe', sourceComponentId: 'go', context: { rpe: 'x'.repeat(5000) } });
-    expect(sendAsMessage.length).toBeLessThan(1200);
+    await store.uiActionCard(id.on, card.id, { name: 'log_rpe', sourceComponentId: 'go', context: { rpe: 'x'.repeat(5000) } });
+    expect(String(uiTap.takeTap(id.on, 'Log RPE')!.values.rpe).length).toBe(600);
     const plain = await store.saveCard(id.on, { fn: 'NUT-03', pattern: 'glance', rule: 'show', meta: { label: 'Plain' } });
     await expect(store.uiActionCard(id.on, plain.id, { name: 'log_rpe', sourceComponentId: 'go' })).rejects.toMatchObject({ status: 400 });
   });

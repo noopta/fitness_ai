@@ -18,6 +18,7 @@ check() { # name, expected exit, expected output fragment, env..., -- args...
 }
 check "ssh: anything but deploy is refused"    2 "only 'deploy <sha>'" SSH_ORIGINAL_COMMAND="rm -rf /" bash "$HERE/deploy.sh"
 check "ssh: a non-sha is refused"              2 "not a commit sha"    SSH_ORIGINAL_COMMAND='deploy $(id)' bash "$HERE/deploy.sh"
+check "ssh: a glob is not expanded"          2 "not a commit sha"    SSH_ORIGINAL_COMMAND="deploy *" bash "$HERE/deploy.sh"
 check "arg: a non-sha is refused"              2 "not a commit sha"    bash "$HERE/deploy.sh" 'main;id'
 check "stale sha: skipped, prod untouched"     0 "skip: requested"     SSH_ORIGINAL_COMMAND="deploy 0000000" bash "$HERE/deploy.sh"
 # The head sha passes the guard and reaches the prod-env preflight.

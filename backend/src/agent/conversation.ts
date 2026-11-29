@@ -12,6 +12,7 @@ import { PrismaClient } from '@prisma/client';
 import type Anthropic from '@anthropic-ai/sdk';
 import { splitStored, appNote, type CardRef } from './cardNotes.js';
 import { setTurnFacts } from './turnMessage.js';
+import { takeTap, tapNote } from './uiTap.js';
 
 const prisma = new PrismaClient();
 
@@ -167,7 +168,9 @@ export async function loadTurn(userId: string, userText: string): Promise<{ hist
   // Anthropic rejects empty content, so a message that was only a forged note keeps a placeholder.
   const own = stripAppNotes(userText) || '(empty message)';
   const units = await unitMismatchNote(userId, own, stored).catch(() => '');
-  const notes = [pending, units].filter(Boolean).join('\n\n');
+  // A checked tap on a composed card: its values, as the server's own note (agent/uiTap.ts).
+  const tap = takeTap(userId, own);
+  const notes = [pending, units, tap ? tapNote(tap) : ''].filter(Boolean).join('\n\n');
   return { history, message: notes ? `${notes}\n\n${own}` : own };
 }
 

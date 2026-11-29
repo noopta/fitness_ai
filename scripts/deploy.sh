@@ -28,7 +28,8 @@ if [ -z "${ENTIRE_TOKEN:-}" ] && [ -r "$TOKEN_FILE" ]; then export ENTIRE_TOKEN=
 #   "deploy-dev <sha>"  dev:  dev  → /home/ubuntu/axiom-dev,       fitness-ai-dev.service
 VERB="deploy"; WANT="${1:-}"
 if [ -z "$WANT" ] && [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
-  set -- $SSH_ORIGINAL_COMMAND
+  # Split on spaces without glob expansion (a "*" in the request must stay a literal).
+  set -f; set -- $SSH_ORIGINAL_COMMAND; set +f
   case "${1:-}" in deploy|deploy-dev) VERB="$1" ;; *) echo "refused: only 'deploy <sha>' or 'deploy-dev <sha>' is allowed"; exit 2 ;; esac
   WANT="${2:-}"
 elif [ "${1:-}" = "deploy" ] || [ "${1:-}" = "deploy-dev" ]; then

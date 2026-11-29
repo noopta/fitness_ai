@@ -86,7 +86,7 @@ describe('CopilotKit A2UI renderer with the Axiom catalog', () => {
   });
 
   it('never loads an image from outside the Axiom hosts, even if one reached the client', async () => {
-    const s: Surface = { surfaceId: 'g_img', catalogId: AXIOM_CATALOG_ID, components: [{ id: 'root', component: 'Column', children: ['ok', 'bad'] }, { id: 'ok', component: 'Image', url: 'https://storage.googleapis.com/axiom-media/a.jpg', description: 'Form still' }, { id: 'bad', component: 'Image', url: 'https://evil.example/t.gif', description: 'Tracker' }] };
+    const s: Surface = { surfaceId: 'g_img', catalogId: AXIOM_CATALOG_ID, components: [{ id: 'root', component: 'Column', children: ['ok', 'bad'] }, { id: 'ok', component: 'Image', url: 'https://api.airthreads.ai/media/a.jpg', description: 'Form still' }, { id: 'bad', component: 'Image', url: 'https://evil.example/t.gif', description: 'Tracker' }] };
     render(<A2UIProvider catalog={axiomCatalog}><Surfaces messages={toA2uiMessages(s)} ids={['g_img']} /></A2UIProvider>);
     expect(await screen.findByAltText('Form still')).toBeInTheDocument();
     expect(screen.queryByAltText('Tracker')).toBeNull();

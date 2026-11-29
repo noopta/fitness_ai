@@ -77,7 +77,8 @@ export async function sendEmail({ to, subject, html, text, from, replyTo, header
   const plain = text ?? html.replace(/<[^>]*>/g, '');
 
   if (!outboundMessagingEnabled()) {
-    console.log(`[mail] outbound off — not sent: "${subject}"`);
+    // Never the subject: verification and reset emails carry their code in it (audit run-1).
+    console.log(`[mail] outbound off — not sent (${String(to).replace(/^[^@]*/, '…')})`);
     return { sent: false, provider: null, reason: 'outbound messaging off' };
   }
 
