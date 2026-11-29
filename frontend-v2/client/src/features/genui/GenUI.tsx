@@ -32,7 +32,7 @@ function CardActions({ onSend, onNavigate, children }: { onSend?: (text: string)
     const s = cardToSurface(card);
     processMessages([{ version: A2UI_VERSION, deleteSurface: { surfaceId: s.surfaceId } }, ...toA2uiMessages(s)]);
   };
-  const act = async (cardId: string, actionId: string, extra?: { choice?: number }) => redraw(await runCardAction(cardId, actionId, extra));
+  const act = async (cardId: string, actionId: string, extra?: { choice?: number; typed?: string }) => redraw(await runCardAction(cardId, actionId, extra));
   // A card an answer returns without a new turn (the next assessment question) renders under the one answered.
   const [followUps, setFollowUps] = useState<Record<string, any>>({});
   const undo = async (cardId: string) => redraw(await runCardUndo(cardId));
