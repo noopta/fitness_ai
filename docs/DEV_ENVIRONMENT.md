@@ -30,8 +30,10 @@ starve prod.
 
 ## Log in
 
-One account exists with a password: `dev@axiom.local`, password `test123`
-(also in `~/.config/axiom-dev/dev-login` on the box). It has 8 weeks of mock
+One account exists with a password: `dev@axiom.local`. The password is in
+`~/.config/axiom-dev/dev-login` on the box only; never put it in the repo or docs.
+The dev login is not an admin (dev's `ADMIN_EMAILS` is empty): the dev API is
+publicly reachable, so admin routes stay closed there. It has 8 weeks of mock
 history: a 4-day split with a deload week, meals most days, weigh-ins and
 sleep check-ins (`backend/scripts/dev-db/seed-dev-login.mjs`, rerun on every
 refresh). Every real account in the copy has no password; use the dev login.
