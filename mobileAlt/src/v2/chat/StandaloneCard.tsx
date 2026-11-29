@@ -60,6 +60,7 @@ export function StandaloneCard({ card: initial, onChange }: { card: Card; onChan
       edit: async (c, field, value) => { try { setCard((await v2Api.cardEdit(c.id, field, value)).card); void invalidate.all(); return true; } catch { setCard({ ...c, note: 'Couldn’t save — try again' }); return false; } },
       toggle: async (c, field, on) => { try { setCard((await v2Api.cardToggle(c.id, field, on)).card); void invalidate.all(); } catch (e) { setCard({ ...c, note: errText(e) }); } },
       answer: async (c, ans) => { try { const r = await v2Api.cardAnswer(c.id, ans); setCard(r.card); if (r.sendAsMessage) toChat(r.sendAsMessage); void invalidate.all(); } catch (e) { setCard({ ...c, note: errText(e) }); } },
+      uiAction: async (c, tap) => { try { const r = await v2Api.cardUiAction(c.id, tap); setCard(r.card); if (r.sendAsMessage) toChat(r.sendAsMessage); } catch (e) { setCard({ ...c, note: errText(e) }); } },
       open,
       typeInstead: () => {},
       editDraft: () => {},

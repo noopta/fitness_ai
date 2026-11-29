@@ -34,8 +34,11 @@ jobs:
           KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           USER_NAME: ${{ secrets.DEPLOY_SSH_USER }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh
+          # Pin the box's host key when DEPLOY_SSH_KNOWN_HOSTS is set (ssh-keyscan output); else trust on first use.
+          if [ -n "$KNOWN_HOSTS" ]; then printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts; HKC=yes; else HKC=accept-new; fi
           printf '%s\n' "$KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           cat >> ~/.ssh/config <<CFG
@@ -43,7 +46,7 @@ jobs:
             HostName $HOST
             User $USER_NAME
             IdentityFile ~/.ssh/deploy_key
-            StrictHostKeyChecking accept-new
+            StrictHostKeyChecking $HKC
             BatchMode yes
             ServerAliveInterval 30
           CFG

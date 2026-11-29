@@ -31,6 +31,8 @@ export default defineConfig({
       "@axiom/diagnostic-core": path.resolve(import.meta.dirname, "..", "packages", "diagnostic-core", "src"),
       // Shared personal-training dashboard core (contract types, client, copy) — also consumed by mobileAlt.
       "@axiom/personal-training-core": path.resolve(import.meta.dirname, "..", "packages", "personal-training-core", "src"),
+      // Generative UI core, shared with the app and the backend (one file, no deps).
+      "@axiom/genui-core": path.resolve(import.meta.dirname, "..", "packages", "agent-ui-core", "src", "genui.ts"),
       "@assets": path.resolve(import.meta.dirname, "..", "attached_assets"),
     },
   },

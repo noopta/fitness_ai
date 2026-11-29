@@ -44,7 +44,9 @@ done < <(grep -vE '^\s*(--|$)' "$HERE/scrub-rules.sql")
 echo "   $applied rules applied, $skipped skipped"
 
 echo "── dev login"
-PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
+# Keep the password already chosen for the dev login (DEV_LOGIN_PASSWORD, else the login file), else a random one.
+PASS="${DEV_LOGIN_PASSWORD:-$(sed -n 's/^password=//p' "$LOGIN_FILE" 2>/dev/null || true)}"
+[ -n "$PASS" ] || PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
 HASH="$(cd "$BACKEND" && PASS="$PASS" node -e "process.stdout.write(require('bcryptjs').hashSync(process.env.PASS, 12))")"
 sqlite3 "$TMP" "DELETE FROM User WHERE email = 'dev@axiom.local';
   INSERT INTO User (id, email, name, username, hashedPassword, emailVerified, tier, timezone)
@@ -97,6 +99,8 @@ mv -f "$TMP" "$OUT"
 if [ -n "$want_owner" ] && [ "$want_owner" != "$(id -un):$(id -gn)" ]; then ${DEV_CHOWN:-sudo -n chown} "$want_owner" "$OUT"; fi
 mv -f "$LOGIN_TMP" "$LOGIN_FILE"   # same directory as the old file: an atomic rename
 trap - EXIT
+# Mock history for the dev login (workouts, meals, weigh-ins, check-ins), written while the API is stopped.
+( cd "$BACKEND" && APP_ENV=development DATABASE_URL="file:$OUT" node scripts/dev-db/seed-dev-login.mjs ) || echo "   (seed skipped: run scripts/dev-db/seed-dev-login.mjs in the dev backend)"
 echo "✓ $OUT ready ($(du -h "$OUT" | cut -f1)), users: $(sqlite3 "$OUT" 'select count(*) from User'). Dev login in $LOGIN_FILE"
 if [ "$was_running" = 1 ]; then
   $SYSTEMCTL start "$SERVICE" && echo "✓ started $SERVICE on the new copy"

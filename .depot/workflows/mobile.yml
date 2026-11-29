@@ -9,9 +9,9 @@ on:
     branches:
       - dev
       - main
-      # Older store runtimes (e.g. backport/3.1.0-*) — main's JS can't run on
-      # those binaries, so their OTAs publish from their own branch.
-      - 'backport/**'
+      # Backport OTAs (older store runtimes, backport/3.1.0-*) are NOT published
+      # on push: any branch push could otherwise ship an unsigned production
+      # OTA with no CI or review gate (audit run-1, D). Dispatch them instead.
     paths:
       - 'mobileAlt/**'
       # Bundled into the app as source (Metro): a change there is an app change.
@@ -23,6 +23,14 @@ on:
     inputs:
       build_production:
         description: 'Trigger full production build + TestFlight submit'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      publish_backport:
+        description: 'Publish this backport/* branch as a production OTA for its own runtime (iOS)'
         required: false
         default: 'false'
         type: choice
@@ -104,7 +112,8 @@ jobs:
     name: OTA Update → production (backport runtime, iOS)
     runs-on: depot-ubuntu-latest
     timeout-minutes: 30
-    if: startsWith(github.ref, 'refs/heads/backport/')
+    # Deliberate only: a dispatch on a backport/* branch (merge-only on Entire).
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_backport == 'true' && startsWith(github.ref, 'refs/heads/backport/')
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

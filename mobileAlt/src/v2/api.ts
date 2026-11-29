@@ -186,6 +186,9 @@ export const v2Api = {
   cardDraft: (id: string, body: string): Promise<{ card: Card }> => post(`/coach/agent/cards/${id}/draft`, { body }),
   cardAnswer: (id: string, answer: { option?: number; text?: string }): Promise<{ card: Card; sendAsMessage?: string; next?: Card | null }> =>
     post(`/coach/agent/cards/${id}/answer`, answer),
+  /** A tap on an open-form surface's button; the server checks it against the stored surface. */
+  cardUiAction: (id: string, tap: { name: string; sourceComponentId: string; context: Record<string, string | number | boolean | null> }): Promise<{ card: Card; sendAsMessage: string }> =>
+    post(`/coach/agent/cards/${id}/ui-action`, tap),
 
   confirmProposal: (body: Record<string, unknown>) =>
     apiFetch('/coach/agent/confirm-proposal', { method: 'POST', body: JSON.stringify(body) }),

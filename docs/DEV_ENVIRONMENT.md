@@ -27,7 +27,7 @@ trainers wrote about their clients and prospects (names, injuries, notes);
 users' own training, nutrition and chat data are kept. See `backend/src/config/runtime.ts` and
 `backend/scripts/env/policy.mjs`.
 
-The dev API is capped (700 MB, 60% of one CPU, lowest priority) so it can't
+The dev API is capped (1.1 GB, 768 MB heap, 60% of one CPU, lowest priority) so it can't
 starve prod.
 
 ## Dev runs as its own user
@@ -71,8 +71,12 @@ storage is off there. The scrubbed copy's media keys point nowhere real.
 ## Log in
 
 One account exists with a password: `dev@axiom.local`. The password is in
-`~/.config/axiom-dev/dev-login` on the box (mode 600). Every real account in
-the copy has no password; use the dev login.
+`~/.config/axiom-dev/dev-login` on the box only; never put it in the repo or docs.
+The dev login is not an admin (dev's `ADMIN_EMAILS` is empty): the dev API is
+publicly reachable, so admin routes stay closed there. It has 8 weeks of mock
+history: a 4-day split with a deload week, meals most days, weigh-ins and
+sleep check-ins (`backend/scripts/dev-db/seed-dev-login.mjs`, rerun on every
+refresh). Every real account in the copy has no password; use the dev login.
 
 ## Preview the web app against dev
 

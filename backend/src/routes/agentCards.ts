@@ -7,7 +7,7 @@ import { track } from '../services/productEvents.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/requireAuth.js';
-import { getCardProgram, applyCardAction, undoCard, editCardField, toggleCardField, answerCard, editDraftBody, getCard, saveCard, CardError } from '../agent/cards/store.js';
+import { getCardProgram, applyCardAction, undoCard, editCardField, toggleCardField, answerCard, uiActionCard, editDraftBody, getCard, saveCard, CardError } from '../agent/cards/store.js';
 import { revertChange, listChanges, UndoError, executeOp, withWriteGuard } from '../agent/ops.js';
 import { appendInitiated } from '../agent/conversation.js';
 import { cardRef } from '../agent/cardNotes.js';
@@ -183,6 +183,21 @@ router.post('/coach/agent/cards/:id/answer', requireAuth, access, async (req, re
     const b = z.object({ option: z.number().int().min(0).max(10).optional(), text: z.string().max(1000).optional() }).parse(req.body);
     res.json(await answerCard(req.user!.id, req.params.id, b));
   } catch (e) { fail(res, e, 'answer that'); }
+});
+
+// A tap on an open-form surface's button (render_ui). The reply carries the
+// message the app sends as the user's next turn.
+router.post('/coach/agent/cards/:id/ui-action', requireAuth, access, async (req, res) => {
+  try {
+    const b = z.object({
+      name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/),
+      sourceComponentId: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/),
+      context: z.record(z.string().max(64), z.union([z.string().max(600), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 10).optional(),
+    }).parse(req.body);
+    const out = await uiActionCard(req.user!.id, req.params.id, b);
+    track(req.user!.id, 'genui_action', { name: b.name });
+    res.json(out);
+  } catch (e) { fail(res, e, 'send that'); }
 });
 
 router.get('/coach/agent/changes', requireAuth, access, async (req, res) => {

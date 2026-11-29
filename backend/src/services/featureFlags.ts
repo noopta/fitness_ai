@@ -263,6 +263,8 @@ export const barcodePortionAvailableFor = flagFor('BARCODE_PORTION_ENABLED', 'BA
  * REHAB_PROGRAMS_ENABLED=1 or the REHAB_PROGRAMS_USERS allowlist (ids/emails).
  */
 export const rehabProgramsAvailableFor = flagFor('REHAB_PROGRAMS_ENABLED', 'REHAB_PROGRAMS_USERS');
+/** Open-form generative UI: the agent's render_ui tool (A2UI surfaces). GENUI_ENABLED=1 or GENUI_USERS allowlist. */
+export const genuiAvailableFor = flagFor('GENUI_ENABLED', 'GENUI_USERS');
 
 // ── Proactive coach (design "Proactive Coach Flows v3", Oct 2026) ───────────
 // Off unless '1'. PROACTIVE_V2_USERS allowlists ids/emails for the silent

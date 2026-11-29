@@ -24,6 +24,39 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/tests/deploy-guards.test.sh
 
+  # ── Security (Compound Security validators + dependency ratchet) ────────
+  # docs/SECURITY_WORKFLOW.md. Deterministic only: the agent-driven audit /
+  # fix / verify loop runs per feature through the Claude Code plugin.
+  security:
+    name: Security (lessons, vendored validators, advisories)
+    runs-on: depot-ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Vendored validators are the pinned upstream copy
+        run: bash scripts/security/check-vendored.sh
+      - name: Validator and security-script tests
+        run: |
+          (cd tools/compound-security && node --test skills/compound-security/references/audit/*.test.cjs skills/compound-security/scripts/*.test.cjs)
+          node --test scripts/security/tests/
+      - name: Security lessons are current (docs/solutions/security)
+        run: node scripts/security/check-lessons.mjs .
+      - name: Dependency inventory + advisories (npm 11, lockfile only)
+        # npm audit sends each lockfile's package tree to registry.npmjs.org; nothing else leaves.
+        run: node scripts/security/deps-report.mjs "$RUNNER_TEMP/security-report" --online
+      - name: Advisory ratchet (no new high/critical, no expired deferrals)
+        run: node scripts/security/advisory-gate.mjs "$RUNNER_TEMP/security-report"
+      - name: Keep the dependency reports (private to the project)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-reports
+          path: ${{ runner.temp }}/security-report/*/DEPENDENCIES.*
+          retention-days: 14
+
   # ── Backend ──────────────────────────────────────────────────────────────
   backend:
     name: Backend (typecheck + test)
