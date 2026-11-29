@@ -31,7 +31,7 @@ echo "   $applied rules applied, $skipped skipped"
 
 echo "── dev login"
 # Keep the password already chosen for the dev login (DEV_LOGIN_PASSWORD, else the login file), else a random one.
-PASS="${DEV_LOGIN_PASSWORD:-$(sed -n 's/^password=//p' "$LOGIN_FILE" 2>/dev/null)}"
+PASS="${DEV_LOGIN_PASSWORD:-$(sed -n 's/^password=//p' "$LOGIN_FILE" 2>/dev/null || true)}"
 [ -n "$PASS" ] || PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
 HASH="$(cd "$BACKEND" && PASS="$PASS" node -e "process.stdout.write(require('bcryptjs').hashSync(process.env.PASS, 12))")"
 sqlite3 "$TMP" "DELETE FROM User WHERE email = 'dev@axiom.local';
