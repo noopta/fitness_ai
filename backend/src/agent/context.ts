@@ -7,7 +7,7 @@ import { safetyContextLine } from '../services/safetyScreen.js';
 import { describeCheckin } from '../services/checkinText.js';
 import { prisma } from '../db.js';
 import { readMemory, promptMemory } from './memory.js';
-import { loadSummary } from './conversation.js';
+import { loadSummary, loadRecentMessages } from './conversation.js';
 import { bodyWeightKg, displayWeight, normalizePreference, unitLabel } from '../services/weightUnits.js';
 import type { UserContext } from './types.js';
 import { CONSENT_LABEL, parseConsent, type ConsentKey } from './consent.js';
@@ -64,8 +64,9 @@ export async function assembleContext(userId: string): Promise<UserContext> {
     .catch(() => null);
 
   // Asked about allergies in the last dozen messages? Then don't again (20 Oct 2026: asked on every turn).
-  const allergyAskedP = prisma.agentConversation.findUnique({ where: { userId }, select: { messagesJson: true } })
-    .then((r) => { try { return (JSON.parse(r?.messagesJson ?? '[]') as any[]).slice(-12).some((m) => m.role === 'assistant' && /allerg/i.test(String(m.text ?? ''))); } catch { return false; } })
+  // Reads only the last 12 indexed AgentMessage rows instead of deserializing the full transcript.
+  const allergyAskedP = loadRecentMessages(userId, 12)
+    .then((msgs) => msgs.some((m) => m.role === 'assistant' && /allerg/i.test(String(m.text ?? ''))))
     .catch(() => false);
   const [user, meals, bwLogs, wellness, memory, pendingAdaptation, trainingSummary, conversationSummary, goalEvent, allergyAsked] = await Promise.all([
     userP,

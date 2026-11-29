@@ -74,7 +74,8 @@ vi.mock('../services/moderationService.js', () => ({
 
 import { renderContextParts, renderContext } from '../agent/context.js';
 import { systemBlocks, withMessageCacheBreakpoints, runAgentTurn } from '../agent/loop.js';
-import { looksLikeInstruction } from '../agent/memory.js';
+import { looksLikeInstruction, inferFactMetadata, findSupersededFacts, capNotes, splitNote, PINNED_PREFIX, MAX_NOTES } from '../agent/memory.js';
+import { searchMessages } from '../agent/conversation.js';
 import { buildHybridIndex, queryHybridIndex } from '../services/research/hybridSearch.js';
 import { formatPodcastContext } from '../services/podcast/podcastRagService.js';
 import { evaluateUser } from '../proactive/sweep.js';
@@ -269,3 +270,67 @@ describe('query_training_nutrition_correlations tool', () => {
     expect(out.splits.sleepLt6_5h.avgEnergy).toBe(3);
   });
 });
+
+describe('Phase 2 pure logic: memory classification, reconciliation, grouped eviction, and chat search', () => {
+  it('classifies injuries, allergies, equipment, and schedule subjects accurately without colliding distinct allergens', () => {
+    const knee = inferFactMetadata('Left knee meniscus tear — avoid deep flexion');
+    expect(knee).toMatchObject({ category: 'injury', subject: 'injury:left_knee', isResolution: false });
+
+    const cleared = inferFactMetadata('Left knee cleared by PT, pain-free now');
+    expect(cleared).toMatchObject({ category: 'injury', subject: 'injury:left_knee', isResolution: true });
+
+    const peanut = inferFactMetadata('Allergic to peanuts');
+    const shellfish = inferFactMetadata('Allergic to shellfish');
+    expect(peanut.subject).toBe('diet:allergy:peanuts');
+    expect(shellfish.subject).toBe('diet:allergy:shellfish');
+    expect(peanut.subject).not.toBe(shellfish.subject);
+
+    const equip = inferFactMetadata('Trains at home with dumbbells only');
+    expect(equip).toMatchObject({ category: 'equipment', subject: 'equipment:access' });
+  });
+
+  it('supersedes matching singleton or resolved injury subjects while preserving unrelated facts', () => {
+    const now = new Date();
+    const active: any[] = [
+      { id: 'f1', userId: 'u1', category: 'injury', subject: 'injury:left_knee', content: 'Left knee meniscus tear', pinned: true, flagged: false, groupId: null, partIndex: 0, validFrom: now, validUntil: null, supersededById: null },
+      { id: 'f2', userId: 'u1', category: 'diet', subject: 'diet:allergy:peanuts', content: 'Allergic to peanuts', pinned: true, flagged: false, groupId: null, partIndex: 0, validFrom: now, validUntil: null, supersededById: null },
+      { id: 'f3', userId: 'u1', category: 'equipment', subject: 'equipment:access', content: 'Home gym dumbbells only', pinned: false, flagged: false, groupId: null, partIndex: 0, validFrom: now, validUntil: null, supersededById: null },
+    ];
+    const resolvedKnee = inferFactMetadata('Left knee cleared for full depth squats');
+    expect(findSupersededFacts(active, resolvedKnee).map((f) => f.id)).toEqual(['f1']);
+
+    const newShellfish = inferFactMetadata('Allergic to shellfish');
+    expect(findSupersededFacts(active, newShellfish)).toEqual([]);
+
+    const newGym = inferFactMetadata('Switched to a commercial gym with full barbells');
+    expect(findSupersededFacts(active, newGym).map((f) => f.id)).toEqual(['f3']);
+  });
+
+  it('evicts multi-part splitNote groups atomically in capNotes so (2/3) is never orphaned', () => {
+    const longProtocol = Array.from({ length: 65 }, (_, i) => `Phase step ${i + 1} of the competition peaking protocol requires strict adherence.`).join(' ');
+    const parts = splitNote(longProtocol);
+    expect(parts.length).toBe(3);
+    const filler = Array.from({ length: MAX_NOTES - 1 }, (_, i) => `filler note ${i}`);
+    const capped = capNotes([`${PINNED_PREFIX}Weigh-in Dec 12`, ...parts, ...filler], MAX_NOTES);
+    expect(capped[0]).toContain('Weigh-in Dec 12');
+    expect(capped.some((n) => /\(\d+\/\d+\)$/.test(n))).toBe(false);
+  });
+
+  it('ranks exact matches first and expands clinical/fitness synonyms in searchMessages', () => {
+    const history: any[] = [
+      { role: 'user', text: 'My right shoulder was aching badly on flat bench last Tuesday', at: '2026-10-05T10:00:00Z' },
+      { role: 'assistant', text: 'Let us switch to neutral-grip dumbbell press for two weeks.', at: '2026-10-05T10:01:00Z' },
+      { role: 'user', text: 'Starting my weight cut: 2200 kcal deficit for 4 weeks', at: '2026-10-20T09:00:00Z' },
+    ];
+    // Synonym match: "rotator cuff" -> "shoulder", "pain" -> "aching"
+    const shoulderHits = searchMessages(history, 'rotator cuff pain');
+    expect(shoulderHits).toHaveLength(1);
+    expect(shoulderHits[0].text).toContain('right shoulder was aching');
+
+    // Synonym match: "weigh-in" -> "weight cut" / "deficit"
+    const cutHits = searchMessages(history, 'weigh-in');
+    expect(cutHits).toHaveLength(1);
+    expect(cutHits[0].text).toContain('weight cut');
+  });
+});
+

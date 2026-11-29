@@ -1,7 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db.js';
 import { isOnboardingTestAccount } from './featureFlags.js';
-
-const prisma = new PrismaClient();
 
 // ── Onboarding test accounts ─────────────────────────────────────────────────
 //
@@ -26,7 +24,9 @@ async function deleteOnboardingArtifacts(userId: string): Promise<void> {
   // so the diagnostic history goes with them.
   await prisma.session.deleteMany({ where: { userId } });
   await prisma.featureUsage.deleteMany({ where: { userId } });
+  await (prisma as any).agentMessage?.deleteMany?.({ where: { userId } });
   await prisma.agentConversation.deleteMany({ where: { userId } });
+  await (prisma as any).agentMemoryFact?.deleteMany?.({ where: { userId } });
   await prisma.agentMemory.deleteMany({ where: { userId } });
   await prisma.nutritionPlan.deleteMany({ where: { userId } });
   await prisma.adaptationProposal.deleteMany({ where: { userId } });

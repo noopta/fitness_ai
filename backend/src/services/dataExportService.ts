@@ -23,9 +23,7 @@
 //   - Missing relations degrade to an empty array rather than failing the whole
 //     export, so a model added on an unmigrated branch can't break the route.
 
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../db.js';
 
 /** Fields safe to return about the account holder. */
 const USER_EXPORT_SELECT = {
@@ -118,8 +116,8 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     sessions, snapshots, plans, workoutLogs, bodyWeightLogs, completedPrograms, formAnalyses,
     mealEntries, nutritionLogs, nutritionPlans, savedFoods, recipes,
     posts, comments, reactions, friendships, sentMessages,
-    diagnosticMessages, agentConversations, wellnessCheckins, activityLogs,
-    scheduleOverrides, adaptationProposals, diagnosticTurns, agentMemory, agentCards, agentChanges,
+    diagnosticMessages, agentConversations, agentMessages, wellnessCheckins, activityLogs,
+    scheduleOverrides, adaptationProposals, diagnosticTurns, agentMemory, agentMemoryFacts, agentCards, agentChanges,
     groupMemberships, groupMessages, partnerWorkoutsRaw, savedArticles, featureUsage, institutionMemberships,
     ptClientProfiles, ptIntakes, ptGoals, ptMeasurements, ptContraindications, ptNutritionTargets,
     ptPrograms, ptCheckIns, ptReports, ptBookings, ptClientPlans, ptNotes, ptProgressPhotos, ptProspects,
@@ -152,6 +150,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
 
     safeMany('diagnosticMessage', () => p.diagnosticMessage.findMany({ where: { session: { userId } } })),
     safeMany('agentConversation', () => p.agentConversation.findMany({ where: { userId } })),
+    safeMany('agentMessage', () => p.agentMessage.findMany({ where: { userId }, orderBy: [{ at: 'asc' }, { seq: 'asc' }] })),
     safeMany('wellnessCheckin', () => p.wellnessCheckin.findMany({ where: { userId } })),
     safeMany('activityLog', () => p.activityLog.findMany({ where: { userId } })),
 
@@ -159,6 +158,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     safeMany('adaptationProposal', () => p.adaptationProposal.findMany({ where: { userId } })),
     safeMany('diagnosticTurn', () => p.diagnosticTurn.findMany({ where: { session: { userId } } })),
     safeMany('agentMemory', () => p.agentMemory.findMany({ where: { userId } })),
+    safeMany('agentMemoryFact', () => p.agentMemoryFact.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } })),
     // What the coach showed and changed in chat, with each change's undo record.
     safeMany('agentCard', () => p.agentCard.findMany({
       where: { userId },
@@ -216,7 +216,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     },
     nutrition: { mealEntries, nutritionLogs, nutritionPlans, savedFoods, recipes },
     social: { posts, comments, reactions, friendships, sentMessages, groupMemberships, groupMessages, partnerWorkouts, institutionMemberships },
-    coaching: { diagnosticMessages, agentConversations, agentMemory, agentCards, agentChanges, wellnessCheckins, activityLogs, savedArticles, featureUsage },
+    coaching: { diagnosticMessages, agentConversations, agentMessages, agentMemory, agentMemoryFacts, agentCards, agentChanges, wellnessCheckins, activityLogs, savedArticles, featureUsage },
     heldByTrainers: {
       clientProfiles: ptClientProfiles, intakes: ptIntakes, goals: ptGoals, measurements: ptMeasurements,
       contraindications: ptContraindications, nutritionTargets: ptNutritionTargets, programs: ptPrograms,

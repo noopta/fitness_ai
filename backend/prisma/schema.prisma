@@ -150,10 +150,12 @@ model User {
   savedArticles            SavedArticle[]
   savedPosts               SavedPost[]
   agentMemory              AgentMemory?
+  agentMemoryFacts         AgentMemoryFact[]
   agentCards               AgentCard[]
   logFlags                 LogFlag[]
   agentChanges             AgentChange[]
   agentConversation        AgentConversation?
+  agentMessages            AgentMessage[]
   // Proactive coach (Oct 2026): open threads, reach-outs, chat photos, in-session flags.
   agentThreads             AgentThread[]
   proactiveEvents          ProactiveEvent[]
@@ -1172,6 +1174,54 @@ model AgentConversation {
   updatedAt    DateTime @updatedAt
   createdAt    DateTime @default(now())
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Phase 2 normalized append-only agent transcript rows. Eliminates 275 KB JSON
+// read-modify-write races between concurrent chat turns and proactive/form-check
+// drops, and keeps full multi-month chat history searchable by date + BM25 without
+// loading a monolithic JSON blob on every turn.
+model AgentMessage {
+  id           String   @id @default(uuid())
+  userId       String
+  seq          Int      @default(0)
+  role         String   // "user" | "assistant"
+  text         String
+  origin       String?  // "anakin" when initiated by Anakin
+  at           String   // ISO-8601 timestamp
+  cardsJson    String?  // JSON CardRef[]
+  receiptsJson String?  // JSON { verb, text }[]
+  photosJson   String?  // JSON string[]
+  videoJson    String?  // JSON { analysisId, lift, seconds }
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, at, seq])
+  @@index([userId, role])
+}
+
+// Phase 2 typed, temporally-valid agent memory facts. Replaces lossy flat string
+// append-only notes with categorized facts (goal, injury, diet, schedule, equipment,
+// preference, general) that reconcile contradictions via validUntil + supersededById
+// and keep multi-part notes grouped under groupId so capNotes never orphans chunks.
+model AgentMemoryFact {
+  id             String    @id @default(uuid())
+  userId         String
+  category       String    @default("general") // goal | injury | diet | schedule | equipment | preference | general
+  subject        String?   // canonical subject key for temporal supersession (e.g. "injury:left_knee", "goal:primary")
+  content        String
+  pinned         Boolean   @default(false)
+  flagged        Boolean   @default(false)
+  groupId        String?   // shared across splitNote() parts so eviction never orphans (2/3)
+  partIndex      Int       @default(0)
+  validFrom      DateTime  @default(now())
+  validUntil     DateTime?
+  supersededById String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, validUntil])
+  @@index([userId, category])
 }
 
 // ─── Group Chats (#4: social groupchats + Anakin accountability) ───────────
