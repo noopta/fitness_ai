@@ -42,6 +42,14 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
     NODE_ENV: 'development',
     BACKGROUND_JOBS: 'off',
     OUTBOUND_MESSAGING: 'off',
+    // Same host as prod (api.airthreads.ai/dev): its own session cookie, scoped
+    // to /dev, Secure + SameSite=None so the localhost web preview can sign in.
+    // nginx passes only this cookie to the dev API, never prod's liftoff_jwt.
+    AUTH_COOKIE_NAME: 'liftoff_jwt_dev',
+    AUTH_COOKIE_PATH: '/dev',
+    COOKIE_SECURE: '1',
+    // The scrubbed copy's media keys point nowhere real; never at prod's bucket.
+    GCP_MEDIA_BUCKET: '',
     PORT: String(port),
     HOST: '127.0.0.1',
     DATABASE_URL: 'file:./dev-sandbox.db', // relative to prisma/, like prod's file:./dev.db

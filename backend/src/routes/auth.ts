@@ -1,4 +1,5 @@
 import { Router, type Response } from 'express';
+import { authCookieName, authCookieOptions, authCookieBase } from '../config/authCookie.js';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { requestReset, resetPassword } from '../services/passwordResetService.js';
@@ -80,12 +81,10 @@ function tierForEmail(email: string | null | undefined): string {
 const EMAIL_VERIFICATION_ENABLED = process.env.EMAIL_VERIFICATION_ENABLED === 'true';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
-const COOKIE_OPTS = {
-  httpOnly: true,
-  secure: IS_PROD,
-  sameSite: (IS_PROD ? 'none' : 'lax') as 'none' | 'lax',
-  maxAge: 30 * 24 * 60 * 60 * 1000
-};
+// Name, path and Secure/SameSite come from config/authCookie.ts (dev has its own cookie).
+const AUTH_COOKIE = authCookieName();
+const COOKIE_OPTS = authCookieOptions();
+const COOKIE_CLEAR = authCookieBase();
 
 function issueToken(user: { id: string; email: string | null; tier: string; tokenVersion?: number | null }) {
   // A token is issued when session state may just have changed (sign-in, tier
@@ -195,7 +194,7 @@ router.post('/auth/reset-password', otpLimiter, async (req, res) => {
     invalidateAuthCache(r.userId);
     const user = await prisma.user.findUnique({ where: { id: r.userId }, select: { id: true, email: true, tier: true, tokenVersion: true } as any }) as any;
     const token = issueToken(user!);
-    res.cookie('liftoff_jwt', token, COOKIE_OPTS);
+    res.cookie(AUTH_COOKIE, token, COOKIE_OPTS);
     res.json({ ok: true, token });
   } catch (err: any) {
     if (err?.name === 'ZodError') return res.status(400).json({ error: 'Enter your email, the 6-digit code and a new password of 8+ characters.' });
@@ -317,7 +316,7 @@ router.post('/auth/register', registerLimiter, async (req, res) => {
       // Legacy fast-path: issue the JWT immediately, same shape the mobile
       // app already expects. No mail call, no risk of SendGrid quota stranding.
       const token = issueToken(user);
-      res.cookie('liftoff_jwt', token, COOKIE_OPTS);
+      res.cookie(AUTH_COOKIE, token, COOKIE_OPTS);
       scheduleWelcomeEmail(user.id);
       return res.json({
         user: { id: user.id, name: user.name, email: user.email, tier: user.tier },
@@ -389,7 +388,7 @@ router.post('/auth/verify-email', otpLimiter, async (req, res) => {
     });
 
     const token = issueToken(updated);
-    res.cookie('liftoff_jwt', token, COOKIE_OPTS);
+    res.cookie(AUTH_COOKIE, token, COOKIE_OPTS);
     scheduleWelcomeEmail(updated.id);
     sendAuthSMS(`✅ Verified: ${updated.name || 'User'} (${updated.email}) [${updated.tier}]`);
     posthog.capture({
@@ -496,7 +495,7 @@ router.post('/auth/login', authLimiter, async (req, res) => {
     await resetOnboardingTestAccount(user.id, user.email);
 
     const token = issueToken(user);
-    res.cookie('liftoff_jwt', token, COOKIE_OPTS);
+    res.cookie(AUTH_COOKIE, token, COOKIE_OPTS);
     scheduleWelcomeEmail(user.id);
     sendAuthSMS(`🔑 Axiom login: ${user.name || 'User'} (${user.email}) [${user.tier}]`);
     posthog.identify({
@@ -802,7 +801,7 @@ router.get('/auth/google/callback', async (req, res) => {
     await resetOnboardingTestAccount(user.id, user.email);
 
     const token = issueToken(user);
-    res.cookie('liftoff_jwt', token, COOKIE_OPTS);
+    res.cookie(AUTH_COOKIE, token, COOKIE_OPTS);
     scheduleWelcomeEmail(user.id);
     sendAuthSMS(`${isNewUser ? '🆕 New Google signup' : '🔑 Google login'}: ${user.name || 'User'} (${user.email || 'no email'}) [${user.tier}]`);
     posthog.identify({
@@ -920,7 +919,7 @@ router.post('/auth/apple', authLimiter, async (req, res) => {
     await resetOnboardingTestAccount(user.id, user.email);
 
     const token = issueToken(user);
-    res.cookie('liftoff_jwt', token, COOKIE_OPTS);
+    res.cookie(AUTH_COOKIE, token, COOKIE_OPTS);
     scheduleWelcomeEmail(user.id);
     sendAuthSMS(`${isNewUser ? '🆕 New Apple signup' : '🔑 Apple login'}: ${user.name || 'User'} (${user.email || 'no email'}) [${user.tier}]`);
     posthog.identify({
@@ -961,7 +960,7 @@ router.post('/auth/set-dob', requireAuth, async (req, res) => {
         if (current && !current.dateOfBirth) {
           const r = await deleteUserAccount(req.user!.id, 'underage');
           if (r.ok) {
-            res.clearCookie('liftoff_jwt', { httpOnly: true, secure: IS_PROD, sameSite: IS_PROD ? 'none' : 'lax' });
+            res.clearCookie(AUTH_COOKIE, COOKIE_CLEAR);
             return res.status(400).json({ error: ageError, reason: 'underage', accountDeleted: true });
           }
           console.error(`[set-dob] underage account ${req.user!.id} could not be deleted: ${r.error}`);
@@ -983,7 +982,7 @@ router.post('/auth/set-dob', requireAuth, async (req, res) => {
 
 // POST /api/auth/logout
 router.post('/auth/logout', (req, res) => {
-  res.clearCookie('liftoff_jwt', { httpOnly: true, secure: IS_PROD, sameSite: IS_PROD ? 'none' : 'lax' });
+  res.clearCookie(AUTH_COOKIE, COOKIE_CLEAR);
   res.json({ success: true });
 });
 
@@ -991,7 +990,7 @@ router.post('/auth/logout', (req, res) => {
 router.post('/auth/logout-all', requireAuth, async (req, res) => {
   try {
     await bumpTokenVersion(req.user!.id);
-    res.clearCookie('liftoff_jwt', { httpOnly: true, secure: IS_PROD, sameSite: IS_PROD ? 'none' : 'lax' });
+    res.clearCookie(AUTH_COOKIE, COOKIE_CLEAR);
     res.json({ success: true });
   } catch (err: any) {
     console.error('logout-all error:', err?.message ?? err);
@@ -1073,7 +1072,7 @@ router.get('/auth/me', requireAuth, async (req, res) => {
     }
     // Re-issue JWT so tier changes (e.g. Stripe upgrades) take effect immediately
     const freshToken = issueToken({ id: user.id, email: user.email, tier: user.tier, tokenVersion: user.tokenVersion });
-    res.cookie('liftoff_jwt', freshToken, COOKIE_OPTS);
+    res.cookie(AUTH_COOKIE, freshToken, COOKIE_OPTS);
 
     // Shape institution memberships for frontend consumption
     const institutions = (user as any).institutionMemberships.map((m: any) => ({
@@ -1641,7 +1640,7 @@ router.delete('/auth/account', requireAuth, async (req, res) => {
     const r = await deleteUserAccount(userId, 'user_request');
     if (!r.ok) return res.status(r.status).json({ error: r.error });
     // Clear the auth cookie
-    res.clearCookie('liftoff_jwt', { httpOnly: true, sameSite: 'none', secure: true });
+    res.clearCookie(AUTH_COOKIE, COOKIE_CLEAR);
     res.json({ success: true, warnings: r.warnings });
   } catch (err) {
     posthog.captureException(err, userId);

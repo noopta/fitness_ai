@@ -30,6 +30,30 @@ users' own training, nutrition and chat data are kept. See `backend/src/config/r
 The dev API is capped (700 MB, 60% of one CPU, lowest priority) so it can't
 starve prod.
 
+## Sessions on a shared host
+
+Dev is served from the same host as prod (`api.airthreads.ai/dev`), so it uses
+its own session cookie: `liftoff_jwt_dev`, path `/dev`, Secure + SameSite=None
+(`AUTH_COOKIE_NAME`, `AUTH_COOKIE_PATH`, `COOKIE_SECURE`; see
+`backend/src/config/authCookie.ts`). A dev login can't overwrite prod's
+`liftoff_jwt`, and the localhost web preview can sign in to the remote dev API.
+
+nginx also strips every other cookie from requests to `/dev/`, so prod's
+session cookie never reaches dev code or its logs. In the live
+`/etc/nginx/sites-enabled/fitness-ai`, the `location ^~ /dev/` block has
+`proxy_set_header Cookie $axiom_dev_cookie;`, and `conf.d/axiom-dev-cookie.conf`
+defines the map:
+
+```nginx
+map $http_cookie $axiom_dev_cookie {
+    default "";
+    "~(?:^|;\s*)(?<axiomdevjwt>liftoff_jwt_dev=[^;]+)" $axiomdevjwt;
+}
+```
+
+The dev env has no media bucket (`GCP_MEDIA_BUCKET` is blank), so photo
+storage is off there. The scrubbed copy's media keys point nowhere real.
+
 ## Log in
 
 One account exists with a password: `dev@axiom.local`. The password is in

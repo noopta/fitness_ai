@@ -3,6 +3,7 @@
 -- Keeps training, nutrition and chat data (what dev work needs) and removes
 -- what identifies, contacts, charges or authenticates a real person.
 -- `?` lines are optional: refresh.sh skips a rule whose table/column is absent.
+-- One statement per line: refresh.sh runs each non-comment line on its own.
 
 -- People: no real emails, names, logins, store or push identities.
 UPDATE User SET email = 'user-' || id || '@dev.invalid' WHERE email IS NOT NULL; -- full id: email is unique
@@ -48,7 +49,10 @@ UPDATE AffiliatePayout SET stripeTransferId = CASE WHEN stripeTransferId IS NOT 
 UPDATE PtStripeAccount SET stripeAccountId = 'dev_scrubbed_acct_' || rowid;
 UPDATE PtOffer SET stripeProductId = CASE WHEN stripeProductId IS NOT NULL THEN 'dev_scrubbed_prod_' || rowid END, stripePriceId = CASE WHEN stripePriceId IS NOT NULL THEN 'dev_scrubbed_price_' || rowid END;
 UPDATE PtClientPlan SET stripeCustomerId = CASE WHEN stripeCustomerId IS NOT NULL THEN 'dev_scrubbed_cus_' || rowid END, stripeSubscriptionId = CASE WHEN stripeSubscriptionId IS NOT NULL THEN 'dev_scrubbed_sub_' || rowid END, stripeCheckoutId = CASE WHEN stripeCheckoutId IS NOT NULL THEN 'dev_scrubbed_cs_' || rowid END;
-UPDATE PtPayment SET stripeId = CASE WHEN stripeId IS NOT NULL THEN 'dev_scrubbed_pay_' || rowid END;
+-- Stripe's hosted invoice link works without auth: null it with the id.
+UPDATE PtPayment SET stripeId = CASE WHEN stripeId IS NOT NULL THEN 'dev_scrubbed_pay_' || rowid END, hostedUrl = NULL;
+-- Chat photos (including private kinds: injury, bloodwork, body) keep no prod storage key.
+UPDATE ChatPhoto SET blobKey = 'dev-scrubbed/' || id;
 
 -- Wearable OAuth tokens are encrypted with prod's key; dev can't use them anyway.
 UPDATE WearableConnection SET tokensEnc = '';
