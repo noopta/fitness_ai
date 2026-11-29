@@ -48,12 +48,16 @@ while [ "\$#" -gt 0 ] && [ "\$1" != "-H" ]; do shift; done; shift
 exec "\$@"
 SH
 chmod +x "$T/fakebin/sudo"
-DS="DEPLOY_SUDO=$T/fakebin/sudo DEPLOY_CONF=$T/none"
+git init -q --bare "$T/mirror.git"
+DS="DEPLOY_SUDO=$T/fakebin/sudo DEPLOY_CONF=$T/none DEV_MIRROR=$T/mirror.git DEV_MIRROR_SOURCE=$T/remote.git"
+check "dev as user: no dev mirror is refused"  3 "no writable dev mirror"   $D DEPLOY_SUDO=$T/fakebin/sudo DEPLOY_CONF=$T/none DEV_MIRROR=$T/no-mirror.git DEV_RUN_AS=axiomdev SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
 check "dev as user: root is refused"           3 "separate unprivileged user" $D $DS DEV_RUN_AS=root SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
 check "dev as user: the deploy user is refused" 3 "separate unprivileged user" $D $DS DEV_RUN_AS="$(id -un)" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
 check "dev as user: a bad name is refused"     3 "not a user name"          $D $DS DEV_RUN_AS='x;id' SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
 check "dev as user: build runs via sudo -u"    1 "2/5 npm ci"               $D $DS DEV_RUN_AS=axiomdev DEV_REPO_DIR="$T/work" ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
 grep -q -- "-n -u axiomdev -H env AXIOM_DEV_CHILD=1" "$T/sudo.log" && echo "ok   dev as user: sudo -n -u axiomdev, script on stdin" || { echo "FAIL dev as user: sudo not called as expected: $(cat "$T/sudo.log")"; fail=1; }
+grep -q -- "DEPLOY_REMOTE=$T/mirror.git" "$T/sudo.log" && ! grep -q "ENTIRE_TOKEN" "$T/sudo.log" && echo "ok   dev as user: builds from the local mirror, no Entire credentials passed" || { echo "FAIL dev as user: child remote/credentials: $(cat "$T/sudo.log")"; fail=1; }
+[ "$(git -C "$T/mirror.git" rev-parse refs/heads/dev 2>/dev/null)" = "$SHA" ] && echo "ok   dev as user: the deploy user filled the mirror's dev branch" || { echo "FAIL dev as user: mirror dev ref missing"; fail=1; }
 out="$(env DEV_REPO_DIR="$T/work" $DS DEV_RUN_AS=axiomdev ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev 0000000" ENTIRE_TOKEN_FILE=/nonexistent bash "$HERE/deploy.sh" 2>&1)"; code=$?
 [ "$code" = 0 ] && [[ "$out" == *"skip: requested"* ]] && [[ "$out" != *"5/5"* ]] && echo "ok   dev as user: stale sha skipped, no restart" || { echo "FAIL dev as user: stale ($code): $out"; fail=1; }
 printf 'DEV_RUN_AS=root\n' > "$T/deploy.conf"; chmod 666 "$T/deploy.conf"
