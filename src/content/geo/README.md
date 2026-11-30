@@ -11,6 +11,7 @@ Front matter is optional; anything missing is derived.
 title: "Page title (also the <title>)"
 description: "One sentence for search results."
 slug: /url-path               # default: the file name, e.g. how-axiom-works.md → /how-axiom-works
+                              # a bare slug (no leading /), as Jam writes it, goes under /blog/: axiom-vs-fitbod → /blog/axiom-vs-fitbod
 last_checked: 2026-11-29      # shown as "Updated"; `date:` works too
 ---
 
