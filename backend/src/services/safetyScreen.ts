@@ -101,19 +101,40 @@ export function clearanceCheckText(s: Safety): string {
   return `Checking in on ${limb ? `the pain down your ${limb}` : 'what you flagged at sign-up'} — has a doctor or physio cleared you yet? If yes, tell me and I’ll move you to your full plan. If it’s changed or got worse, tell me that too — and if you notice any numbness that’s spreading, weakness, or bladder or bowel changes, get seen today.`;
 }
 
+/** True when the safety record describes radiating/nerve-root symptoms rather than a localized orthopedic injury. */
+function isRadiatingScreen(s: Safety): boolean {
+  const sc = s.screen;
+  const flagRadiating = s.flags.some((f) => /pain down|numbness|tingling|radiat/i.test(f));
+  if (sc?.origin === 'lower back' || sc?.origin === 'neck') return true;
+  if (sc?.numbness || sc?.weakness) return true;
+  if (sc?.origin === 'other') return flagRadiating;
+  if (sc?.limb === 'leg' || sc?.limb === 'arm' || sc?.limb === 'both') return true;
+  return flagRadiating;
+}
+
 /** Pure: hard training rules for what the screen found — the program respects these until cleared. */
 export function trainingRules(s: Safety): string[] {
   const sc = s.screen;
   const rules: string[] = [];
   if (s.status === 'urgent') return ['URGENT: they reported a sign that needs medical care today. No training advice or loading until they say a clinician has seen them. Tell them to go to urgent care or the ER now.'];
   if (s.status === 'cleared') return sc?.notes ? [`Cleared by a clinician; follow what they said: ${sc.notes}`] : [];
-  const back = sc?.origin === 'lower back' || (sc?.limb === 'leg' && sc?.origin !== 'neck');
-  const neck = sc?.origin === 'neck' || (sc?.limb === 'arm' && sc?.origin !== 'lower back');
+  const back = sc?.origin === 'lower back' || (sc?.limb === 'leg' && (!sc?.origin || sc?.origin === 'unsure'));
+  const neck = sc?.origin === 'neck' || (sc?.limb === 'arm' && (!sc?.origin || sc?.origin === 'unsure'));
   if (back) rules.push('Lower-back nerve symptoms: no loaded spinal flexion or heavy axial loading — no barbell back squat, conventional deadlift, good mornings, deep leg press that rounds the low back, sit-ups or loaded twists. Prefer supported, neutral-spine work (chest-supported rows, split squats to a box, hip thrusts/bridges if pain-free, machines with back support) and walking.');
   if (neck) rules.push('Neck/arm nerve symptoms: no overhead pressing, heavy shrugs or carries, upright rows, behind-the-neck work or anything that loads the head forward. Prefer supported upper-body work at chest height and below, light and pain-free.');
-  if (!back && !neck) rules.push('Not screened yet: keep every session light, supported and pain-free; no heavy spinal or overhead loading until the follow-up questions are answered.');
+  if (!back && !neck) {
+    if (sc?.origin === 'other' && sc?.notes) {
+      rules.push(`Localized injury / recovery (${sc.notes}): avoid loading the affected area beyond clinician-cleared limits; train unaffected regions safely.`);
+    } else {
+      rules.push('Not screened yet: keep every session light, supported and pain-free; no heavy spinal or overhead loading until the follow-up questions are answered.');
+    }
+  }
   if (sc?.numbness || sc?.weakness) rules.push('Numbness or weakness reported: keep loads light (RPE ≤ 6), stop any exercise that brings symptoms down the limb, and urge them to get it checked soon.');
-  rules.push('Any exercise that sends pain or tingling down the limb, or makes it spread, is stopped and swapped — never pushed through.');
+  if (isRadiatingScreen(s)) {
+    rules.push('Any exercise that sends pain or tingling down the limb, or makes it spread, is stopped and swapped — never pushed through.');
+  } else {
+    rules.push('Stop any exercise that causes sharp pain, swelling, or instability in the injured area and check with your clinician.');
+  }
   return rules;
 }
 
@@ -134,9 +155,15 @@ export function safetyContextLine(s: Safety | null | undefined, now = Date.now()
 
 const sc = (x: SafetyScreen) => [x.limb && x.limb !== 'none' ? `${x.side ? `${x.side} ` : ''}${x.limb}` : null, x.origin ? `from the ${x.origin}` : null, x.numbness ? 'numbness' : null, x.weakness ? 'weakness' : null, x.notes].filter(Boolean).join(', ') || 'answered';
 
-/** Pure: a specific injury line for the program ("Radiating pain down the left leg from the lower back, numbness"). */
+/** Pure: a specific injury line for the program ("Radiating pain down the left leg from the lower back, numbness", or the localized note for non-radiating injuries). */
 export function injuryLine(s: Safety): string {
   const x = s.screen;
+  const clearance = s.status === 'cleared' ? 'cleared by a clinician' : 'not yet cleared by a clinician';
   if (!x || !x.limb || x.limb === 'none') return s.flags.join('; ');
-  return `Radiating pain down the ${x.side && x.side !== 'both' ? `${x.side} ` : ''}${x.limb === 'both' ? 'leg and arm' : x.limb}${x.origin && x.origin !== 'unsure' ? ` from the ${x.origin}` : ''}${x.numbness ? ', numbness' : ''}${x.weakness ? ', weakness' : ''} — ${s.status === 'cleared' ? 'cleared by a clinician' : 'not yet cleared by a clinician'}`;
+  if (!isRadiatingScreen(s)) {
+    const desc = (x.notes || s.flags.filter((f) => f !== 'Reported in chat').join('; ')).trim();
+    if (desc) return `${desc} — ${clearance}`;
+    return `${x.side && x.side !== 'both' ? `${x.side} ` : ''}${x.limb === 'both' ? 'leg and arm' : x.limb} injury — ${clearance}`;
+  }
+  return `Radiating pain down the ${x.side && x.side !== 'both' ? `${x.side} ` : ''}${x.limb === 'both' ? 'leg and arm' : x.limb}${x.origin && x.origin !== 'unsure' ? ` from the ${x.origin}` : ''}${x.numbness ? ', numbness' : ''}${x.weakness ? ', weakness' : ''} — ${clearance}`;
 }

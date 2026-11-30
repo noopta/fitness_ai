@@ -107,7 +107,7 @@ export function isParallelizableRead(tool: AgentTool | undefined): boolean {
   return Boolean(tool && tool.kind === 'read' && tool.name !== 'delegate_task');
 }
 
-export const MAX_TOOL_RESULT_CHARS = 16_000;
+export const MAX_TOOL_RESULT_CHARS = 12_000;
 
 /**
  * Bound serialized `tool_result` JSON payloads so oversized read outputs don't
