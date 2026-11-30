@@ -46,6 +46,12 @@ describe('parsePage', () => {
   it('isPageFile skips READMEs and _drafts', () => {
     expect(['how-axiom-works.md', 'README.md', 'readme.markdown', '_draft.md', 'notes.txt'].filter(isPageFile)).toEqual(['how-axiom-works.md']);
   });
+  it('a bare slug (as Jam writes it) publishes under /blog/', () => {
+    const p = parsePage('---\ntitle: "Axiom vs Fitbod"\ndescription: "x"\nslug: "axiom-vs-fitbod"\n---\nBody', 'axiom-vs-fitbod.md');
+    expect(p.meta.slug).toBe('/blog/axiom-vs-fitbod');
+    expect(() => parsePage('---\ntitle: x\ndescription: y\nslug: "../etc"\n---\n')).toThrow(/slug/);
+  });
+
   it('slugFromFile makes a clean path', () => {
     expect(slugFromFile('src/content/geo/How Axiom Works!.md')).toBe('/how-axiom-works');
   });
