@@ -10,21 +10,9 @@
 // The existing 5-pill stats row still sits below the hero grid — handoff calls
 // it `HeroStatsRow` and keeps it unchanged. We pass that in as `statsRow`.
 
-import { Link } from "wouter";
 import { motion } from "framer-motion";
-import { ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useAuth } from "@/context/AuthContext";
-import { WebAnalytics } from "@/lib/analytics";
-import { AppStoreBadge } from "./AppStoreBadge";
-
-/**
- * Country-neutral App Store URL — Apple redirects to the user's storefront
- * automatically. The country-prefixed form
- * (https://apps.apple.com/us/app/axiom-ai-personal-trainer/id6761032954) would
- * pin every visitor to the US store.
- */
-const APPLE_APP_STORE_URL = "https://apps.apple.com/app/id6761032954";
+import { StoreBadges } from "./AppStoreBadge";
+import { AppQR } from "./AppQR";
 
 interface Props {
   /** Existing HeroStatsRow (the 5 stat pills) — rendered below the grid, unchanged from v1. */
@@ -93,7 +81,6 @@ function PhoneImageFrame({ src, width = 300, alt }: { src: string; width?: numbe
 }
 
 export function HeroV2({ statsRow }: Props) {
-  const { user } = useAuth();
   return (
     <section className="pt-14 pb-16 sm:pt-20 sm:pb-24 overflow-hidden">
       <div className="container-tight">
@@ -111,7 +98,8 @@ export function HeroV2({ statsRow }: Props) {
               className="max-w-xl mx-auto md:mx-0 text-center md:text-left"
             >
               <div className="inline-flex items-center gap-2 rounded-full border bg-muted/50 px-4 py-1.5 text-xs font-medium text-muted-foreground">
-                Every feature, explained
+                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: "#A51C30" }} />
+                Now on iPhone · Android coming soon
               </div>
               <h1
                 className="font-bold mt-5"
@@ -137,33 +125,14 @@ export function HeroV2({ statsRow }: Props) {
                 Axiom tracks your training and nutrition as a system, building deep profiles our AI uses to proactively spot weakpoints, adapt your program, and push you toward your genetic potential.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-3 justify-center md:justify-start mt-6">
-                <Button
-                  size="lg"
-                  className="rounded-xl text-base font-semibold px-7"
-                  asChild
-                  onClick={() => WebAnalytics.ctaClicked(user ? "Start your intake" : "Try It Free", "hero")}
-                >
-                  <Link href={user ? "/coach" : "/register"}>
-                    {user ? "Start your intake" : "Try It Free"}
-                    <ChevronRight className="ml-1 h-4 w-4" />
-                  </Link>
-                </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="rounded-xl text-base px-7"
-                  asChild
-                  onClick={() => WebAnalytics.pricingViewed()}
-                >
-                  <Link href="/pricing">See Pricing</Link>
-                </Button>
+              {/* App-only acquisition: the store badges are the primary CTA. */}
+              <div className="flex flex-wrap items-center gap-4 justify-center md:justify-start mt-7">
+                <StoreBadges placement="hero" size="lg" className="justify-center md:justify-start" />
+                <AppQR size={84} caption="Scan with your iPhone camera" />
               </div>
-
-              <div className="flex flex-wrap gap-2.5 justify-center md:justify-start mt-5">
-                <AppStoreBadge store="apple" href={APPLE_APP_STORE_URL} />
-                <AppStoreBadge store="google" comingSoon />
-              </div>
+              <p className="text-muted-foreground mt-3" style={{ fontSize: 13 }}>
+                Free to download. Sign up and sign in happen in the app.
+              </p>
 
               <div className="hidden sm:block">
                 <HeroSocialProofStack />

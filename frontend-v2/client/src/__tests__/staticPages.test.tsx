@@ -85,7 +85,8 @@ describe('renderPage', () => {
     expect(html).toContain('<a href="https://example.com/x" rel="noopener">');
   });
   it('links home, the reference pages and sign-up', () => {
-    for (const href of ['/', '/how-axiom-works', '/nutrition-profiling', '/pricing', '/register']) expect(html).toContain(`href="${href}"`);
+    for (const href of ['/', '/how-axiom-works', '/nutrition-profiling', '/pricing', 'https://apps.apple.com/app/id6761032954']) expect(html).toContain(`href="${href}"`);
+    expect(html).not.toContain('href="/register"');
   });
   it('anchor() matches GitHub-style ids', () => {
     expect(anchor('How long does it take to set up an AI strength program?')).toBe('how-long-does-it-take-to-set-up-an-ai-strength-program');

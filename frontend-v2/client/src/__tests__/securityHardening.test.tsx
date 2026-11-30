@@ -224,7 +224,8 @@ describe('SiteFooter', () => {
     const { container } = render(<SiteFooter />);
     const health = container.querySelector('a[href="/health-data"]')!;
     expect(health.textContent).toBe('Consumer Health Data Privacy Policy');
-    for (const href of ['/privacy', '/terms', '/accessibility']) {
+    // Delete-account stays reachable without a web session (app-only sign-in; legal + store requirement).
+    for (const href of ['/privacy', '/terms', '/accessibility', '/delete-account']) {
       expect(container.querySelector(`a[href="${href}"]`)).not.toBeNull();
     }
   });

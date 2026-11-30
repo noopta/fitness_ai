@@ -14,6 +14,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 export const SITE_URL = 'https://axiomtraining.io';
+/** Static pages are plain HTML (no app bundle), so the store link is repeated here, not imported from lib/appLinks. */
+export const APP_STORE_URL = 'https://apps.apple.com/app/id6761032954';
 
 export interface PageMeta { title: string; description: string; slug: string; last_checked?: string }
 export interface Page { meta: PageMeta; body: string }
@@ -159,7 +161,7 @@ export function renderPage(page: Page, site = SITE_URL): string {
 <style>${CSS}</style>
 </head>
 <body>
-<header class="site"><div class="wrap"><a class="brand" href="/">Axiom</a><nav>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</nav><a class="cta" href="/register">Start free</a></div></header>
+<header class="site"><div class="wrap"><a class="brand" href="/">Axiom</a><nav>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</nav><a class="cta" href="${APP_STORE_URL}" target="_blank" rel="noopener">Get the app</a></div></header>
 <main><div class="wrap">
 ${meta.last_checked ? `<p class="meta">Updated ${esc(meta.last_checked)}</p>\n` : ''}${renderBody(page.body)}
 </div></main>

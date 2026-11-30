@@ -84,6 +84,7 @@ describe('pricing: "Have a referral code?"', () => {
   });
 
   it('unknown code → "Code not recognised", nothing stored', async () => {
+    auth.user = { id: 'u1', tier: 'free', name: 'A', email: 'a@x.co' };   // web checkout is for signed-in users only
     render(<Pricing />);
     fireEvent.click(screen.getByTestId('referral-toggle'));
     fireEvent.change(screen.getByTestId('referral-input'), { target: { value: 'nope99' } });
@@ -94,6 +95,7 @@ describe('pricing: "Have a referral code?"', () => {
   });
 
   it('shows a stored code (from a ?ref= link) with a remove link that clears it', async () => {
+    auth.user = { id: 'u1', tier: 'free', name: 'A', email: 'a@x.co' };   // web checkout is for signed-in users only
     localStorage.setItem(REFERRAL_STORAGE_KEY, 'SAEED10');
     render(<Pricing />);
     const applied = await screen.findByTestId('referral-applied');
@@ -104,10 +106,22 @@ describe('pricing: "Have a referral code?"', () => {
   });
 
   it('a stale stored code that no longer validates is dropped', async () => {
+    auth.user = { id: 'u1', tier: 'free', name: 'A', email: 'a@x.co' };   // web checkout is for signed-in users only
     localStorage.setItem(REFERRAL_STORAGE_KEY, 'OLDCODE');
     render(<Pricing />);
     expect((await screen.findByTestId('referral-error')).textContent).toBe('Code OLDCODE not recognised');
     expect(localStorage.getItem(REFERRAL_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('pricing: signed out (app-only acquisition)', () => {
+  it('sends visitors to the App Store, says subscriptions live in the app, and shows no web checkout', () => {
+    render(<Pricing />);
+    expect(screen.getByRole('link', { name: /get the app to go pro/i })).toHaveAttribute('href', 'https://apps.apple.com/app/id6761032954');
+    expect(screen.getByRole('link', { name: /get the free app/i })).toHaveAttribute('href', 'https://apps.apple.com/app/id6761032954');
+    expect(screen.getByTestId('subscriptions-in-app').textContent).toMatch(/subscriptions are managed in the app/i);
+    expect(screen.queryByTestId('referral-toggle')).toBeNull();
+    expect(screen.queryByText(/sign in to upgrade/i)).toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Navbar } from "@/components/Navbar";
 import { SEO } from "@/components/SEO";
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 // Wilks coefficients
 const WILKS_MALE   = [-216.0475144, 16.2606339, -0.002388645, -0.00113732, 7.01863e-6, -1.291e-8];
@@ -207,9 +208,7 @@ export default function WilksCalculatorPage() {
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
               Axiom diagnoses the exact weak link limiting each of your lifts and builds a targeted program to address it.
             </p>
-            <Button asChild className="bg-background text-foreground hover:bg-background/90 font-semibold">
-              <Link href="/register">Get my free lift diagnostic <ArrowRight size={14} className="ml-1" /></Link>
-            </Button>
+            <GetAppLink placement="tools" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
 
           <div className="prose prose-sm max-w-none">

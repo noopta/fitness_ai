@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Navbar } from "@/components/Navbar";
 import { SEO } from "@/components/SEO";
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 export interface FixPageConfig {
   slug: string;
@@ -129,9 +130,7 @@ export function FixPage({ config }: { config: FixPageConfig }) {
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
               Axiom analyzes your working weights and accessory lifts to pinpoint the specific muscle or movement phase holding you back — then builds a targeted program to fix it.
             </p>
-            <Button asChild className="bg-background text-foreground hover:bg-background/90 font-semibold">
-              <Link href="/register">Start my free diagnostic <ArrowRight size={14} className="ml-1" /></Link>
-            </Button>
+            <GetAppLink placement="fix" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
 
           {/* FAQ */}
