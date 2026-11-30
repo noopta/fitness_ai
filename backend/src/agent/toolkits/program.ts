@@ -50,6 +50,10 @@ defineOp({
     // unless the change was explicitly a goal change.
     const program = cur.goal && next.goal !== cur.goal && !args.goalChange ? { ...next, goal: cur.goal } : next;
     await prisma.user.update({ where: { id: userId }, data: { savedProgram: JSON.stringify(program) } });
+    if (args.clearFutureOverrides) {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      await prisma.scheduleOverride.deleteMany({ where: { userId, date: { gte: today } } }).catch(() => {});
+    }
     invalidateProgram(userId);
     return { inverse: { op: 'program.set_raw', args: { savedProgram: prev.savedProgram } }, summary: String(args.summary ?? 'Program updated') };
   },
@@ -160,7 +164,94 @@ type EditOp =
   | { type: 'set_target'; day?: string; exercise: string; targetWeightKg: number }
   | { type: 'add_day'; day: string; focus?: string; exercises?: Array<{ exercise: string; sets?: number | string; reps?: string; intensity?: string }>; copyFrom?: string; after?: string }
   | { type: 'remove_day'; day: string }
-  | { type: 'set_days_per_week'; daysPerWeek: number };
+  | { type: 'set_days_per_week'; daysPerWeek: number }
+  | { type: 'set_training_weekdays'; weekdays: string[] };
+
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const WEEKDAY_MAP: Record<string, number> = {
+  sun: 0, sunday: 0,
+  mon: 1, monday: 1,
+  tue: 2, tues: 2, tuesday: 2,
+  wed: 3, weds: 3, wednesday: 3,
+  thu: 4, thur: 4, thurs: 4, thursday: 4,
+  fri: 5, friday: 5,
+  sat: 6, saturday: 6,
+};
+
+function startDowEst(programStartDate: Date | null | undefined): number {
+  const d = programStartDate ? new Date(programStartDate) : new Date();
+  const ymd = d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  return new Date(`${ymd}T12:00:00Z`).getUTCDay();
+}
+
+/** Pure: convert user weekday names (e.g. ["Friday", "Saturday", "Sunday"]) into programStartDate-relative weekSlots (0..6). */
+export function weekdaysToWeekSlots(weekdays: string[], programStartDate?: Date | null): { slots: number[]; labels: string[] } {
+  const startDow = startDowEst(programStartDate);
+  const seen = new Set<number>();
+  const dows: number[] = [];
+  for (const raw of weekdays) {
+    const key = String(raw ?? '').trim().toLowerCase().replace(/[^a-z]/g, '');
+    const dow = WEEKDAY_MAP[key];
+    if (dow === undefined) throw new Error(`Unrecognized weekday "${raw}". Use Monday–Sunday.`);
+    if (!seen.has(dow)) {
+      seen.add(dow);
+      dows.push(dow);
+    }
+  }
+  if (!dows.length) throw new Error('Specify at least one weekday (e.g. Friday, Saturday, Sunday).');
+  // Preserve chronological order within a standard Mon..Sun week (Mon=1..Sat=6, Sun=7)
+  dows.sort((a, b) => ((a === 0 ? 7 : a) - (b === 0 ? 7 : b)));
+  return {
+    slots: dows.map((dow) => ((dow - startDow) % 7 + 7) % 7),
+    labels: dows.map((dow) => WEEKDAY_NAMES[dow]),
+  };
+}
+
+/** Pure: convert weekSlots (or default 0..count-1) back to human weekday labels (e.g. ["Mon", "Wed", "Fri"]). */
+export function weekSlotsToWeekdays(weekSlots: unknown, programStartDate: Date | null | undefined, count: number): string[] {
+  const startDow = startDowEst(programStartDate);
+  const slots = Array.isArray(weekSlots) && weekSlots.length === count && weekSlots.every((x) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 7)
+    ? (weekSlots as number[])
+    : Array.from({ length: Math.min(7, count) }, (_, i) => i);
+  return slots.map((s) => WEEKDAY_NAMES[(startDow + s) % 7]);
+}
+
+/** Pure: apply one or more { sourceDate, date } straight moves onto a week snapshot so batch swaps never collide. */
+export function applyBatchMoves(
+  weekDays: any[],
+  moves: Array<{ sourceDate: string; date: string }>,
+  opts: { today?: string; loggedDates?: Set<string> } = {},
+): { proposedWeek: any[]; movedNames: string[]; summary: string; rationale: string } {
+  if (!moves.length) throw new Error('Provide at least one move.');
+  const today = opts.today ?? '';
+  const logged = opts.loggedDates ?? new Set<string>();
+  const working = weekDays.map((d) => ({ ...d, session: d.session ? { ...d.session } : null, locked: Boolean(d.isLogged || logged.has(d.date) || (today && d.date < today)) }));
+  const byDate = new Map<string, any>(working.map((d) => [d.date, d]));
+  const movedNames: string[] = [];
+
+  for (const m of moves) {
+    if (m.sourceDate === m.date) continue;
+    const src = byDate.get(m.sourceDate);
+    const dst = byDate.get(m.date);
+    if (!src) throw new Error(`Source date ${m.sourceDate} is outside the current schedule window.`);
+    if (!dst) throw new Error(`Target date ${m.date} is outside the current schedule window.`);
+    if (src.locked) throw new Error(`${m.sourceDate} is already in the past or logged.`);
+    if (dst.locked) throw new Error(`${m.date} is already in the past or logged.`);
+    if (!src.session) throw new Error(`${m.sourceDate} has no workout to move.`);
+    const moving = src.session;
+    const displaced = dst.session;
+    dst.session = moving;
+    src.session = displaced ?? null;
+    movedNames.push(`${moving.day ?? moving.name ?? 'Session'} → ${dayLabel(m.date)}`);
+  }
+  if (!movedNames.length) throw new Error('No sessions were moved.');
+  return {
+    proposedWeek: working,
+    movedNames,
+    summary: movedNames.length === 1 ? `Move ${movedNames[0]}` : `Move ${movedNames.length} sessions (${movedNames.join(', ')})`,
+    rationale: `Updated ${plural(movedNames.length, 'session')} in one schedule change: ${movedNames.join('; ')}.`,
+  };
+}
 
 function norm(s: string) { return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
 function findDay(phase: any, label: string): any | null {
@@ -189,14 +280,35 @@ const hasExactSomewhere = (phase: any, name: string) => (phase?.trainingDays ?? 
 const fmtKg = (kg: number) => String(Math.round(kg * 10) / 10);
 
 /** Apply edit ops to the current phase (or all phases) of a program copy. Returns the copy and diff rows. */
-export function applyProgramEdits(program: any, edits: EditOp[], opts: { phaseIndex: number; allPhases?: boolean }): { program: any; diff: { key: string; from?: string; to: string; removed?: boolean }[] } {
+export function applyProgramEdits(program: any, edits: EditOp[], opts: { phaseIndex: number; allPhases?: boolean; programStartDate?: Date | null }): { program: any; diff: { key: string; from?: string; to: string; removed?: boolean }[] } {
   const p = JSON.parse(JSON.stringify(program));
   const diff: { key: string; from?: string; to: string; removed?: boolean }[] = [];
   const phases = opts.allPhases ? p.phases.map((_: any, i: number) => i) : [Math.min(opts.phaseIndex, p.phases.length - 1)];
   for (const e of edits) {
-    // Day-level edits (add / remove a training day, days per week) change
-    // the week's shape: the schedule maps trainingDays[i] to the i-th
-    // training day of the week, so daysPerWeek follows the day count.
+    // Day-level edits (add / remove a training day, days per week, recurring weekdays) change
+    // the week's shape: the schedule maps trainingDays[i] to weekSlots[i].
+    if (e.type === 'set_training_weekdays') {
+      const { slots, labels } = weekdaysToWeekSlots(e.weekdays, opts.programStartDate);
+      const beforeLabels = weekSlotsToWeekdays(p.phases[phases[0]]?.weekSlots, opts.programStartDate, (p.phases[phases[0]]?.trainingDays ?? []).length);
+      for (const pi of phases) {
+        const phase = p.phases[pi];
+        const days: any[] = phase.trainingDays ?? (phase.trainingDays = []);
+        if (slots.length < days.length) {
+          days.splice(slots.length);
+        } else if (slots.length > days.length && days.length > 0) {
+          const origLen = days.length;
+          for (let i = origLen; i < slots.length; i++) {
+            const src = days[(i - origLen) % origLen];
+            const label = `${String(src.day ?? `Day ${i + 1}`).split(/[—–·]/)[0].trim()} (repeat)`;
+            days.push({ ...JSON.parse(JSON.stringify(src)), day: days.some((d) => d.day === label) ? `${label} ${i + 1}` : label });
+          }
+        }
+        phase.weekSlots = [...slots];
+      }
+      p.daysPerWeek = slots.length;
+      diff.push({ key: 'Training days', from: beforeLabels.join(', ') || `${p.daysPerWeek} days`, to: labels.join(', ') });
+      continue;
+    }
     if (e.type === 'add_day' || e.type === 'remove_day' || e.type === 'set_days_per_week') {
       applyDayEdit(p, e, phases, diff);
       continue;
@@ -460,18 +572,43 @@ export const PROGRAM_TOOLS = [
   }),
   tool({
     name: 'read_program', kind: 'read', core: true, fn: 'PRG-01',
-    description: 'Read the user’s saved training program: goal, phases (name, weeks, rationale), each training day with its exercises (sets, reps, intensity, notes), and where they are in it. Use for "show my program", "what’s in phase 2", "what’s on upper day".',
-    input_schema: schema({ phase: { type: 'number', description: 'Phase number to focus on (1-based). Omit for the current phase.' } }),
+    description: 'Read the user’s saved training program: goal, phases (name, weeks, rationale), current training weekdays, each training day with its exercises (sets, reps, intensity), and where they are in it. Pass detail: "full" only if you need complete exercise coaching notes.',
+    input_schema: schema({
+      phase: { type: 'number', description: 'Phase number to focus on (1-based). Omit for the current phase.' },
+      detail: { type: 'string', enum: ['summary', 'full'], description: 'Default "summary" keeps payloads compact; use "full" only when full coaching notes are needed.' },
+    }),
     receipt: () => ({ verb: 'Read', text: 'Program' }),
     execute: async (input, userId) => {
-      const program = await loadProgram(userId);
+      const u = await prisma.user.findUnique({ where: { id: userId }, select: { savedProgram: true, programStartDate: true } });
+      const program = parseJson<any>(u?.savedProgram, null);
       if (!program) return { empty: true };
       const sched: any = await getCurrentWeekSchedule(userId).catch(() => null);
       const cur = await currentPhaseIndex(userId, program);
       const focus = numOr(input.phase) != null ? Math.max(0, Math.min(program.phases.length - 1, numOr(input.phase)! - 1)) : cur;
+      const full = input.detail === 'full';
       return {
         goal: program.goal, durationWeeks: program.durationWeeks, weekNumber: sched?.weekNumber ?? null, currentPhase: cur + 1,
-        phases: program.phases.map((ph: any, i: number) => ({ number: i + 1, name: ph.phaseName, weeks: ph.durationWeeks, weeksLabel: ph.weeksLabel, rationale: ph.rationale, ...(i === focus ? { trainingDays: ph.trainingDays?.map((d: any) => ({ day: d.day, focus: d.focus, exercises: (d.exercises ?? []).map((e: any) => ({ exercise: exName(e), sets: e.sets, reps: e.reps, intensity: e.intensity, notes: e.notes })) })) } : {}) })),
+        phases: program.phases.map((ph: any, i: number) => ({
+          number: i + 1,
+          name: ph.phaseName,
+          weeks: ph.durationWeeks,
+          weeksLabel: ph.weeksLabel,
+          ...(full || i === focus ? { rationale: typeof ph.rationale === 'string' && !full ? ph.rationale.slice(0, 180) : ph.rationale } : {}),
+          ...(i === focus ? {
+            trainingWeekdays: weekSlotsToWeekdays(ph.weekSlots, u?.programStartDate, (ph.trainingDays ?? []).length),
+            trainingDays: ph.trainingDays?.map((d: any) => ({
+              day: d.day,
+              focus: d.focus,
+              exercises: (d.exercises ?? []).map((e: any) => ({
+                exercise: exName(e),
+                sets: e.sets,
+                reps: e.reps,
+                intensity: e.intensity,
+                ...(full && e.notes ? { notes: e.notes } : e.notes ? { notes: String(e.notes).slice(0, 90) } : {}),
+              })),
+            })),
+          } : {}),
+        })),
         focusPhase: focus + 1,
       };
     },
@@ -530,21 +667,47 @@ export const PROGRAM_TOOLS = [
   }),
   tool({
     name: 'propose_workout_swap', kind: 'propose', core: true, fn: 'SCH-02',
-    description: "Propose moving a session to another day, either way. Earlier (sourceDate after date): the session is pulled into date and the rest of the week is rebalanced for recovery. Moves can reach into next week (e.g. Saturday's session to Sunday) — those are straight moves, nothing else is rebalanced. Later (sourceDate before date, e.g. \"can't train today, do it tomorrow\": sourceDate = today, date = tomorrow): the session moves to date, date's own session (if any) takes sourceDate, otherwise sourceDate becomes a rest day. Read the week first. The user taps Apply on the week card; nothing changes until then. Describe the move the card shows — don't add changes it doesn't make.",
-    input_schema: schema({ sourceDate: { type: 'string', description: 'YYYY-MM-DD whose session moves.' }, date: { type: 'string', description: 'YYYY-MM-DD day it moves to. Default today.' } }, ['sourceDate']),
+    description: "Propose moving one or more sessions to other days within this week (or into next week). For a single move, pass sourceDate and date. For MULTIPLE moves in the same week (e.g. moving Monday→Friday AND Wednesday→Sunday), pass moves: [{ sourceDate, date }, ...] in ONE call so all changes appear on a single week card — NEVER call propose_workout_swap twice in the same turn. For permanent recurring weekday changes ('only Fri/Sat/Sun work for me'), use propose_program_edit with set_training_weekdays instead. Read the week first. The user taps Apply on the week card; nothing changes until then.",
+    input_schema: schema({
+      sourceDate: { type: 'string', description: 'YYYY-MM-DD whose session moves (single move).' },
+      date: { type: 'string', description: 'YYYY-MM-DD day it moves to. Default today (single move).' },
+      moves: {
+        type: 'array',
+        description: 'Batch of { sourceDate, date } moves to apply together on one week card.',
+        items: { type: 'object', properties: { sourceDate: { type: 'string' }, date: { type: 'string' } }, required: ['sourceDate', 'date'] },
+      },
+    }),
     receipt: () => ({ verb: 'Proposed', text: 'Session move' }),
     execute: async (input, userId) => {
       const s: any = await getCurrentWeekSchedule(userId);
-      const date = str(input.date) || s.today;
+      const rawMoves = Array.isArray(input.moves) ? (input.moves as Array<{ sourceDate?: string; date?: string }>).filter((m) => str(m?.sourceDate) && str(m?.date)) : [];
+      if (rawMoves.length >= 2) {
+        const moves = rawMoves.map((m) => ({ sourceDate: str(m.sourceDate), date: str(m.date) }));
+        const { proposedWeek, summary, rationale, movedNames } = applyBatchMoves(s.weekDays ?? [], moves, { today: s.today });
+        return {
+          _proposal: true,
+          kind: 'workout_swap',
+          proposedWeek,
+          rationale,
+          sourceDate: moves[0].sourceDate,
+          chosenSessionName: movedNames.join(', '),
+          summary,
+          weekDays: s.weekDays ?? [],
+          label: 'Proposed · this week',
+        };
+      }
+      const sourceDate = rawMoves.length === 1 ? str(rawMoves[0].sourceDate) : str(input.sourceDate);
+      const date = (rawMoves.length === 1 ? str(rawMoves[0].date) : str(input.date)) || s.today;
+      if (!sourceDate) return { error: 'Specify sourceDate (or moves) to move a session.' };
       try {
-        const { proposedWeek, rationale, chosenSessionName, beforeWeek } = await buildSwapProposal(userId, date, str(input.sourceDate));
+        const { proposedWeek, rationale, chosenSessionName, beforeWeek } = await buildSwapProposal(userId, date, sourceDate);
         // A move into next week shows the 7 days from the earlier of the two, so both ends are on the card.
         const before: any[] = beforeWeek ?? s.weekDays;
-        const first = [str(input.sourceDate), date].sort()[0];
+        const first = [sourceDate, date].sort()[0];
         const start = before.length > 7 ? Math.max(0, Math.min(before.length - 7, before.findIndex((d: any) => d.date === first))) : 0;
         const shown = before.slice(start, start + 7);
         const isThisWeek = shown[0]?.date === s.weekDays?.[0]?.date;
-        return { _proposal: true, kind: 'workout_swap', proposedWeek, rationale, sourceDate: str(input.sourceDate), chosenSessionName, summary: `Move ${chosenSessionName} to ${dayLabel(date)}`, weekDays: shown, label: isThisWeek ? 'Proposed · this week' : 'Proposed · next 7 days' };
+        return { _proposal: true, kind: 'workout_swap', proposedWeek, rationale, sourceDate, chosenSessionName, summary: `Move ${chosenSessionName} to ${dayLabel(date)}`, weekDays: shown, label: isThisWeek ? 'Proposed · this week' : 'Proposed · next 7 days' };
       } catch (err) {
         if (err instanceof SwapProposalError) return { error: err.message };
         throw err;
@@ -609,26 +772,31 @@ export const PROGRAM_TOOLS = [
   }),
   tool({
     name: 'propose_program_edit', kind: 'propose', core: true, fn: 'PRG-05',
-    description: 'Propose program edits the user asked for. edits = list of: set_scheme {day, exercise, sets?, reps?, intensity?}; add {day, exercise, sets, reps, intensity?, after?}; remove {day, exercise}; reorder {day, order:[names]}; focus {day, focus}; set_target {exercise, day?, targetWeight (user unit)}; add_day {day (new label), focus?, exercises?:[{exercise, sets, reps, intensity?}], copyFrom? (existing day), after?}; remove_day {day}; set_days_per_week {daysPerWeek} (fewer drops days from the end of the week, more repeats existing days — use add_day for new content). Applies to the current phase unless allPhases (use allPhases for day changes so every phase keeps the same week). Use exact day labels and exercise names from read_schedule_week or read_program. Keep the goal; change as little as possible.',
+    description: 'Propose program edits the user asked for. edits = list of: set_scheme {day, exercise, sets?, reps?, intensity?}; add {day, exercise, sets, reps, intensity?, after?}; remove {day, exercise}; reorder {day, order:[names]}; focus {day, focus}; set_target {exercise, day?, targetWeight (user unit)}; add_day {day (new label), focus?, exercises?:[{exercise, sets, reps, intensity?}], copyFrom? (existing day), after?}; remove_day {day}; set_days_per_week {daysPerWeek} (fewer drops days from the end of the week, more repeats existing days — use add_day for new content); set_training_weekdays {weekdays:["Friday","Saturday","Sunday"]} (permanently maps the recurring training days to those weekdays across all phases). Applies to the current phase unless allPhases (set_training_weekdays automatically applies to all phases). Use exact day labels and exercise names from read_schedule_week or read_program. Keep the goal; change as little as possible.',
     input_schema: schema({
-      edits: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: ['set_scheme', 'add', 'remove', 'reorder', 'focus', 'set_target', 'add_day', 'remove_day', 'set_days_per_week'] }, day: { type: 'string' }, exercise: { type: 'string' }, sets: { type: 'number' }, reps: { type: 'string' }, intensity: { type: 'string' }, after: { type: 'string' }, order: { type: 'array', items: { type: 'string' } }, focus: { type: 'string' }, targetWeight: { type: 'number' }, exercises: { type: 'array', items: { type: 'object', properties: { exercise: { type: 'string' }, sets: { type: 'number' }, reps: { type: 'string' }, intensity: { type: 'string' } }, required: ['exercise'] } }, copyFrom: { type: 'string' }, daysPerWeek: { type: 'number' } }, required: ['type'] } },
+      edits: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: ['set_scheme', 'add', 'remove', 'reorder', 'focus', 'set_target', 'add_day', 'remove_day', 'set_days_per_week', 'set_training_weekdays'] }, day: { type: 'string' }, exercise: { type: 'string' }, sets: { type: 'number' }, reps: { type: 'string' }, intensity: { type: 'string' }, after: { type: 'string' }, order: { type: 'array', items: { type: 'string' } }, focus: { type: 'string' }, targetWeight: { type: 'number' }, exercises: { type: 'array', items: { type: 'object', properties: { exercise: { type: 'string' }, sets: { type: 'number' }, reps: { type: 'string' }, intensity: { type: 'string' } }, required: ['exercise'] } }, copyFrom: { type: 'string' }, daysPerWeek: { type: 'number' }, weekdays: { type: 'array', items: { type: 'string' } } }, required: ['type'] } },
       allPhases: { type: 'boolean' },
       why: { type: 'string', description: 'One sentence shown on the card.' },
     }, ['edits']),
     receipt: () => ({ verb: 'Proposed', text: 'Program edit' }),
     execute: async (input, userId) => {
-      const program = await loadProgram(userId);
+      const u = await prisma.user.findUnique({ where: { id: userId }, select: { savedProgram: true, unitPreference: true, programStartDate: true } });
+      const program = parseJson<any>(u?.savedProgram, null);
       if (!program) throw new Error('There’s no program yet — build one first.');
-      const u = await prisma.user.findUnique({ where: { id: userId }, select: { unitPreference: true } });
       const edits = (Array.isArray(input.edits) ? input.edits : []).map((e: any) => e.type === 'set_target' ? { ...e, targetWeightKg: u?.unitPreference === 'metric' ? Number(e.targetWeight) : Number(e.targetWeight) * 0.45359237 } : e) as EditOp[];
       if (!edits.length) throw new Error('Say what to change.');
-      const { program: next, diff } = applyProgramEdits(program, edits, { phaseIndex: await currentPhaseIndex(userId, program), allPhases: !!input.allPhases });
       const kinds = new Set(edits.map((e) => e.type));
+      const hasWeekdayChange = kinds.has('set_training_weekdays');
+      const { program: next, diff } = applyProgramEdits(program, edits, {
+        phaseIndex: await currentPhaseIndex(userId, program),
+        allPhases: hasWeekdayChange ? true : !!input.allPhases,
+        programStartDate: u?.programStartDate ?? null,
+      });
       // Re-asked for targets that are already set (Tarek tapped it twice): say so instead of an empty card.
       if (!diff.length) throw new Error('Those targets are already set in the program — nothing to change. Tell them what is set now (read_program) instead of proposing again.');
       const summary = diff.map((d) => d.key).join('; ');
       // _proposal/updatedProgram: the classic app renders this as its program diff card.
-      return { diff, why: str(input.why), fn: kinds.has('set_target') ? 'PRG-15' : kinds.has('add') || kinds.has('remove') || kinds.has('add_day') || kinds.has('remove_day') || kinds.has('set_days_per_week') ? 'PRG-06' : kinds.has('reorder') || kinds.has('focus') ? 'PRG-08' : 'PRG-05', _programNext: next, summary,
+      return { diff, why: str(input.why), fn: kinds.has('set_target') ? 'PRG-15' : kinds.has('add') || kinds.has('remove') || kinds.has('add_day') || kinds.has('remove_day') || kinds.has('set_days_per_week') || hasWeekdayChange ? 'PRG-06' : kinds.has('reorder') || kinds.has('focus') ? 'PRG-08' : 'PRG-05', _programNext: next, _clearFutureOverrides: hasWeekdayChange, summary,
         _proposal: true, kind: 'program_update', updatedProgram: next, changedDays: [...new Set(edits.map((e: any) => e.day).filter(Boolean))] };
     },
     card: (_i, r, ctx) => ({
@@ -636,7 +804,7 @@ export const PROGRAM_TOOLS = [
       diff: r.diff.map((d: any) => r.fn === 'PRG-15' ? { ...d, from: d.from?.replace(/(\d+(?:\.\d+)?) kg/g, (_m: string, kg: string) => weight(ctx.unit, Number(kg))), to: d.to.replace(/(\d+(?:\.\d+)?) kg/g, (_m: string, kg: string) => weight(ctx.unit, Number(kg))) } : d),
       ...(r.why ? { why: r.why } : {}),
       actions: [{ id: 'apply', label: 'Apply', kind: 'primary' }, { id: 'keep', label: 'Keep', kind: 'secondary' }],
-      pending: { actions: { apply: { op: 'program.replace', args: { program: r._programNext, summary: `Program · ${r.summary}` } }, keep: { kind: 'keep' } } },
+      pending: { actions: { apply: { op: 'program.replace', args: { program: r._programNext, summary: `Program · ${r.summary}`, ...(r._clearFutureOverrides ? { clearFutureOverrides: true } : {}) } }, keep: { kind: 'keep' } } },
     }),
   }),
   tool({

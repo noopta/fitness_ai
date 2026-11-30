@@ -235,6 +235,16 @@ if [ "$WANT_ENV" = development ]; then
   # stay manual (migrate diff dry-run + row counts first).
   echo "   dev: prisma db push (sandbox)"
   set -a; . "$ENV_FILE"; set +a
+  # Drop runtime-managed FTS5 virtual tables before prisma db push so Prisma
+  # doesn't fail trying to drop FTS5 shadow tables (*_config/*_data); ensureFtsReady()
+  # recreates and backfills them automatically on boot.
+  if [ -n "${DATABASE_URL:-}" ]; then
+    DB_PATH="${DATABASE_URL#file:}"
+    [[ "$DB_PATH" != /* ]] && DB_PATH="$REPO_DIR/backend/prisma/$DB_PATH"
+    if [ -f "$DB_PATH" ] && command -v sqlite3 >/dev/null 2>&1; then
+      sqlite3 "$DB_PATH" "DROP TABLE IF EXISTS AgentMessageFts; DROP TABLE IF EXISTS AgentMemoryFactFts; DROP TABLE IF EXISTS FeedItemFts;" || true
+    fi
+  fi
   npx prisma db push --skip-generate --accept-data-loss
 fi
 

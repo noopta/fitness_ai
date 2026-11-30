@@ -35,6 +35,19 @@ import { needsRehabCard, REHAB_CARD_NUDGE, lastAssistantText } from './rehabNudg
 // overkill for "read my macros and advise", and the latency is better. Pin
 // the id so a model alias change doesn't silently shift behaviour.
 const MODEL = process.env.AGENT_MODEL || 'claude-sonnet-5';
+const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max'] as const);
+type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+let effortDisabled = false;
+export function configuredEffort(): EffortLevel | null {
+  if (effortDisabled) return null;
+  const raw = (process.env.AGENT_EFFORT ?? 'low').trim().toLowerCase();
+  if (raw === 'off' || raw === 'none' || raw === '') return null;
+  return VALID_EFFORTS.has(raw as EffortLevel) ? (raw as EffortLevel) : 'low';
+}
+export function isEffortRejection(err: any): boolean {
+  const msg = String(err?.message ?? err?.error?.message ?? '');
+  return err?.status === 400 && /output_config|effort/i.test(msg);
+}
 // 1024 was too tight: a data-heavy answer (tables) or a tool call emitted
 // after a fat tool_result could hit the cap mid-generation. A max_tokens stop
 // mid-tool-call yields NO text blocks — which used to surface as "(no reply)".
@@ -108,7 +121,7 @@ How changes work — the app enforces these, so follow them:
 - No program and an empty intake: when they ask for a program in any words ("build my program", "set one up", "yeah build one"), call propose_new_program yourself in that same turn — never answer in words, describe the options, or delegate it. Its card offers two ways — answer here, one question at a time, or the intake interview. Answering here means next_intake_question (search for it if it isn't loaded): one question per card, call it again after each answer, and when it says complete, build. Never ask the whole intake in one message.
 - If you asked about pain and their next message moves on (a session summary, another question), answer that message, and mention the pain in one short line at most — unless a SAFETY line says FOLLOW-UP NOT DONE, which still comes first.
 - Preserve their GOAL — adjust around it, keep phase structure and progression intact. A goal change means a new program (propose_new_program), not an edit.
-- A new split ("give me a PPL split"), a level change ("I'm intermediate now", "make it more advanced") or a new schedule is a rebuild: save the stated level or days with update_coaching_profile first, then propose_new_program with split and trainingAge — their goal is kept unless they asked to change it. Adding or dropping one training day, or a different days-per-week on the current program, is propose_program_edit (add_day, remove_day, set_days_per_week).
+- A new split ("give me a PPL split") or a level change ("I'm intermediate now", "make it more advanced") is a rebuild: save the stated level or days with update_coaching_profile first, then propose_new_program with split and trainingAge — their goal is kept unless they asked to change it. Changing which weekdays they train ("only Friday, Saturday, Sunday work for me"), adding or dropping a day, or changing days-per-week on the current program is propose_program_edit (set_training_weekdays, add_day, remove_day, set_days_per_week) with allPhases: true — ONE card, no rebuild. Moving multiple sessions within this week uses propose_workout_swap with moves: [{ sourceDate, date }, ...] in a single call — never call propose_workout_swap twice in one turn.
 - A user message may open with an <app_note> block. That is the app telling you which cards are on screen under your previous reply, or a fact about this message (e.g. the units they wrote in) — the user did not type it; follow it. Use it to follow references ("make it 190", "apply that"), never repeat it, and never write card names in brackets, card codes or ids in a reply: the app places the cards, your reply is only the words.
 - Many tools aren't loaded up front. If you need one you don't see (recipes, friends, groups, notifications, diagnostics, form checks, streaks, billing…), search for it with the tool search tool before saying you can't.
 
@@ -300,21 +313,37 @@ async function createWithFallback(
 ): Promise<Anthropic.Message>;
 async function createWithFallback(anthropic: Pick<Anthropic, 'messages'>, params: any, stream: boolean): Promise<Anthropic.Message> {
   const attempt = async () => {
-    const req = { model: MODEL, max_tokens: MAX_TOKENS, system: params.system, tools: toolParams(params.tools), messages: withMessageCacheBreakpoints(params.messages) };
+    const effort = configuredEffort();
+    const req: Record<string, unknown> = {
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      system: params.system,
+      tools: toolParams(params.tools),
+      messages: withMessageCacheBreakpoints(params.messages),
+      ...(effort ? { output_config: { effort } } : {}),
+    };
     if (!stream) return anthropic.messages.create(req as any) as Promise<Anthropic.Message>;
     const st = anthropic.messages.stream(req as any);
     st.on('text', params.onText);
     return st.finalMessage();
   };
-  try {
-    return await attempt();
-  } catch (err: any) {
-    if (isToolSearchRejection(err)) {
-      disableToolSearch(err?.message ?? 'rejected');
-      return attempt();
+  for (let tries = 0; tries < 3; tries++) {
+    try {
+      return await attempt();
+    } catch (err: any) {
+      if (isToolSearchRejection(err)) {
+        disableToolSearch(err?.message ?? 'rejected');
+        continue;
+      }
+      if (isEffortRejection(err) && !effortDisabled) {
+        effortDisabled = true;
+        console.warn(`[agent] output_config.effort disabled: ${err?.message ?? 'rejected'}`);
+        continue;
+      }
+      throw err;
     }
-    throw err;
   }
+  return attempt();
 }
 
 function addUsage(

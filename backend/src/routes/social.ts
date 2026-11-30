@@ -5,7 +5,7 @@ import { sendPushToUser } from '../services/notificationService.js';
 import { postInitiatedLater } from '../agent/initiated.js';
 import { friendRequestCard, incomingMessageCard } from '../agent/toolkits/cards.js';
 import { getUserGoalTags, getCachedFeedItems, recordFeedViews, maybeFetchFromSources } from '../services/feedService.js';
-import { putImageBase64, objectUrl, isValidImageKey, signImageKey, verifyImageKeySig } from '../services/blobStore.js';
+import { putImageBase64, objectUrl, isValidImageKey, signImageKey, verifyImageKeySig, blobStoreEnabled } from '../services/blobStore.js';
 import { parseSharePayload, payloadBytesWithoutImage, MAX_SHARE_PAYLOAD_BYTES, SHARE_ITEM_TYPES } from '../validation/sharePayload.js';
 import { moderateText, moderatePost } from '../services/moderationService.js';
 import { socialWriteLimiter } from '../middleware/rateLimiter.js';
@@ -734,7 +734,10 @@ const FEED_INCLUDE = {
 function stripImageKeys(p: any): any {
   if (!p || typeof p !== 'object') return p;
   const { imageKey, imageKeySig: _s, ...rest } = p;
-  return imageKey ? { ...rest, hasImage: true } : rest;
+  // Only advertise hasImage from a GCS imageKey when the blob store is enabled;
+  // otherwise clients (e.g. dev sandbox with GCP_MEDIA_BUCKET unset) fire a
+  // doomed /posts/:id/image request and surface an error toast.
+  return imageKey && blobStoreEnabled() ? { ...rest, hasImage: true } : rest;
 }
 
 function serializeFeedItem(item: any, viewerId: string, slim = false, blocked?: ReadonlySet<string>) {
@@ -1720,6 +1723,10 @@ router.get('/social/posts/:id/image', wrap(async (req, res) => {
   if (p?.imageKey && isServerSetImageKey(p, post.createdAt)) {
     const url = await objectUrl(p.imageKey);
     if (url) return res.json({ imageUrl: url });
+    if (!p?.imageBase64) {
+      console.warn(`[social] image storage unavailable for post=${req.params.id} key=${p.imageKey}`);
+      return res.status(503).json({ error: 'Image temporarily unavailable', code: 'storage_unavailable' });
+    }
   }
 
   const imageBase64 = p?.imageBase64 ?? null;
