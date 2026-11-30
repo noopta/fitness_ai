@@ -55,6 +55,8 @@ export function parsePage(src: string, file = 'page'): Page {
     const para = body.split(/\r?\n\s*\r?\n/).map((b) => b.trim()).find((b) => b && !/^(#|\||---|- |\* |\d+\.|>|```)/.test(b));
     if (para) { const d = plain(para); meta.description = d.length > 160 ? `${d.slice(0, 157).replace(/\s+\S*$/, '')}…` : d; }
   }
+  // Jam writes a bare slug ("axiom-vs-fitbod") and publishes it under /blog/.
+  if (meta.slug && !meta.slug.startsWith('/')) meta.slug = `/blog/${meta.slug}`;
   if (!meta.slug) meta.slug = slugFromFile(file);
   if (meta.date && !meta.last_checked && /^\d{4}-\d{2}-\d{2}/.test(meta.date)) meta.last_checked = meta.date.slice(0, 10);
   for (const k of ['title', 'description', 'slug'] as const) if (!meta[k]) throw new Error(`${file}: no ${k} (add front matter or a "# Title" and an opening paragraph)`);
