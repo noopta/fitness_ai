@@ -43,7 +43,7 @@ can't publish is skipped with a warning, never failing the deploy.
 
 ## Deploy
 
-A merge to `main` on Entire runs the Depot Deploy workflow, which calls `deploy-web <sha>` after the backend deploy. By hand:
+A merge to `main` on GitHub runs the Deploy workflow (`.github/workflows/deploy.yml`), which calls `deploy-web <sha>` after the backend deploy, fetching from GitHub (`DEPLOY_REMOTE=origin`). By hand:
 
 ```bash
 bash scripts/deploy.sh deploy-web          # build main's head and release it
@@ -53,7 +53,7 @@ bash scripts/web-smoke.sh                  # check every serving rule through ng
 ```
 
 `deploy-web` does the following:
-1. Fetches `entire/main` and refuses a stale commit.
+1. Fetches `main` (from `$DEPLOY_REMOTE`, default `entire`; GitHub Actions passes `origin`) and refuses a stale commit.
 2. Skips the build when `frontend-v2/` and `packages/` are unchanged since the live release.
 3. Runs `npm ci` only when the lockfile changed.
 4. Runs `vite build` at low priority with a 2 GB heap cap.
