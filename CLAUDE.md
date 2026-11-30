@@ -100,20 +100,20 @@ SQLite via Prisma. Schema at `backend/prisma/schema.prisma`. Key models:
 
 ## Deployment
 - **Backend:** systemd `fitness-ai.service`, port 3051, proxied via Nginx at `https://api.airthreads.ai:4009`
-- **Frontend:** axiomtraining.io is a static build served by nginx on this box behind Cloudflare (replacing Replit's static deploy). A merge to `main` deploys it through Depot (`scripts/deploy.sh deploy-web`). By hand: `bash scripts/deploy.sh deploy-web`, `web-rollback`, and `bash scripts/web-smoke.sh` to check. See `docs/WEB_HOSTING.md`. Until the DNS cutover, Replit still serves the live site.
+- **Frontend:** axiomtraining.io is a static build served by nginx on this box behind Cloudflare (replacing Replit's static deploy). A merge to `main` on GitHub deploys it through GitHub Actions (`scripts/deploy.sh deploy-web`). By hand: `bash scripts/deploy.sh deploy-web`, `web-rollback`, and `bash scripts/web-smoke.sh` to check. See `docs/WEB_HOSTING.md`. Until the DNS cutover, Replit still serves the live site.
 - **Mobile OTA:** `cd mobileAlt && NODE_OPTIONS="--max-old-space-size=2600" ./node_modules/.bin/eas update --branch production --environment production --platform ios` (then `--platform android`). Publish per-platform — `--platform all` also bundles web and OOMs this 4GB box. Publish only from a committed tree; Metro reads files mid-bundle, so editing during a publish ships a torn bundle.
-- After backend changes: merging to `main` on Entire deploys through Depot (`scripts/deploy.sh`). By hand: `bash scripts/deploy.sh` on the box.
+- After backend changes: merging to `main` on GitHub deploys through GitHub Actions (`scripts/deploy.sh`). By hand: `bash scripts/deploy.sh` on the box.
 
 
-### Source control and CI/CD: Entire, not GitHub (since 2026-11-28)
-- The repo lives on Entire: remote `entire` = `et/axiom-training/axiom`. Push there, not to GitHub `origin`. `git-remote-entire` needs `~/.local/bin` on PATH.
-- Changes merge through Entire trails (`entire trail create`, `entire trail merge`); `main` accepts only server-side merges once setup is done.
-- CI/CD runs on Depot CI from `.depot/workflows/` (CI on every push, Deploy after green CI on main, Mobile OTA on main/dev/backport). The old GitHub Actions workflows are disabled (`.github/workflows/*.yml.disabled`).
-- GitHub `main` (noopta/fitness_ai, which Jam reads) is a read-only copy: `axiom-github-sync.timer` fast-forwards it to Entire's `main` every 5 minutes (`scripts/github-sync.sh`, installed as `/usr/local/bin/axiom-github-sync`). It runs from its own hook-less clone, never pushes over GitHub-only commits, and refuses while an active GitHub workflow is on `main`. Never push to GitHub by hand from a clone with Entire's hooks: they upload agent transcripts on push.
-- One-time setup that needs a human: `scripts/entire-cicd-setup.sh`.
+### Source control and CI/CD: GitHub is primary (Entire watches it)
+- The repo of record is GitHub `noopta/fitness_ai` (remote `origin`). Changes merge to `main` through GitHub pull requests.
+- CI/CD runs on GitHub Actions (`.github/workflows/`): CI on every push and PR to main/dev, Deploy after green CI on main (SSHes to the box and runs `DEPLOY_REMOTE=origin scripts/deploy.sh deploy <sha>`, then `deploy-web <sha>`), Mobile OTA on main/dev/backport.
+- Entire mirrors GitHub (`entire repo mirror add /gh/noopta/fitness_ai`) for checkpoints and review; it is not where merges happen. `.depot/workflows/` and `scripts/github-sync.sh` (the old Entire→GitHub sync) are kept but unused.
+- `scripts/deploy.sh` still defaults to the `entire` remote for by-hand runs; pass `DEPLOY_REMOTE=origin` to deploy what GitHub has.
+- Entire's git hooks in a clone upload agent transcripts on push. Push from a clone without them, or set `entire configure --checkpoint-push-policy manual`.
 
 ### Security hardening per feature (Compound Security plugin)
 - Before a trail is ready, run the Compound Security loop on its diff: `/compound-security:cs-audit` → `cs-plan` → `cs-fix` → `cs-verify` → `cs-compound` (or `cs-lfg`). Raw audit records stay in `~/.compound-security/`; regression tests go in the normal suites; sanitized lessons in `docs/solutions/security/`.
 - CI job `security` checks lessons, the vendored validators, and the advisory ratchet (`security/advisory-baseline.json`). See `docs/SECURITY_WORKFLOW.md`.
-- When making any backend or front end bulk changes, push to Entire when done by default.
+- When making any backend or front end bulk changes, push the branch to GitHub when done by default.
 
