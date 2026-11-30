@@ -8,7 +8,7 @@ import {
 import { buildScheduleData } from '../routes/coach.js';
 import { injuryLine, trainingRules, type Safety } from '../services/safetyScreen.js';
 import { configuredEffort, isEffortRejection } from '../agent/loop.js';
-import { capToolResultJson, MAX_TOOL_RESULT_CHARS } from '../agent/turn.js';
+import { capToolResultJson, MAX_TOOL_RESULT_CHARS, cleanTurnCards } from '../agent/turn.js';
 
 describe('QA: Schedule weekday remap & multi-move consistency', () => {
   it('maps Fri/Sat/Sun accurately regardless of programStartDate weekday and round-trips through buildScheduleData', () => {
@@ -266,5 +266,16 @@ describe('QA: Latency & performance budgets', () => {
     }
     const avgMs = (performance.now() - t0) / 100;
     expect(avgMs).toBeLessThan(5);
+  });
+
+  it('cleanTurnCards drops same-turn replaced/duplicate SCH-02 cards and redundant SCH-01/PRG-01 reads when proposing a schedule change', () => {
+    const cards: any[] = [
+      { id: 'c1', fn: 'SCH-01', pattern: 'glance', rule: 'show', meta: { label: 'This week' } },
+      { id: 'c2', fn: 'PRG-01', pattern: 'glance', rule: 'show', meta: { label: 'Program' } },
+      { id: 'c3', fn: 'SCH-02', pattern: 'proposal', rule: 'propose', meta: { label: 'Proposed · this week' }, state: { status: 'replaced' } },
+      { id: 'c4', fn: 'SCH-02', pattern: 'proposal', rule: 'propose', meta: { label: 'Proposed · next 7 days' }, state: { status: 'live' } },
+    ];
+    const cleaned = cleanTurnCards(cards);
+    expect(cleaned.map((c) => c.id)).toEqual(['c4']);
   });
 });

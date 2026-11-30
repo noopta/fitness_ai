@@ -238,11 +238,38 @@ export async function runToolCall(
   return { modelResult, raw, cards, change, untrusted };
 }
 
+const SCHEDULE_PROPOSAL_FNS = new Set(['SCH-02', 'SCH-03', 'PRG-05', 'PRG-06', 'PRG-08', 'PRG-10', 'PRG-11', 'PRG-15']);
+const REDUNDANT_READ_FNS = new Set(['SCH-01', 'PRG-01']);
+
+/**
+ * Pure: remove same-turn superseded cards (never show "Replaced by a newer card"
+ * inside the same turn) and suppress redundant read-only schedule/program glance
+ * cards when the same turn already produced an actionable schedule/program proposal.
+ */
+export function cleanTurnCards(cards: Card[]): Card[] {
+  // If multiple cards in the same turn share an entity (or fn for SCH-02), keep only the last one.
+  const lastByFn = new Map<string, number>();
+  cards.forEach((c, idx) => {
+    if (c.fn === 'SCH-02') lastByFn.set(c.fn, idx);
+  });
+  let filtered = cards.filter((c, idx) => {
+    if (c.state?.status === 'replaced') return false;
+    if (c.fn === 'SCH-02' && lastByFn.get('SCH-02') !== idx) return false;
+    return true;
+  });
+  const hasScheduleProposal = filtered.some((c) => SCHEDULE_PROPOSAL_FNS.has(c.fn) && c.pattern === 'proposal');
+  if (hasScheduleProposal) {
+    filtered = filtered.filter((c) => !(REDUNDANT_READ_FNS.has(c.fn) && c.pattern === 'glance'));
+  }
+  return filtered;
+}
+
 /**
  * At most 3 cards per reply, in execution order (design §2). Beyond that,
  * one summary card lists the rest as collapsed rows.
  */
-export async function capCards(userId: string, cards: Card[]): Promise<Card[]> {
+export async function capCards(userId: string, rawCards: Card[]): Promise<Card[]> {
+  const cards = cleanTurnCards(rawCards);
   if (cards.length <= 3) return cards;
   const needsTap = (c: Card) => ['proposal', 'draft', 'confirm', 'ask', 'flow', 'capture'].includes(c.pattern) && (c.state?.status ?? 'live') === 'live';
   const keep = new Set<Card>();
