@@ -147,6 +147,10 @@ export const WebAnalytics = {
   pricingViewed: () =>
     posthog.capture('pricing_viewed'),
 
+  /** A member review or DM card opened in full on the landing page. */
+  proofCardOpened: (index: number) =>
+    posthog.capture('proof_card_opened', { index }),
+
   // ── Diagnostics ───────────────────────────────────────────────────────────
   diagnosticStarted: (lift: string) =>
     posthog.capture('diagnostic_started', { lift }),

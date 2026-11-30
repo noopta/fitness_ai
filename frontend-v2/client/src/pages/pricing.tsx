@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { ArrowRight, Check, Zap, FlaskConical, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import { SEO } from "@/components/SEO";
 import { startProCheckout } from "@/lib/checkout";
 import { getStoredReferralCode } from "@/lib/referral";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
+import { GetAppLink } from "@/components/landing/GetAppLink";
+import { APP_STORE_URL, trackStoreClick } from "@/lib/appLinks";
 import { PRO_PRICE, AUTO_RENEW_DISCLOSURE } from "@/lib/pricing";
 
 const FREE_LIMIT = 2;
@@ -23,9 +25,9 @@ const tiers = [
     price: "$0",
     period: "forever",
     description: "A limited preview to test Axiom — great for first insights, not full optimization.",
-    cta: "Get started free",
+    cta: "Download the App",
     ctaVariant: "outline" as const,
-    href: "/register",
+    href: null,
     badge: null,
     features: [
       `${FREE_LIMIT} diagnostic analyses per day to test the engine`,
@@ -71,7 +73,6 @@ const tiers = [
 
 export default function Pricing() {
   const { user } = useAuth();
-  const [, navigate] = useLocation();
   // Affiliates give out codes (typed here) rather than links; a ?ref= link
   // pre-fills it. Stored in localStorage so a signed-out visitor keeps it
   // through sign-in / registration.
@@ -84,20 +85,11 @@ export default function Pricing() {
 
   async function handleProClick() {
     WebAnalytics.upgradeTapped('pricing_page');
-    if (!user) {
-      navigate('/login?redirect=/pricing');
-      return;
-    }
     // Goes through /payments/create-checkout (same-tab redirect) — see
     // lib/checkout.ts for the full reasoning. The old direct payment link
     // opened a new tab that mobile/in-app browsers silently blocked, AND
     // created duplicate Stripe customers on every use.
     await startProCheckout({ referralCode });
-  }
-
-  function handleFreeClick() {
-    if (user) return; // already signed in, button shown as disabled/link
-    navigate('/register');
   }
 
   return (
@@ -208,28 +200,25 @@ export default function Pricing() {
                           </p>
                         ) : null
                       ) : (
-                        <Button variant="outline" className="w-full rounded-xl" asChild>
-                          <Link href="/register">
-                            {tier.cta}
-                            <ArrowRight className="ml-2 h-4 w-4" />
-                          </Link>
-                        </Button>
+                        <GetAppLink placement="pricing" variant="outline" label={tier.cta} className="w-full rounded-xl" />
                       )
                     ) : user?.tier === "pro" ? (
                       <p className="w-full text-center text-sm font-semibold text-muted-foreground py-2">
                         Current Plan
                       </p>
+                    ) : !user ? (
+                      <GetAppLink placement="pricing" label="Download the App" className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-600 font-semibold shadow-lg hover:shadow-xl" />
                     ) : (
                       <Button
                         variant={tier.ctaVariant}
                         className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-600 font-semibold shadow-lg hover:shadow-xl"
                         onClick={handleProClick}
                       >
-                        {user ? tier.cta : "Sign in to Upgrade"}
+                        {tier.cta}
                         <ArrowRight className="ml-2 h-4 w-4" />
                       </Button>
                     )}
-                    {tier.id === "pro" && user?.tier !== "pro" && user?.tier !== "enterprise" && (
+                    {tier.id === "pro" && user && user.tier !== "pro" && user.tier !== "enterprise" && (
                       <ReferralCodeField value={referralCode} onChange={setReferralCode} className="mt-3" />
                     )}
                     {tier.id === "pro" && (
@@ -242,6 +231,12 @@ export default function Pricing() {
               </motion.div>
             ))}
           </div>
+
+          {!user && (
+            <p className="mt-8 text-center text-sm text-muted-foreground" data-testid="subscriptions-in-app">
+              Subscriptions are managed in the app.
+            </p>
+          )}
 
           {/* Current plan indicator */}
           {user && (
@@ -313,7 +308,7 @@ export default function Pricing() {
               <Link href="/" className="hover:text-foreground">Home</Link>
               <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
               <Link href="/terms" className="hover:text-foreground">Terms</Link>
-              <Link href="/login" className="hover:text-foreground">Sign In</Link>
+              <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick("apple", "pricing")} className="hover:text-foreground">Get the app</a>
             </div>
           </div>
         </footer>

@@ -8,6 +8,7 @@ import { Navbar } from '@/components/Navbar';
 import { MedicalDisclaimer } from '@/components/MedicalDisclaimer';
 import { Loader2, Shield, CheckCircle2, Target, Sparkles, ArrowRight } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/apiBase';
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 const API_BASE = API_BASE_URL;
 
@@ -41,12 +42,7 @@ export default function AnalysisPage() {
   }, [sessionId]);
 
   const navbarSlot = (
-    <Button size="sm" asChild>
-      <Link href="/register">
-        Get Your Own Analysis
-        <ArrowRight className="ml-2 h-4 w-4" />
-      </Link>
-    </Button>
+    <GetAppLink placement="analysis" size="sm" label="Get the free app" />
   );
 
   if (loading) {
@@ -68,9 +64,7 @@ export default function AnalysisPage() {
           <Shield className="h-12 w-12 text-muted-foreground" />
           <h2 className="text-xl font-semibold">Analysis Not Found</h2>
           <p className="text-muted-foreground text-sm max-w-sm">This analysis is either private or no longer available.</p>
-          <Button asChild>
-            <Link href="/register">Create Your Own Analysis</Link>
-          </Button>
+          <GetAppLink placement="analysis" label="Get the free app" />
         </div>
       </div>
     );
@@ -179,14 +173,9 @@ export default function AnalysisPage() {
           <Card className="p-6 text-center border-primary/20 bg-primary/5">
             <h3 className="font-semibold text-lg mb-2">Want your own analysis?</h3>
             <p className="text-sm text-muted-foreground mb-4">
-              Axiom diagnoses your exact weak points and prescribes targeted accessories. Free to try.
+              Axiom diagnoses your exact weak points and prescribes targeted accessories. Free to download.
             </p>
-            <Button asChild>
-              <Link href="/register">
-                Create Free Account
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
+            <GetAppLink placement="analysis" label="Get the free app" />
           </Card>
         </motion.div>
         <MedicalDisclaimer className="mt-6 text-center" />

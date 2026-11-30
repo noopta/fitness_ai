@@ -30,6 +30,13 @@ else bad "index.html names no /assets/*.js"; fi
 for p in /blog /blog/progressive-overload-guide /fix/squat-stuck /tools/e1rm-calculator /pricing /login; do
   c="$(get -o /dev/null -w '%{http_code}' "https://$HOST$p")"; [ "$c" = 200 ] && ok "app route $p" || bad "app route $p is $c"
 done
+# Crawlers (no JavaScript) must get each page's own head, not the homepage's.
+pt="$(get "https://$HOST/pricing" | grep -o '<title>[^<]*' | head -1)"; [[ "$pt" == *Pricing* ]] && ok "/pricing has its own title for crawlers" || bad "/pricing title is '$pt'"
+get "https://$HOST/pricing" | grep -q '<link rel="canonical" href="https://axiomtraining.io/pricing"' && ok "/pricing canonical is /pricing" || bad "/pricing canonical"
+for pair in /apple-watch:/blog/apple-watch-fitbit-integration /best-ai-strength-training:/blog/best-ai-strength-training-apps-2026; do
+  from="${pair%%:*}"; to="${pair#*:}"; r="$(hdr "https://$HOST$from")"
+  [[ "$r" == *" 301"* && "$r" == *"location: https://$HOST$to"* ]] && ok "$from → $to (301)" || bad "$from does not redirect to $to"
+done
 c="$(get -o /dev/null -w '%{http_code}' "https://$HOST/assets/does-not-exist.js")"; [ "$c" = 404 ] && ok "missing asset is 404, not the shell" || bad "missing asset is $c"
 s="$(hdr "https://$HOST/sitemap.xml")"; [[ "$s" == *" 200"* && "$s" == *"content-type: application/xml"* ]] && ok "sitemap.xml is XML" || bad "sitemap.xml"
 r="$(hdr "https://$HOST/robots.txt")"; [[ "$r" == *" 200"* && "$r" == *"text/plain"* ]] && ok "robots.txt is text" || bad "robots.txt"

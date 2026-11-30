@@ -14,6 +14,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 export const SITE_URL = 'https://axiomtraining.io';
+/** Static pages are plain HTML (no app bundle), so the store link is repeated here, not imported from lib/appLinks. */
+export const APP_STORE_URL = 'https://apps.apple.com/app/id6761032954';
 
 export interface PageMeta { title: string; description: string; slug: string; last_checked?: string }
 export interface Page { meta: PageMeta; body: string }
@@ -55,6 +57,8 @@ export function parsePage(src: string, file = 'page'): Page {
     const para = body.split(/\r?\n\s*\r?\n/).map((b) => b.trim()).find((b) => b && !/^(#|\||---|- |\* |\d+\.|>|```)/.test(b));
     if (para) { const d = plain(para); meta.description = d.length > 160 ? `${d.slice(0, 157).replace(/\s+\S*$/, '')}…` : d; }
   }
+  // Jam writes a bare slug ("axiom-vs-fitbod") and publishes it under /blog/.
+  if (meta.slug && !meta.slug.startsWith('/')) meta.slug = `/blog/${meta.slug}`;
   if (!meta.slug) meta.slug = slugFromFile(file);
   if (meta.date && !meta.last_checked && /^\d{4}-\d{2}-\d{2}/.test(meta.date)) meta.last_checked = meta.date.slice(0, 10);
   for (const k of ['title', 'description', 'slug'] as const) if (!meta[k]) throw new Error(`${file}: no ${k} (add front matter or a "# Title" and an opening paragraph)`);
@@ -157,7 +161,7 @@ export function renderPage(page: Page, site = SITE_URL): string {
 <style>${CSS}</style>
 </head>
 <body>
-<header class="site"><div class="wrap"><a class="brand" href="/">Axiom</a><nav>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</nav><a class="cta" href="/register">Start free</a></div></header>
+<header class="site"><div class="wrap"><a class="brand" href="/">Axiom</a><nav>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</nav><a class="cta" href="${APP_STORE_URL}" target="_blank" rel="noopener">Get the app</a></div></header>
 <main><div class="wrap">
 ${meta.last_checked ? `<p class="meta">Updated ${esc(meta.last_checked)}</p>\n` : ''}${renderBody(page.body)}
 </div></main>
@@ -175,4 +179,36 @@ export function withSitemapUrls(xml: string, pages: PageMeta[], site = SITE_URL)
   if (!add) return xml;
   if (!xml.includes('</urlset>')) throw new Error('sitemap.xml has no </urlset>');
   return xml.replace('</urlset>', `${add}</urlset>`);
+}
+
+/**
+ * An app page (React, e.g. /pricing) as crawlers see it: the built app shell
+ * (dist/public/index.html, scripts and all) with this page's title,
+ * description, canonical and social tags, and its content in place of the
+ * homepage's <noscript> fallback. Visitors still get the React page: the
+ * scripts are the shell's. Without this, every app route served the homepage's
+ * head and fallback text to non-JavaScript crawlers and AI answer engines.
+ */
+export function renderShellPage(shell: string, page: Page, site = SITE_URL): string {
+  const { meta } = page;
+  const url = `${site}${meta.slug}`;
+  const t = esc(meta.title);
+  const d = esc(meta.description);
+  const swaps: Array<[RegExp, string]> = [
+    [/<title>[^<]*<\/title>/, `<title>${t}</title>`],
+    [/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${d}" />`],
+    [/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${esc(url)}" />`],
+    [/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${t}" />`],
+    [/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${d}" />`],
+    [/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`],
+    [/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${t}" />`],
+    [/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${d}" />`],
+    [/<noscript>[\s\S]*?<\/noscript>/, `<noscript>\n<main style="font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main>\n</noscript>`],
+  ];
+  let out = shell;
+  for (const [re, to] of swaps) {
+    if (!re.test(out)) throw new Error(`app shell has no ${re.source.slice(0, 40)}`);
+    out = out.replace(re, () => to);
+  }
+  return out;
 }

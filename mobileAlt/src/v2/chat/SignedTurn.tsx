@@ -14,11 +14,17 @@
 //
 // Each turn is memoised and turns are immutable once done, so while Anakin
 // streams only the streaming turn re-renders.
+//
+// Typing feel "Thread" (handoff 1b, phase 1) for turns sent on this screen:
+// your turn slides up 48 pt into place; Anakin's turn is first a thinking row
+// (crimson mark, "Reading…", the row pulsing), then streams word by word under
+// a progress hairline with a crimson caret, and settles (chord + soft haptic)
+// 120 ms after the last word. History and finished turns render as before.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, AccessibilityInfo } from 'react-native';
 import { Pressable } from '../primitives/Pressable';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { receiptSummary, workingLabel, turnA11yLabel, type Turn } from '@axiom/agent-ui-core';
 import { v2, T } from '../theme';
 import { Mark } from '../primitives/Mark';
@@ -30,6 +36,8 @@ import { MarkdownText } from '../../components/ui/MarkdownText';
 import { CardView, CardSkeleton } from './card/CardView';
 import { TurnCard } from './Cards';
 import type { Thread } from './useThread';
+import { StreamingBody, PulseRow, userSlideIn, thinkingFadeIn } from './ThreadFeel';
+import { feel } from './typingFeel';
 
 const C = v2.color;
 /** Anakin's gutter and the gap after it (spec §2). */
@@ -65,22 +73,34 @@ function TimeStamp({ label }: { label: string }) {
   return <Text style={styles.stamp} accessibilityRole="text">{label}</Text>;
 }
 
+/** Sent from this screen just now (not loaded from history): it gets the send motion. */
+const justSent = (turn: Turn) => turn.at != null && Date.now() - turn.at < 3000;
+
 function UserTurn({ turn, showLabel }: { turn: Turn; showLabel: boolean }) {
-  return (
-    <Enter exit={false}>
-      <View style={styles.user} accessible accessibilityLabel={turnA11yLabel(turn)}>
-        {showLabel ? <Text style={styles.youLabel}>You</Text> : null}
-        {turn.photos?.length ? <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>{turn.photos.map((id) => <TurnPhoto key={id} id={id} />)}</View> : null}
-        {turn.video ? <TurnVideo video={turn.video} /> : null}
-        <Text style={styles.userText}>{turn.text}</Text>
-      </View>
-    </Enter>
+  const reduced = useReducedMotion();
+  const [fresh] = useState(() => justSent(turn));
+  const body = (
+    <View style={styles.user} accessible accessibilityLabel={turnA11yLabel(turn)}>
+      {showLabel ? <Text style={styles.youLabel}>You</Text> : null}
+      {turn.photos?.length ? <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>{turn.photos.map((id) => <TurnPhoto key={id} id={id} />)}</View> : null}
+      {turn.video ? <TurnVideo video={turn.video} /> : null}
+      <Text style={styles.userText}>{turn.text}</Text>
+    </View>
   );
+  return fresh ? <Animated.View entering={userSlideIn(reduced)}>{body}</Animated.View> : <Enter exit={false}>{body}</Enter>;
 }
 
 function AnakinTurn({ turn, showSignature, dispatch, ask, onAsk }: Props) {
+  const reduced = useReducedMotion();
   const working = workingLabel(turn);
   const streaming = !turn.done;
+  // Typing feel: only a turn that was still working when it mounted streams word by word and settles.
+  const wasLive = useRef(!turn.done).current;
+  const [fresh] = useState(() => !turn.done && justSent(turn));
+  const [settled, setSettled] = useState(false);
+  const streamingText = wasLive && !settled && !!turn.text;
+  const thinking = streaming && !turn.text && !turn.receipts.length && !turn.ask && !turn.cards?.length;
+  const onSettled = () => { setSettled(true); feel.settle(); };
   const live = streaming && turn.receipts.length && !turn.text ? turn.receipts.length - 1 : -1;
   const summary = receiptSummary(turn);
   const showList = turn.open || (streaming && !turn.text);
@@ -91,14 +111,14 @@ function AnakinTurn({ turn, showSignature, dispatch, ask, onAsk }: Props) {
   // Announce what he's doing once per state, never per streamed chunk.
   useEffect(() => { if (working) AccessibilityInfo.announceForAccessibility(working); }, [working]);
 
-  return (
-    <Enter exit={false}>
-      <View style={styles.anakinRow}>
+  const label = thinking ? 'Reading…' : streamingText ? null : working;
+  const row = (
+      <PulseRow active={thinking} style={styles.anakinRow}>
         <View style={styles.gutter} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          {showSignature ? <Mark size={20} working={!!working} /> : null}
+          {showSignature ? <Mark size={20} working={!!working && !streamingText} pulse={!thinking} /> : null}
         </View>
         <View style={styles.column}>
-          {showSignature ? <SignatureLabel working={working} /> : null}
+          {showSignature ? <SignatureLabel working={label} /> : null}
           <View style={[styles.content, showSignature && { marginTop: 8 }]}>
             {summary ? (
               <View>
@@ -109,9 +129,13 @@ function AnakinTurn({ turn, showSignature, dispatch, ask, onAsk }: Props) {
               </View>
             ) : null}
             {turn.ask && !turn.resolution ? <Ask question={turn.ask.question} reason={turn.ask.reason} options={turn.ask.options} size="read" onPick={(o) => onAsk(turn, o)} /> : null}
-            {turn.text ? (
+            {streamingText ? (
+              <View accessible accessibilityLabel={turnA11yLabel(turn)}>
+                <StreamingBody text={turn.text} done={turn.done} textStyle={styles.anakinText} onSettled={onSettled} />
+              </View>
+            ) : turn.text ? (
               <View style={styles.textRow} accessible accessibilityLabel={turnA11yLabel(turn)}>
-                <View style={{ flex: 1 }}><MarkdownText text={turn.text} style={styles.anakinText} /></View>
+                <View style={{ flex: 1 }}><MarkdownText text={turn.text} style={styles.anakinText} lineHeight={25.5} /></View>
                 {streaming ? <Caret height={18} /> : null}
               </View>
             ) : null}
@@ -124,9 +148,9 @@ function AnakinTurn({ turn, showSignature, dispatch, ask, onAsk }: Props) {
             {turn.resolution ? <Text style={[T.caption, { color: /^(Adjusted|Logged)/.test(turn.resolution) ? C.crimson : C.muted }]}>{turn.resolution}</Text> : null}
           </View>
         </View>
-      </View>
-    </Enter>
+      </PulseRow>
   );
+  return fresh ? <Animated.View entering={thinkingFadeIn(reduced)}>{row}</Animated.View> : <Enter exit={false}>{row}</Enter>;
 }
 
 /** "Anakin" in ink, or what he's doing in muted while he works — cross-faded over 200 ms. */

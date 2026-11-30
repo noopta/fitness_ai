@@ -9,6 +9,7 @@ import { Navbar } from '@/components/Navbar';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { SEO } from '@/components/SEO';
+import { APP_STORE_URL, trackStoreClick } from '@/lib/appLinks';
 
 // Post-registration email verification: the account exists but no session is
 // issued until the 6-digit code from the email is submitted. Reached from
@@ -96,9 +97,9 @@ export default function VerifyEmail() {
             <p className="text-sm text-muted-foreground">
               We don't know which account to verify.
             </p>
-            <Link href="/register" className="text-primary hover:underline text-sm">
-              Back to sign up
-            </Link>
+            <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'verify_email')} className="text-primary hover:underline text-sm">
+              Sign up in the Axiom app
+            </a>
           </Card>
         </div>
       </div>
@@ -160,9 +161,9 @@ export default function VerifyEmail() {
 
             <p className="text-xs text-muted-foreground text-center">
               Wrong email?{' '}
-              <Link href="/register" className="text-primary hover:underline">
-                Start over
-              </Link>
+              <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'verify_email')} className="text-primary hover:underline">
+                Start over in the app
+              </a>
             </p>
           </Card>
         </motion.div>

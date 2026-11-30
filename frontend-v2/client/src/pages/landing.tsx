@@ -1,9 +1,3 @@
-import { useEffect } from "react";
-
-export default function Landing() {
-  useEffect(() => {
-    window.location.replace("/signup");
-  }, []);
-
-  return <div className="page" data-testid="redirect-signup" />;
-}
+// The landing page is the features page at "/". This used to redirect to
+// /signup; web sign-up is gone (app-only acquisition), so it renders the page.
+export { default } from "./features";

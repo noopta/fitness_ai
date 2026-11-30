@@ -110,9 +110,12 @@ describe('MemberProofSection — lift table toggle', () => {
 });
 
 describe('MemberProofSection — CTA', () => {
-  it('routes to signup and anchors to the coaching stack', () => {
+  it('opens the App Store (app-only acquisition) and anchors to the coaching stack', () => {
     render(<MemberProofSection />);
-    expect(screen.getByRole('link', { name: /get started/i })).toHaveAttribute('href', '/register');
+    const cta = screen.getByRole('link', { name: /download the app/i });
+    expect(cta).toHaveAttribute('href', 'https://apps.apple.com/app/id6761032954');
+    expect(cta).toHaveAttribute('target', '_blank');
+    expect(screen.queryByRole('link', { name: /get started/i })).toBeNull();
     expect(screen.getByRole('link', { name: /view features/i })).toHaveAttribute('href', '#coaching-stack');
   });
 
@@ -124,7 +127,7 @@ describe('MemberProofSection — CTA', () => {
 
 describe('MemberProofSection — mobile', () => {
   // The design is desktop-first at 1024px and specifies three breakpoints:
-  // 900 (data row stacks), 720 (quote band, stat strip, CTA) and 560 (photos
+  // 1000 (data row stacks; app-only spec T5), 720 (quote band, stat strip, CTA) and 560 (photos
   // stack, First column drops). jsdom does no layout, so these assert the
   // contract that encodes it rather than measured geometry.
   it('drops the First column on the narrowest layout', () => {
@@ -146,10 +149,10 @@ describe('MemberProofSection — mobile', () => {
     expect(visible.className).toContain('min-[560px]:grid-cols-[1fr_92px_92px_128px]');
   });
 
-  it('stacks the photo pair below 560 and the data row below 900', () => {
+  it('stacks the photo pair below 560 and the data row below 1000', () => {
     const { container } = render(<MemberProofSection />);
     expect(container.innerHTML).toContain('min-[560px]:grid-cols-2');
-    expect(container.innerHTML).toContain('min-[900px]:grid-cols-[1fr_380px]');
+    expect(container.innerHTML).toContain('min-[1000px]:grid-cols-[1fr_380px]');
   });
 
   it('uses only the spec breakpoints, not Tailwind defaults', () => {

@@ -18,7 +18,7 @@ import { threadReducer, emptyThread, canSend, turnFromResult, allCards, isLive, 
 import { v2Api, receiptForTool } from '../api';
 import { useShellOptional } from '../shell/ShellContext';
 import { useInvalidate } from '../data';
-import { haptics } from '../haptics';
+import { feel } from './typingFeel';
 import { track } from '../track';
 
 const MUTATING = new Set(['log_meal', 'log_workout', 'log_body_weight', 'log_wellness', 'adjust_macros', 'apply_program_update', 'swap_exercise_in_program']);
@@ -154,7 +154,8 @@ export function useThread() {
     dispatch({ type: 'send', id, agentId, text: m, ...(photoIds?.length ? { photos: photoIds } : {}) });
     setFailure(null);
     track('chat_message_sent', { length: m.length });
-    haptics.light();
+    // Typing feel: the send sound (rising fifth) and a medium impact.
+    feel.send();
     const ac = new AbortController();
     abortRef.current = ac;
     const reset = resetNext.current;

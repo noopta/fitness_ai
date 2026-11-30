@@ -17,7 +17,7 @@
 
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Link } from "wouter";
+import { APP_STORE_URL, trackStoreClick } from "@/lib/appLinks";
 
 type Lift = {
   name: string;
@@ -162,7 +162,7 @@ export function MemberProofSection() {
         </figure>
 
         {/* 6. Data row */}
-        <div className="mt-5 grid items-start gap-5 min-[900px]:grid-cols-[1fr_380px]">
+        <div className="mt-5 grid items-start gap-5 min-[1000px]:grid-cols-[1fr_380px]">
           {/* 6a. Lift table */}
           <div className="overflow-hidden rounded-[14px] border border-[#e4e4e7]">
             <div className="flex items-center justify-between gap-3 border-b border-[#e4e4e7] px-3 py-4 min-[560px]:px-5">
@@ -250,12 +250,15 @@ export function MemberProofSection() {
             Adaptive training and nutrition profiling helped Alex break past his limits. Now let's break yours.
           </p>
           <div className="flex flex-col gap-2.5 min-[720px]:flex-row">
-            <Link
-              href="/register"
+            <a
+              href={APP_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackStoreClick("apple", "member_proof")}
               className="whitespace-nowrap rounded-xl bg-[#09090b] px-[18px] py-3 text-center text-[13px] font-semibold text-white transition-colors duration-200 hover:bg-zinc-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-foreground/12"
             >
-              Get started
-            </Link>
+              Download the App
+            </a>
             <a
               href="#coaching-stack"
               className="whitespace-nowrap rounded-xl border border-[#e4e4e7] bg-white px-[18px] py-3 text-center text-[13px] font-semibold text-[#09090b] transition-colors duration-200 hover:bg-zinc-50 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-foreground/12"

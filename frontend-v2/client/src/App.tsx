@@ -13,7 +13,6 @@ import { FloatingCoachChat } from "@/components/FloatingCoachChat";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { ConsentGate } from "@/components/ConsentGate";
 import NotFound from "@/pages/not-found";
-import Signup from "./pages/signup";
 import Onboarding from "./pages/onboarding";
 import HistoryPage from "./pages/history";
 import { useAuth } from "@/context/AuthContext";
@@ -24,8 +23,6 @@ import DiagnosticEntry from "./pages/diagnostics/entry";
 import Snapshot from "./pages/snapshot";
 import Diagnostic from "./pages/diagnostic";
 import Plan from "./pages/plan";
-import Login from "./pages/login";
-import Register from "./pages/register";
 import VerifyEmail from "./pages/verify-email";
 import AnalysisPage from "./pages/analysis";
 import Pricing from "./pages/pricing";
@@ -38,6 +35,7 @@ import TrainerTerms from "./pages/trainer-terms";
 import AffiliateTerms from "./pages/affiliate-terms";
 import Accessibility from "./pages/accessibility";
 import DeleteAccount from "./pages/delete-account";
+import AppOnlyGate from "./pages/app-only";
 import CoachPage from "./pages/coach";
 import SettingsPage from "./pages/settings";
 import WorkoutsPage from "./pages/workouts";
@@ -76,10 +74,8 @@ import PersonalTrainingLibraryPage from "./features/personal-training/pages/Libr
 import PersonalTrainingInboxPage from "./features/personal-training/pages/InboxPage";
 import PersonalTrainingBillingPage from "./features/personal-training/pages/BillingPage";
 import PersonalTrainingSchedulePage from "./features/personal-training/pages/SchedulePage";
-import NavDemoPage from "./pages/nav-demo";
 import ProfilePage from "./pages/profile";
 import FeaturesPage from "./pages/features";
-import FeaturesV2Page from "./pages/features-v2";
 
 // Tool pages
 import E1RMCalculatorPage from "./pages/tools/e1rm-calculator";
@@ -248,13 +244,14 @@ function Router() {
     <AnalyticsProvider />
     <Switch>
       <Route path="/" component={FeaturesPage} />
-      <Route path="/prevlanding" component={Signup} />
-      <Route path="/signup" component={Signup} />
-      <Route path="/login" component={Login} />
-      <Route path="/register" component={Register} />
+      <Route path="/prevlanding" component={AppOnlyGate} />
+      {/* App-only acquisition: sign-up and sign-in happen in the mobile app. */}
+      <Route path="/signup" component={AppOnlyGate} />
+      <Route path="/login" component={AppOnlyGate} />
+      <Route path="/register" component={AppOnlyGate} />
       <Route path="/verify-email" component={VerifyEmail} />
       <Route path="/analysis/:sessionId" component={AnalysisPage} />
-      <Route path="/features-v2" component={FeaturesV2Page} />
+      <Route path="/features-v2" component={FeaturesPage} />
       <Route path="/pricing" component={Pricing} />
       {/* Coach beta: hidden until VITE_COACH_BETA_ENABLED=1 (no nav links, no sitemap entry). */}
       {COACH_BETA_ENABLED && <Route path="/coaches" component={CoachesPage} />}
@@ -317,7 +314,6 @@ function Router() {
       <Route path="/institution/:slug/athlete/:userId" component={ProtectedInstitutionAthleteDetail} />
       <Route path="/institution/:slug" component={ProtectedInstitutionAthlete} />
       <Route path="/profile/:userId" component={ProtectedProfile} />
-      <Route path="/nav-demo" component={NavDemoPage} />
 
       {/* Tool pages */}
       <Route path="/tools/e1rm-calculator" component={E1RMCalculatorPage} />

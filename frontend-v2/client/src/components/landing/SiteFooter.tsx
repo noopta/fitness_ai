@@ -1,4 +1,5 @@
 import { Link } from 'wouter';
+import { SOCIAL, trackInstagram } from '@/lib/appLinks';
 
 /**
  * Homepage footer with the legal links. Washington's My Health My Data Act
@@ -28,7 +29,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t bg-background" data-testid="site-footer">
       <div className="container-tight flex flex-col gap-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-        <p>© {new Date().getFullYear()} Axiom Training</p>
+        <p className="shrink-0 whitespace-nowrap">© {new Date().getFullYear()} Axiom Training</p>
         <nav aria-label="Learn" className="flex flex-wrap gap-x-5 gap-y-2">
           {LEARN_LINKS.map((l) => (
             <a key={l.href} href={l.href} className="hover:text-foreground" data-testid={l.testId}>{l.label}</a>
@@ -41,6 +42,10 @@ export function SiteFooter() {
             </Link>
           ))}
           <a href="mailto:hello@axiomtraining.io" className="hover:text-foreground">Contact</a>
+          <a href={SOCIAL.instagram} target="_blank" rel="noopener noreferrer" onClick={() => trackInstagram('footer')}
+            className="hover:text-foreground" data-testid="link-footer-instagram" aria-label={`Axiom on Instagram, ${SOCIAL.handle}`}>
+            Instagram {SOCIAL.handle}
+          </a>
         </nav>
       </div>
     </footer>
