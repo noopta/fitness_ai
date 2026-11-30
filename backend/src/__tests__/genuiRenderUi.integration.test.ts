@@ -59,8 +59,8 @@ describe('render_ui', () => {
   it('fixes the two near-misses models make (type key, nested props); validation still decides', async () => {
     const { normalizeComponents } = await import('../agent/toolkits/genui.js');
     expect(normalizeComponents([{ id: 'root', type: 'Text', props: { text: 'Hi', variant: 'h3' } }])).toEqual([{ id: 'root', component: 'Text', text: 'Hi', variant: 'h3' }]);
-    const r: any = await tool.execute({ title: 'x', components: [{ id: 'root', type: 'Text', props: { text: 'Hi' } }] }, id.on);
-    expect(r.surface.components[0]).toEqual({ id: 'root', component: 'Text', text: 'Hi' });
+    const r: any = await tool.execute({ title: 'x', components: [{ id: 'root', type: 'Chips', props: { options: [{ label: 'Hi', value: 'hi' }], value: { '@path': '/c' } } }] }, id.on);
+    expect(r.surface.components[0]).toEqual({ id: 'root_body', component: 'Chips', options: [{ label: 'Hi', value: 'hi' }], value: { '@path': '/c' } });
     const bad: any = await tool.execute({ title: 'x', components: [{ id: 'root', type: 'WebView', props: { html: '<b>' } }] }, id.on);
     expect(bad.errors[0].path).toBe('/components/0/component');
   });
@@ -74,7 +74,34 @@ describe('render_ui', () => {
     const card = await surfaceCard();
     expect(card.pattern).toBe('ask');
     expect(card.surface!.surfaceId).toMatch(/^g_[0-9a-f]{12}$/);
-    expect((await store.getCard(id.on, card.id)).surface!.components).toHaveLength(components.length);
+    expect((await store.getCard(id.on, card.id)).surface!.components).toHaveLength(components.length + 1);
+  });
+  it('wraps the agent root in the widget shell with the tone and shell it chose; never a style of its own', async () => {
+    const r: any = await tool.execute({ title: 'Session check', tone: 'train', shell: 'hero', components, dataModel: { rpe: 7 } }, id.on);
+    const root = r.surface.components.find((c: any) => c.id === 'root');
+    expect(root).toEqual({ id: 'root', component: 'Widget', tone: 'train', shell: 'hero', label: 'Session check', child: 'root_body' });
+    expect(r.surface.components.find((c: any) => c.id === 'root_body').component).toBe(components.find((c: any) => c.id === 'root')!.component);
+    const odd: any = await tool.execute({ title: 'x', tone: '#ff0000', shell: 'glass', components }, id.on);
+    expect(odd.surface.components.find((c: any) => c.id === 'root')).toMatchObject({ tone: 'neutral', shell: 'raised' });
+  });
+  it('keeps the model\'s indexes in error paths and avoids id clashes', async () => {
+    const { wrapInWidget } = await import('../agent/toolkits/genui.js');
+    const w = wrapInWidget([{ id: 'root', component: 'Column', children: ['root_body'] }, { id: 'root_body', component: 'Text', text: 'x' }], {});
+    expect(w.map((c) => c.id)).toEqual(['root_body_2', 'root_body', 'root']);
+    expect(wrapInWidget([{ id: 'root', component: 'Widget', child: 'a' }], { tone: 'fuel' })).toEqual([{ id: 'root', component: 'Widget', child: 'a' }]);
+    const r: any = await tool.execute({ title: 'x', components: [{ id: 'root', component: 'Column', children: ['d'] }, { id: 'd', component: 'Dial', label: 'Min', value: 45, max: 90 }] }, id.on);
+    expect(r.errors.map((e: any) => e.path)).toContain('/components/1/value');
+  });
+  it('refuses a surface with nothing to touch, so plain facts stay words', async () => {
+    const r: any = await tool.execute({ title: 'x', components: [{ id: 'root', component: 'Text', text: 'Creatine is safe.' }] }, id.on);
+    expect(r.errors.map((e: any) => e.message).join()).toMatch(/nothing to touch/);
+  });
+  it('the schema offers tone and shell, and not the Widget itself', () => {
+    const props = (tool.input_schema as any).properties;
+    expect(props.tone.enum).toEqual(['train', 'recover', 'fuel', 'body', 'neutral']);
+    expect(props.shell.enum).toEqual(['raised', 'tinted', 'hero']);
+    expect(props.components.items.properties.component.enum).not.toContain('Widget');
+    expect(tool.description).not.toMatch(/- Widget:/);
   });
 });
 

@@ -10,7 +10,7 @@ import { renderExample } from '../../scripts/env/gen-example.mjs';
 // @ts-expect-error — plain .mjs build scripts, no type declarations
 import { buildDevEnv, parseEnv, renderEnv } from '../../scripts/env/make-dev-env.mjs';
 // @ts-expect-error — plain .mjs build scripts, no type declarations
-import { policyFor } from '../../scripts/env/policy.mjs';
+import { policyFor, optInAllowed } from '../../scripts/env/policy.mjs';
 
 const src = fileURLToPath(new URL('..', import.meta.url));
 const example = fileURLToPath(new URL('../../.env.example', import.meta.url));
@@ -41,7 +41,8 @@ describe('dev env from prod env', () => {
   it('points at its own database and port, with jobs and messaging off', () => {
     expect(env).toMatchObject({ APP_ENV: 'development', NODE_ENV: 'development', DATABASE_URL: 'file:./dev-sandbox.db', PORT: '3052', BACKGROUND_JOBS: 'off', OUTBOUND_MESSAGING: 'off', HOST: '127.0.0.1' });
     // Prod's admins never carry over: their addresses don't exist in the scrubbed copy (audit run-1, C).
-    expect(env.ADMIN_EMAILS).toBe('dev@axiom.local');
+    // No admins on the public dev API, not even the shared dev login.
+    expect(env.ADMIN_EMAILS).toBe('');
   });
   it('blanks anything that pays or messages as us, including unknown *_SECRET names', () => {
     for (const k of ['STRIPE_SECRET_KEY', 'TWILIO_AUTH_TOKEN', 'SENDGRID_API_KEY', 'TELEGRAM_BOT_TOKEN', 'SOME_NEW_WEBHOOK_SECRET']) expect(env[k]).toBe('');
@@ -53,12 +54,35 @@ describe('dev env from prod env', () => {
     expect(env.PT_LINK_SECRET).toMatch(/^fresh-/); // absent in prod, still generated
     expect(env.PROD_JWT_SECRET_FINGERPRINT).toMatch(/^[0-9a-f]{8}$/);
   });
-  it('copies models, flags and read-only API keys', () => {
-    expect(env).toMatchObject({ OPENAI_API_KEY: 'sk-openai', AGENT_MODEL: 'claude-x', UI_V2_ENABLED: '1' });
+  it('copies models and flags, but blanks API keys by default (they spend prod budgets)', () => {
+    expect(env).toMatchObject({ AGENT_MODEL: 'claude-x', UI_V2_ENABLED: '1', OPENAI_API_KEY: '' });
+    for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'USDA_API_KEY', 'YOUTUBE_API_KEY', 'SOME_FUTURE_API_KEY', 'NEW_SERVICE_TOKEN', 'GOOGLE_APPLICATION_CREDENTIALS']) {
+      expect(policyFor(k), k).toBe('blank');
+    }
+  });
+  it('every key, token or credential the code reads is blanked or regenerated for dev', () => {
+    const doc = readFileSync(example, 'utf8');
+    const risky = [...doc.matchAll(/^([A-Z0-9_]*(API_KEY|ACCESS_KEY|_TOKEN|CREDENTIALS|SECRET|PASSWORD|PRIVATE_KEY)[A-Z0-9_]*)=/gm)].map((m) => m[1]);
+    expect(risky.length).toBeGreaterThan(10);
+    for (const k of risky) {
+      if (k === 'PROD_JWT_SECRET_FINGERPRINT') continue; // a fingerprint, set by the builder itself
+      expect(['blank', 'regenerate', 'override'], k).toContain(policyFor(k));
+    }
+  });
+  it('copies a paid API key only when named on purpose, and never a secret, signing key or messaging token', () => {
+    const allowed = buildDevEnv(prod, {}, () => 'x', ['OPENAI_API_KEY']);
+    expect(allowed.env.OPENAI_API_KEY).toBe('sk-openai');
+    expect(allowed.summary.OPENAI_API_KEY).toBe('copy (allowed)');
+    expect(allowed.env.SENDGRID_API_KEY).toBe(''); // not named: still blank
+    for (const k of ['STRIPE_SECRET_KEY', 'SENDGRID_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TWILIO_AUTH_TOKEN', 'JWT_SECRET', 'MEDIA_KEY_SECRET', 'SOME_NEW_WEBHOOK_SECRET']) {
+      expect(optInAllowed(k), k).toBe(false);
+      expect(() => buildDevEnv(prod, {}, () => 'x', [k]), k).toThrow(/refused/);
+    }
+    for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'USDA_API_KEY', 'YOUTUBE_API_KEY']) expect(optInAllowed(k), k).toBe(true);
   });
   it('no blanked or regenerated prod value appears anywhere in the file', () => {
     const text = renderEnv(env);
-    for (const v of ['prod-jwt-secret-value', 'prod-media-key', 'sk_live_prodvalue', 'twilio-prod', 'SG.prod', 'tg-prod', 'unknown-secret']) expect(text).not.toContain(v);
+    for (const v of ['prod-jwt-secret-value', 'prod-media-key', 'sk_live_prodvalue', 'twilio-prod', 'SG.prod', 'tg-prod', 'unknown-secret', 'sk-openai']) expect(text).not.toContain(v);
     expect(Object.values(summary)).not.toContain(undefined);
   });
   it('round-trips through the parser, quotes included', () => {

@@ -10,8 +10,11 @@
 //   override    — dev gets a fixed dev value (below).
 //   copy        — same as prod: model names, flags, read-only API keys.
 //
-// Anything not listed falls under `copy`, except names matching SECRETISH,
-// which are blanked to be safe. src/__tests__/envPolicy.test.ts fails when
+// Anything not listed falls under `copy`, except names matching SECRETISH
+// (secrets, tokens, API keys, credentials), which are blanked to be safe.
+// A paid API key (an AI provider, say) reaches dev only when the person
+// building the file names it: make-dev-env.mjs --allow-prod-keys NAME,...
+// and only names OPT_IN_ALLOWED accepts. src/__tests__/envPolicy.test.ts fails when
 // the code reads a variable .env.example doesn't document.
 
 export const BLANK = new Set([
@@ -39,10 +42,22 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
     NODE_ENV: 'development',
     BACKGROUND_JOBS: 'off',
     OUTBOUND_MESSAGING: 'off',
-    // Prod's admin addresses don't exist in the scrubbed copy; never let anyone claim them (audit run-1, C).
-    ADMIN_EMAILS: 'dev@axiom.local',
+    // Nobody is an admin on dev. The dev API is publicly reachable and the dev
+    // login is shared, so admin routes over the dev user table stay closed
+    // (review of trail #4, high). Prod's admin addresses never carry over either.
+    ADMIN_EMAILS: '',
     // Dev tries features before prod: open-form generative UI for every dev account.
     GENUI_ENABLED: '1',
+    // Same host as prod (api.airthreads.ai/dev): its own session cookie, scoped
+    // to /dev, Secure + SameSite=None so the localhost web preview can sign in.
+    // nginx passes only this cookie to the dev API, never prod's liftoff_jwt.
+    AUTH_COOKIE_NAME: 'liftoff_jwt_dev',
+    AUTH_COOKIE_PATH: '/dev',
+    COOKIE_SECURE: '1',
+    // The scrubbed copy's media keys point nowhere real; never at prod's buckets.
+    // Empty means storage off (an unset form-video bucket would derive prod's name).
+    GCP_MEDIA_BUCKET: '',
+    GCP_FORM_VIDEO_BUCKET: '',
     PORT: String(port),
     HOST: '127.0.0.1',
     DATABASE_URL: 'file:./dev-sandbox.db', // relative to prisma/, like prod's file:./dev.db
@@ -61,8 +76,20 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
   };
 }
 
-/** Never copied into dev, whatever the table says. */
-export const SECRETISH = /(SECRET|PRIVATE_KEY|PASSWORD|AUTH_TOKEN|WEBHOOK|SERVICE_ACCOUNT)/;
+/** Never copied into dev by default: secrets, tokens, API keys, credentials. */
+export const SECRETISH = /(SECRET|PRIVATE_KEY|PASSWORD|AUTH_TOKEN|WEBHOOK|SERVICE_ACCOUNT|API_KEY|ACCESS_KEY|_TOKEN$|CREDENTIALS)/;
+
+/** Signing, payment, messaging and account secrets: never copied, even when asked. */
+const NEVER_OPT_IN = /(SECRET|PRIVATE_KEY|PASSWORD|WEBHOOK|SERVICE_ACCOUNT)/;
+
+/**
+ * Whether a prod value may be copied into dev on explicit request
+ * (--allow-prod-keys): only read/compute API keys and tokens blanked by the
+ * SECRETISH default, never anything in BLANK or REGENERATE.
+ */
+export function optInAllowed(name) {
+  return !BLANK.has(name) && !REGENERATE.has(name) && !NEVER_OPT_IN.test(name) && /(API_KEY|ACCESS_KEY|_TOKEN$|CREDENTIALS)/.test(name);
+}
 
 /** Short notes for .env.example, by name or prefix. */
 export const NOTES = {

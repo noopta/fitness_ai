@@ -3,9 +3,13 @@
 // file, following scripts/env/policy.mjs. Prints names and policies only,
 // never a value.
 //   node scripts/env/make-dev-env.mjs <prod .env> <out file> [--port 3052] [--public-api URL] [--web URL]
+//        [--allow-prod-keys ANTHROPIC_API_KEY,OPENAI_API_KEY]
+// API keys and tokens are blanked unless named in --allow-prod-keys: copying
+// one lets the dev process spend that provider's budget as prod and send it
+// the (scrubbed) dev data, so it's a decision made per run, not a default.
 import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { policyFor, devOverrides, REGENERATE } from './policy.mjs';
+import { policyFor, devOverrides, REGENERATE, optInAllowed } from './policy.mjs';
 
 /** Minimal dotenv parse: KEY=VALUE lines, optional quotes, # comments. */
 export function parseEnv(text) {
@@ -25,14 +29,17 @@ export function parseEnv(text) {
 const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 
 /** Returns { env, summary } — summary is name → policy, safe to print. */
-export function buildDevEnv(prod, opts = {}, rand = () => randomBytes(32).toString('hex')) {
+export function buildDevEnv(prod, opts = {}, rand = () => randomBytes(32).toString('hex'), allowProdKeys = []) {
+  const refused = allowProdKeys.filter((k) => !optInAllowed(k));
+  if (refused.length) throw new Error(`--allow-prod-keys refused (never copied into dev): ${refused.join(', ')}`);
+  const allow = new Set(allowProdKeys);
   const overrides = devOverrides(opts);
   const env = {};
   const summary = {};
   for (const [k, v] of Object.entries(prod)) {
-    const p = policyFor(k);
+    const p = allow.has(k) && policyFor(k) === 'blank' ? 'copy (allowed)' : policyFor(k);
     summary[k] = p;
-    if (p === 'copy') env[k] = v;
+    if (p === 'copy' || p === 'copy (allowed)') env[k] = v;
     else if (p === 'blank') env[k] = '';
     else if (p === 'regenerate') env[k] = rand();
   }
@@ -55,7 +62,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const arg = (f) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : undefined; };
   const opts = { port: Number(arg('--port') ?? 3052), publicApi: arg('--public-api'), web: arg('--web') };
   for (const k of Object.keys(opts)) if (opts[k] === undefined) delete opts[k];
-  const { env, summary } = buildDevEnv(parseEnv(readFileSync(src, 'utf8')), opts);
+  const allowProdKeys = (arg('--allow-prod-keys') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  let built;
+  try { built = buildDevEnv(parseEnv(readFileSync(src, 'utf8')), opts, undefined, allowProdKeys); }
+  catch (e) { console.error(e.message); process.exit(2); }
+  const { env, summary } = built;
+  if (allowProdKeys.length) console.log(`copied from prod on request: ${allowProdKeys.join(', ')}`);
   writeFileSync(out, renderEnv(env), { mode: 0o600 });
   chmodSync(out, 0o600);
   const counts = Object.values(summary).reduce((a, p) => ({ ...a, [p]: (a[p] ?? 0) + 1 }), {});

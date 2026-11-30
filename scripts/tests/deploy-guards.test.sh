@@ -4,6 +4,8 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# Never read the host's /etc/axiom/deploy.conf: a box with dev-user setup done would change every dev case.
+export DEPLOY_CONF="$T/no-deploy.conf"
 git init -q --bare "$T/remote.git"
 git init -q "$T/work" && cd "$T/work"
 git -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
@@ -40,6 +42,29 @@ printf 'APP_ENV=development\nBACKGROUND_JOBS=off\nOUTBOUND_MESSAGING=off\n' > "$
 check "dev: good env passes to npm ci"         1 "2/5 npm ci" $D ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" PATH="$T/fakebin:$PATH" bash "$HERE/deploy.sh"
 check "dev: stale sha skipped"                 0 "skip: requested" $D SSH_ORIGINAL_COMMAND="deploy-dev 0000000" bash "$HERE/deploy.sh"
 
+# ── deploy-dev as a separate user (DEV_RUN_AS) ──────────────────────────────
+# A stand-in sudo: records its arguments, then runs the command after -H without switching user.
+cat > "$T/fakebin/sudo" <<SH
+#!/bin/sh
+echo "\$*" >> "$T/sudo.log"
+while [ "\$#" -gt 0 ] && [ "\$1" != "-H" ]; do shift; done; shift
+exec "\$@"
+SH
+chmod +x "$T/fakebin/sudo"
+git init -q --bare "$T/mirror.git"
+DS="DEPLOY_SUDO=$T/fakebin/sudo DEPLOY_CONF=$T/none DEV_MIRROR=$T/mirror.git DEV_MIRROR_SOURCE=$T/remote.git"
+check "dev as user: no dev mirror is refused"  3 "no writable dev mirror"   $D DEPLOY_SUDO=$T/fakebin/sudo DEPLOY_CONF=$T/none DEV_MIRROR=$T/no-mirror.git DEV_RUN_AS=axiomdev SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
+check "dev as user: root is refused"           3 "separate unprivileged user" $D $DS DEV_RUN_AS=root SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
+check "dev as user: the deploy user is refused" 3 "separate unprivileged user" $D $DS DEV_RUN_AS="$(id -un)" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
+check "dev as user: a bad name is refused"     3 "not a user name"          $D $DS DEV_RUN_AS='x;id' SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
+check "dev as user: build runs via sudo -u"    1 "2/5 npm ci"               $D $DS DEV_RUN_AS=axiomdev DEV_REPO_DIR="$T/work" ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev ${SHA:0:12}" bash "$HERE/deploy.sh"
+grep -q -- "-n -u axiomdev -H env AXIOM_DEV_CHILD=1" "$T/sudo.log" && echo "ok   dev as user: sudo -n -u axiomdev, script on stdin" || { echo "FAIL dev as user: sudo not called as expected: $(cat "$T/sudo.log")"; fail=1; }
+grep -q -- "DEPLOY_REMOTE=$T/mirror.git" "$T/sudo.log" && ! grep -q "ENTIRE_TOKEN" "$T/sudo.log" && echo "ok   dev as user: builds from the local mirror, no Entire credentials passed" || { echo "FAIL dev as user: child remote/credentials: $(cat "$T/sudo.log")"; fail=1; }
+[ "$(git -C "$T/mirror.git" rev-parse refs/heads/dev 2>/dev/null)" = "$SHA" ] && echo "ok   dev as user: the deploy user filled the mirror's dev branch" || { echo "FAIL dev as user: mirror dev ref missing"; fail=1; }
+out="$(env DEV_REPO_DIR="$T/work" $DS DEV_RUN_AS=axiomdev ENV_FILE="$T/dev.env" SSH_ORIGINAL_COMMAND="deploy-dev 0000000" ENTIRE_TOKEN_FILE=/nonexistent bash "$HERE/deploy.sh" 2>&1)"; code=$?
+[ "$code" = 0 ] && [[ "$out" == *"skip: requested"* ]] && [[ "$out" != *"5/5"* ]] && echo "ok   dev as user: stale sha skipped, no restart" || { echo "FAIL dev as user: stale ($code): $out"; fail=1; }
+printf 'DEV_RUN_AS=root\n' > "$T/deploy.conf"; chmod 666 "$T/deploy.conf"
+check "dev as user: a writable or non-root config is ignored" 0 "skip: requested" $D DEPLOY_CONF="$T/deploy.conf" SSH_ORIGINAL_COMMAND="deploy-dev 0000000" bash "$HERE/deploy.sh"
 # ── deploy-web: build frontend-v2, release folder, atomic symlink, rollback ──
 W="$T/webfix"; git init -q --bare "$W/remote.git" 2>/dev/null || { mkdir -p "$W"; git init -q --bare "$W/remote.git"; }
 git init -q "$W/src" && (cd "$W/src" && mkdir -p frontend-v2 packages/core && echo '{"lockfileVersion":3}' > frontend-v2/package-lock.json && echo x > packages/core/a.ts \

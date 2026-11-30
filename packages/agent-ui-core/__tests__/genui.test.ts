@@ -41,7 +41,7 @@ describe('validateSurface: what may render', () => {
   });
   it('loads images only over https from Axiom hosts, never with credentials', () => {
     const img = (url: string) => surface([{ id: 'root', component: 'Image', url, description: 'Form still' }]);
-    expect(validateSurface(img('https://api.airthreads.ai/media/a.jpg'))).toEqual([]);
+    expect(validateSurface(img('https://api.airthreads.ai/media/a.jpg'), { allowServerOnly: true })).toEqual([]);
     for (const bad of ['https://storage.googleapis.com/attacker-bucket/p.gif', 'http://api.airthreads.ai/a.jpg', 'https://evil.example/track.gif', 'https://user:pw@api.airthreads.ai/x.png', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 'https://api.airthreads.ai.evil.example/x.png']) {
       expect(codes(img(bad)), bad).toContain('VALIDATION_FAILED@/components/0/url');
     }

@@ -51,6 +51,8 @@ export const LIMITS = {
   points: 60,
   bars: 31,
   contextKeys: 10,
+  /** Child references across all components (keeps validation linear and cheap). */
+  edges: 400,
 } as const;
 
 /**
@@ -60,7 +62,37 @@ export const LIMITS = {
  */
 export const IMAGE_HOSTS = ['api.airthreads.ai', 'axiomtraining.io'];
 /** Formatting functions a value may call. No openUrl or anything with side effects. */
-export const FUNCTIONS = ['formatNumber', 'formatDate', 'pluralize', 'formatString'] as const;
+export const FUNCTIONS = ['formatNumber', 'formatDate', 'pluralize', 'formatString', 'sum'] as const;
+/** sum's argument names: A2UI renderers check call arguments by name. */
+export const SUM_ARGS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
+
+// ── Widget language (design: "Axiom gen-UI widgets v2" canvas) ─────────────
+/** Domain tones. The model picks a tone; renderers own the colors. */
+export const TONES = ['train', 'recover', 'fuel', 'body', 'neutral'] as const;
+/** Grounds: raised (default), tinted (one-glance status), hero (dark, at most one per reply). */
+export const SHELLS = ['raised', 'tinted', 'hero'] as const;
+export const MACROS = ['protein', 'carbs', 'fat', 'fiber', 'calories'] as const;
+export type Tone = typeof TONES[number];
+export type Shell = typeof SHELLS[number];
+export type MacroKey = typeof MACROS[number];
+/** Colors per tone, shared by app and web: solid (marks), tint (ground), text (on tint, ≥4.5:1). */
+export const TONE_COLORS: Record<Tone, { solid: string; tint: string; text: string; soft: string }> = {
+  train: { solid: '#EA580C', tint: '#FFF1E6', text: '#C2410C', soft: '#FDBA74' },
+  recover: { solid: '#6366F1', tint: '#EEF0FF', text: '#4338CA', soft: '#A5B4FC' },
+  fuel: { solid: '#F59E0B', tint: '#FEF6E0', text: '#A16207', soft: '#FCD34D' },
+  body: { solid: '#0D9488', tint: '#E6F6F4', text: '#0F766E', soft: '#5EEAD4' },
+  neutral: { solid: '#09090b', tint: '#F4F4F5', text: '#3F3F46', soft: '#A1A1AA' },
+};
+/** Macro chart encoding (Fuel). */
+export const MACRO_COLORS: Record<MacroKey, { solid: string; tint: string; text: string; label: string; unit: string }> = {
+  protein: { solid: '#3B82F6', tint: '#EFF6FF', text: '#1D4ED8', label: 'Protein', unit: 'g' },
+  carbs: { solid: '#F59E0B', tint: '#FEF6E0', text: '#A16207', label: 'Carbs', unit: 'g' },
+  fat: { solid: '#EC4899', tint: '#FDF2F8', text: '#BE185D', label: 'Fat', unit: 'g' },
+  fiber: { solid: '#22C55E', tint: '#F0FDF4', text: '#15803D', label: 'Fiber', unit: 'g' },
+  calories: { solid: '#09090b', tint: '#F4F4F5', text: '#09090b', label: 'Calories', unit: '' },
+};
+/** Components a person can touch. An open-form surface needs one, or it should be words or a preset card. */
+export const INTERACTIVE = ['Button', 'HoldButton', 'Chips', 'Dial', 'ChoiceCard', 'EffortScale', 'Scrubber', 'Ring', 'Tabs', 'TextField', 'CheckBox', 'ChoicePicker', 'Slider', 'DateTimeInput'] as const;
 export const ICONS = ['add', 'check', 'close', 'edit', 'event', 'favorite', 'help', 'info', 'lock', 'person', 'play', 'refresh', 'search', 'settings', 'share', 'star', 'warning', 'calendarToday', 'arrowForward', 'arrowBack'] as const;
 
 type PropKind = 'dynString' | 'dynNumber' | 'dynBool' | 'dynStrList' | 'child' | 'children' | 'action' | 'string' | 'number' | 'boolean' | 'object' | 'numbers' | 'strings';
@@ -68,6 +100,16 @@ interface PropSpec { kind: PropKind; required?: boolean; oneOf?: readonly string
 interface ComponentSpec { description: string; props: Record<string, PropSpec>; serverOnly?: boolean; custom?: (c: A2uiComponent, at: string) => A2uiError[] }
 
 const s = (o: Partial<PropSpec> & { kind: PropKind }): PropSpec => o;
+// Literal-only helpers for list props (renderers resolve bindings on top-level props, not inside list items).
+function lit(v: unknown): boolean { return (typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v)); }
+function optLit(v: unknown): boolean { return v === undefined || lit(v); }
+function fin(v: unknown): v is number { return typeof v === 'number' && Number.isFinite(v); }
+function nums(v: unknown, max: number): v is number[] { return Array.isArray(v) && v.length > 0 && v.length <= max && v.every(fin); }
+function optTone(v: unknown): boolean { return v === undefined || (TONES as readonly string[]).includes(v as string); }
+function list(v: unknown, at: string, min: number, max: number, ok: (x: any) => boolean, shape: string): A2uiError[] {
+  if (!Array.isArray(v) || v.length < min || v.length > max) return [{ code: 'VALIDATION_FAILED', path: at, message: `must be ${min}-${max} items of ${shape}` }];
+  return v.flatMap((x, i) => (x && typeof x === 'object' && !Array.isArray(x) && ok(x) ? [] : [{ code: 'VALIDATION_FAILED' as const, path: `${at}/${i}`, message: `each item must be ${shape}` }]));
+}
 
 /** The Axiom catalog: A2UI basic components (subset) plus Axiom's preset blocks. */
 export const CATALOG: Record<string, ComponentSpec> = {
@@ -120,6 +162,65 @@ export const CATALOG: Record<string, ComponentSpec> = {
     },
   },
   Change: { description: 'Old value struck through → new value.', props: { key: s({ kind: 'dynString', required: true }), from: s({ kind: 'dynString', required: true }), to: s({ kind: 'dynString', required: true }), note: s({ kind: 'dynString' }) } },
+  // Widget primitives: each owns its look, motion and haptics.
+  Widget: {
+    description: 'The widget shell (render_ui adds it from tone and shell; only ever the root).',
+    props: { child: s({ kind: 'child', required: true }), tone: s({ kind: 'string', oneOf: TONES }), shell: s({ kind: 'string', oneOf: SHELLS }), label: s({ kind: 'dynString' }), live: s({ kind: 'boolean' }) },
+  },
+  Ring: {
+    description: 'Up to 3 nested progress rings [{label, value, max, tone?}], with a center number; tapping a ring focuses it.',
+    props: { rings: s({ kind: 'object', required: true }), center: s({ kind: 'dynString' }), centerLabel: s({ kind: 'dynString' }) },
+    custom: (c, at) => list(c.rings, `${at}/rings`, 1, 3, (r) => lit(r.label) && fin(r.value) && fin(r.max) && r.max > 0 && optTone(r.tone), '{label, value, max > 0, tone?}'),
+  },
+  Meter: {
+    description: 'Progress toward a target: label, value (number, {"@path"}, or {"@call": "sum", "args": {"a": {"@path"}, "b": …}} with args named a-h), max, unit; macro colors it as protein/carbs/fat/fiber/calories, else tone.',
+    props: { label: s({ kind: 'dynString', required: true }), value: s({ kind: 'dynNumber', required: true }), max: s({ kind: 'number', required: true }), unit: s({ kind: 'string' }), macro: s({ kind: 'string', oneOf: MACROS }), tone: s({ kind: 'string', oneOf: TONES }) },
+  },
+  MacroBars: {
+    description: 'Macro progress for the day, one bar per macro [{macro, have, add?, plan?, goal}]: have = eaten before, add = this meal, plan = a previewed meal.',
+    props: { rows: s({ kind: 'object', required: true }) },
+    custom: (c, at) => list(c.rows, `${at}/rows`, 1, 5, (r) => (MACROS as readonly string[]).includes(r.macro) && fin(r.have) && fin(r.goal) && r.goal > 0 && (r.add === undefined || fin(r.add)) && (r.plan === undefined || fin(r.plan)), '{macro, have, goal > 0, add?, plan?}'),
+  },
+  ChoiceCard: {
+    description: '2-3 side-by-side options [{value, title, stat?, note?, bars?}] (bars: up to 8 numbers, a mini projection); value bound to a string-list path holding the picked value.',
+    props: { options: s({ kind: 'object', required: true }), value: s({ kind: 'dynStrList', required: true, bound: true }) },
+    custom: (c, at) => list(c.options, `${at}/options`, 2, 3, (o) => typeof o.value === 'string' && lit(o.title) && optLit(o.stat) && optLit(o.note) && (o.bars === undefined || nums(o.bars, 8)), '{value, title, stat?, note?, bars?}'),
+  },
+  Chips: {
+    description: `Tappable chips, single or multi (multi: true); options [{label, value}] up to ${LIMITS.options}; value bound to a string-list path.`,
+    props: { options: s({ kind: 'object', required: true }), value: s({ kind: 'dynStrList', required: true, bound: true }), label: s({ kind: 'dynString' }), multi: s({ kind: 'boolean' }) },
+    custom: (c, at) => list(c.options, `${at}/options`, 1, LIMITS.options, (o) => typeof o.value === 'string' && lit(o.label), '{label, value}'),
+  },
+  Dial: {
+    description: 'Big-number stepper bound to a number path: label, min, max, step, unit, up to 5 presets.',
+    props: { label: s({ kind: 'dynString', required: true }), value: s({ kind: 'dynNumber', required: true, bound: true }), max: s({ kind: 'number', required: true }), min: s({ kind: 'number' }), step: s({ kind: 'number' }), unit: s({ kind: 'string' }), presets: s({ kind: 'numbers', max: 5 }) },
+  },
+  HoldButton: {
+    description: 'Press-and-hold primary button for choices that change their plan (the agent still applies it with a tool). Child is its Text label.',
+    props: { child: s({ kind: 'child', required: true }), action: s({ kind: 'action', required: true }) },
+  },
+  Scrubber: {
+    description: `Line chart they can drag to read any point: 1-2 series [{name, points (up to ${LIMITS.points}), dashed?}], labels?, unit?, marker? {at, label}.`,
+    props: { series: s({ kind: 'object', required: true }), labels: s({ kind: 'strings', max: LIMITS.points }), unit: s({ kind: 'string' }), marker: s({ kind: 'object' }), tone: s({ kind: 'string', oneOf: TONES }) },
+    custom: (c, at) => [
+      ...list(c.series, `${at}/series`, 1, 2, (x) => lit(x.name) && nums(x.points, LIMITS.points) && x.points.length >= 2 && (x.dashed === undefined || typeof x.dashed === 'boolean'), '{name, points (2+ numbers), dashed?}'),
+      ...(c.marker === undefined || (c.marker && typeof c.marker === 'object' && fin((c.marker as any).at) && lit((c.marker as any).label)) ? [] : [{ code: 'VALIDATION_FAILED' as const, path: `${at}/marker`, message: 'marker must be {at, label}' }]),
+    ],
+  },
+  StatGrid: {
+    description: '2-4 stat tiles [{label, value, delta?}] that count up together.',
+    props: { stats: s({ kind: 'object', required: true }) },
+    custom: (c, at) => list(c.stats, `${at}/stats`, 2, 4, (x) => lit(x.label) && lit(x.value) && optLit(x.delta), '{label, value, delta?}'),
+  },
+  Timeline: {
+    description: 'Weeks or phases [{label, state: done|current|next}], up to 12.',
+    props: { steps: s({ kind: 'object', required: true }), tone: s({ kind: 'string', oneOf: TONES }) },
+    custom: (c, at) => list(c.steps, `${at}/steps`, 1, 12, (x) => lit(x.label) && ['done', 'current', 'next'].includes(x.state), '{label, state: done|current|next}'),
+  },
+  EffortScale: {
+    description: 'Tappable 1-10 scale (RPE, soreness, mood) bound to a number path; words? up to 11 labels by value.',
+    props: { label: s({ kind: 'dynString', required: true }), value: s({ kind: 'dynNumber', required: true, bound: true }), min: s({ kind: 'number' }), max: s({ kind: 'number' }), words: s({ kind: 'strings', max: 11 }) },
+  },
   // Declarative path only: the server's own card payload, rendered by the existing card view.
   AxiomCard: { description: 'A server-owned card (server only).', serverOnly: true, props: { card: s({ kind: 'object', required: true }) } },
 };
@@ -135,7 +236,8 @@ function dynOk(v: unknown, kind: PropKind): boolean {
   if (v && typeof v === 'object' && !Array.isArray(v)) {
     const o = v as Record<string, unknown>;
     if ('@path' in o) return Object.keys(o).length === 1 && typeof o['@path'] === 'string' && o['@path'].length <= 200 && POINTER.test(o['@path']);
-    if ('@call' in o) return (FUNCTIONS as readonly string[]).includes(String(o['@call'])) && Object.keys(o).every((k) => k === '@call' || k === 'args') && (o.args === undefined || (typeof o.args === 'object' && o.args !== null && !Array.isArray(o.args)));
+    if ('@call' in o) return (FUNCTIONS as readonly string[]).includes(String(o['@call'])) && Object.keys(o).every((k) => k === '@call' || k === 'args') && (o.args === undefined || (typeof o.args === 'object' && o.args !== null && !Array.isArray(o.args)))
+      && (o['@call'] !== 'sum' || Object.keys((o.args ?? {}) as object).every((k) => (SUM_ARGS as readonly string[]).includes(k)));
     return false;
   }
   if (kind === 'dynString') return typeof v === 'string' || typeof v === 'number';
@@ -231,26 +333,43 @@ export function validateSurface(input: unknown, opts: ValidateOptions = {}): A2u
     if (!c || typeof c !== 'object' || !byId.has(c.id)) return;
     // The server sends a tapped button's label as the user's words, so the label
     // must be exactly what the user saw: a Text child with literal text (audit run-1, B).
-    if (c.component === 'Button' && typeof c.child === 'string') {
+    if ((c.component === 'Button' || c.component === 'HoldButton') && typeof c.child === 'string') {
       const label = byId.get(c.child);
-      if (!label || label.component !== 'Text' || !(typeof label.text === 'string' || typeof label.text === 'number') || !String(label.text).trim()) err(`/components/${i}/child`, 'a Button\'s child must be a Text with literal, non-empty text (its label)');
+      if (!label || label.component !== 'Text' || !(typeof label.text === 'string' || typeof label.text === 'number') || !String(label.text).trim()) err(`/components/${i}/child`, `a ${c.component}'s child must be a Text with literal, non-empty text (its label)`);
     }
+    if (c.component === 'Widget' && c.id !== 'root') err(`/components/${i}/component`, 'Widget is only ever the root (render_ui adds it)', 'UNALLOWED_CHILD');
     for (const ref of childIds(c)) {
       if (!byId.has(ref)) err(`/components/${i}`, `child "${ref}" does not exist`, 'INTEGRITY_ERROR');
       else if (ref === 'root') err(`/components/${i}`, 'root cannot be a child', 'UNALLOWED_CHILD');
     }
   });
-  // Cycles and depth, from root. Unreachable components are allowed (A2UI renders lazily) but count toward the limit.
-  if (byId.has('root')) {
-    const visit = (id: string, depth: number, trail: Set<string>): void => {
-      if (depth > LIMITS.depth) { err('/components', `nesting deeper than ${LIMITS.depth}`); return; }
-      const c = byId.get(id); if (!c) return;
-      for (const ref of childIds(c)) {
-        if (trail.has(ref)) { err('/components', `cycle through "${ref}"`, 'INTEGRITY_ERROR'); continue; }
-        trail.add(ref); visit(ref, depth + 1, trail); trail.delete(ref);
-      }
+  // Cycles and depth, from root, in one linear pass: each component is
+  // visited once (DFS colouring), its height memoised, so shared children
+  // can't make the walk exponential (review of trail #4). Unreachable
+  // components are allowed (A2UI renders lazily) but count toward the limit.
+  let edges = 0;
+  for (const c of sfc.components) if (c && typeof c === 'object' && byId.has(c.id)) edges += childIds(c).length;
+  if (edges > LIMITS.edges) err('/components', `more than ${LIMITS.edges} child references`);
+  else if (byId.has('root')) {
+    const state = new Map<string, 1 | 2>(); // 1 = on the current path, 2 = done
+    const height = new Map<string, number>();
+    let cycle = false;
+    const visit = (id: string): number => {
+      const s = state.get(id);
+      if (s === 2) return height.get(id)!;
+      if (s === 1) { if (!cycle) err('/components', `cycle through "${id}"`, 'INTEGRITY_ERROR'); cycle = true; return 0; }
+      state.set(id, 1);
+      let h = 0;
+      const c = byId.get(id);
+      if (c) for (const ref of childIds(c)) if (byId.has(ref) && ref !== 'root') h = Math.max(h, 1 + visit(ref));
+      state.set(id, 2); height.set(id, h);
+      return h;
     };
-    visit('root', 0, new Set(['root']));
+    if (visit('root') > LIMITS.depth) err('/components', `nesting deeper than ${LIMITS.depth}`);
+  }
+  // Touch is the point: an open-form surface with nothing to tap or drag is a preset card's job, or words.
+  if (!opts.allowServerOnly && !sfc.components.some((c) => c && (INTERACTIVE as readonly string[]).includes(c.component))) {
+    err('/components', `nothing to touch: add one of ${INTERACTIVE.join(', ')}, or answer in words`);
   }
   return dedupe(errs);
 }
@@ -319,6 +438,7 @@ function fmt(name: string, args: Record<string, unknown>, model: unknown, scope:
     case 'formatNumber': { const n = Number(a('value')); const d = Number(a('decimals') ?? 0); return Number.isFinite(n) ? n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : ''; }
     case 'formatDate': { const v = String(a('value') ?? ''); const t = Date.parse(v.length === 10 ? `${v}T12:00:00` : v); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; }
     case 'pluralize': { const n = Number(a('count')); return `${Number.isFinite(n) ? n : 0} ${n === 1 ? String(a('one') ?? '') : String(a('other') ?? a('one') ?? '')}`.trim(); }
+    case 'sum': { let n = 0; for (const k of Object.keys(args)) { const v = Number(a(k)); if (Number.isFinite(v)) n += v; } return String(Math.round(n * 100) / 100); }
     case 'formatString': return String(a('template') ?? '').replace(/\{(\w+)\}/g, (_, k) => { const v = a(k); return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); });
     default: return '';
   }
