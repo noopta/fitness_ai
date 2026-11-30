@@ -45,11 +45,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useKeyboardController, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import * as ScreenCapture from 'expo-screen-capture';
-import { composerMode, latestAgentCards, allCards, signedLayout, awayCardLast, type Turn, type Card } from '@axiom/agent-ui-core';
+import { composerMode, latestAgentCards, allCards, signedLayout, awayCardLast, estimateTextWidth, type Turn, type Card } from '@axiom/agent-ui-core';
 import { threadBus } from '../chat/captureBus';
 import { AttachSheet, StagedTray, AttachButton } from '../chat/Attach';
-import { ComposerRipples, ThreadSendButton, LiftingText, CaretProbe, CARET_X_CAP, type RipplesHandle, type CaretProbeHandle } from '../chat/ThreadFeel';
+import { ComposerRipples, ThreadSendButton, LiftingText, CARET_X_CAP, type RipplesHandle } from '../chat/ThreadFeel';
 import { feel, classifyKeystroke, prepareTypingFeel } from '../chat/typingFeel';
+import { ComposerField, type ComposerFieldHandle } from '../chat/ComposerField';
 import { KEYBOARD_DONE_ID } from '../../components/ui/KeyboardDoneBar';
 import { formBus } from '../chat/captureBus';
 import { attachReducer, EMPTY_ATTACH, readyPhotoIds, attachPlaceholder, daysOutLabel, sendReady, stagedClip, attachRoom, clipTurnText, watchingReceipts, liftFromSession } from '@axiom/agent-ui-core';
@@ -84,7 +85,6 @@ let askSeq = 0;
 // Review #5 §1.5: pieces settle in on open — opacity 0→1, translateY 8→0, 500 ms, staggered.
 const settle = (delay: number) => FadeInDown.duration(500).delay(delay).easing(v2.motion.easeEnter).withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] });
 const READ_LINE = 33; // the read's line height — its slot is reserved so a new read never moves the layout
-const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 /**
  * The keyboard is asked for once the open has landed. The spec says p ≥ .6,
  * but the phone's own frame reports (v2_morph_perf, 3 Oct) showed every open
@@ -166,7 +166,18 @@ export function HomePage() {
     if (proFailure) router.push({ pathname: '/(v2)/paywall', params: { gate: '1' } } as any);
   }, [proFailure]); // eslint-disable-line react-hooks/exhaustive-deps
   const chat = shell.mode === 'chat';
-  const [text, setText] = useState('');
+  // The composer's text lives in ComposerField (a keystroke re-renders only the field).
+  // Here: a ref for reading it, and whether it's empty, for the ↑ button.
+  const textRef = useRef('');
+  const [hasText, setHasText] = useState(false);
+  const hasTextRef = useRef(false);
+  const field = useRef<ComposerFieldHandle>(null);
+  const noteText = (v: string) => {
+    textRef.current = v;
+    const h = v.trim().length > 0;
+    if (h !== hasTextRef.current) { hasTextRef.current = h; setHasText(h); }
+  };
+  const setText = useCallback((v: string) => { noteText(v); field.current?.setText(v); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Photos in chat (flow E): the tray's state machine lives in agent-ui-core; uploads run from Attach.tsx.
   const [attach, attachDispatch] = React.useReducer(attachReducer, EMPTY_ATTACH);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -427,20 +438,21 @@ export function HomePage() {
     enterChat();
   };
   useEffect(() => { if (!chat) wantKeyboard.value = 0; }, [chat]); // eslint-disable-line react-hooks/exhaustive-deps
-  // ── Typing feel: keystroke ripples measured from the text before the caret ──
+  // ── Typing feel: a ripple from the caret's x on each keystroke ──
+  // The ripple (Reanimated shared values) and the haptic (async) go out before
+  // React re-renders for the new text, so they land with the key, not after it.
+  // The caret's x is estimated from glyph widths rather than measured: a laid-out
+  // Text cost two renders and a native round trip per key.
   const ripples = useRef<RipplesHandle>(null);
   const [inputX, setInputX] = useState(0);
-  const probe = useRef<CaretProbeHandle>(null);
-  const inputXRef = useRef(0);
-  inputXRef.current = inputX;
-  const onCaretWidth = useCallback((w: number) => ripples.current?.fire(inputXRef.current + Math.min(w, CARET_X_CAP)), []);
   const onChangeText = (v: string) => {
-    const c = chat ? classifyKeystroke(text, v) : null;
-    setText(v);
-    if (!c) return;
-    feel.key(c.kind);
-    // Delete: sound and haptic only, no ripple.
-    if (c.kind !== 'delete') probe.current?.measure(v.slice(0, c.caret));
+    const c = chat ? classifyKeystroke(textRef.current, v) : null;
+    if (c) {
+      // Delete: haptic only, no ripple.
+      if (c.kind !== 'delete') ripples.current?.fire(inputX + Math.min(estimateTextWidth(v.slice(0, c.caret)), CARET_X_CAP));
+      feel.key(c.kind);
+    }
+    noteText(v);
   };
   // The sent text lifts out of the composer (140 ms) while the input is already clear.
   const [leaving, setLeaving] = useState<{ text: string; n: number } | null>(null);
@@ -455,7 +467,7 @@ export function HomePage() {
   const send = async (m?: string) => {
     const clip = stagedClip(attach);
     const photoIds = readyPhotoIds(attach);
-    let msg = (m ?? text).trim();
+    let msg = (m ?? textRef.current).trim();
     // Something staged may go without words: the intent says what to do with it.
     if (!msg && (photoIds.length || clip)) msg = clip ? '' : attach.intent === 'meal' ? 'Log this.' : attach.intent === 'label' ? 'Check this label against my targets.' : attach.intent === 'program' ? 'Import this program.' : 'What do you see?';
     if (!msg && !clip) return;
@@ -463,7 +475,7 @@ export function HomePage() {
     if (!m && thread.state.busy) return;
     // Chat is Pro under the direct-entry paywall; the draft stays in the composer.
     if (requirePro() === false) { Keyboard.dismiss(); return; }
-    if (!m && text.trim()) liftOut(text.trim());
+    if (!m && textRef.current.trim()) liftOut(textRef.current.trim());
     enterChat(); setText('');
     // While a card waits, the composer answers or rewrites it instead (§7.2).
     if (!m && cmode.kind === 'draft') {
@@ -520,7 +532,7 @@ export function HomePage() {
   const onBlur = () => {
     setFocus(false);
     clearTimeout(blurTimer.current);
-    blurTimer.current = setTimeout(() => { if (thread.state.turns.length === 0 && !text.trim()) shell.setMode('brief'); }, 250);
+    blurTimer.current = setTimeout(() => { if (thread.state.turns.length === 0 && !textRef.current.trim()) shell.setMode('brief'); }, 250);
   };
   useEffect(() => () => clearTimeout(blurTimer.current), []);
   const busy = thread.state.busy;
@@ -646,12 +658,11 @@ export function HomePage() {
         ) : (
         <Animated.View style={[styles.inputWrap, inputWrap]}>
           {chat ? <ComposerRipples ref={ripples} /> : null}
-          {chat ? <CaretProbe ref={probe} textStyle={styles.measureText} onWidth={onCaretWidth} /> : null}
           {leaving ? <LiftingText key={leaving.n} text={leaving.text} left={inputX} style={[styles.input, styles.measureText, { color: C.ink, flex: 0 }]} /> : null}
           {proactiveOn ? <AttachButton open={attachOpen} staged={attach.items.length > 0} dark={!chat} onPress={() => { haptics.select(); if (!chat) enterChat(); setAttachOpen(true); }} /> : null}
-          <AnimatedTextInput
-            ref={inputRef}
-            value={text}
+          <ComposerField
+            ref={field}
+            inputRef={inputRef}
             onChangeText={onChangeText}
             onLayout={(e) => setInputX(e.nativeEvent.layout.x)}
             inputAccessoryViewID={KEYBOARD_DONE_ID}
@@ -670,7 +681,7 @@ export function HomePage() {
             selectionColor={C.ink}
             accessibilityLabel="Ask Anakin"
           />
-          <ThreadSendButton visible={sendReady(text, attach, false)} enabled={!busy} dark={!chat} onPress={() => void send()} />
+          <ThreadSendButton visible={sendReady(hasText ? 'x' : '', attach, false)} enabled={!busy} dark={!chat} onPress={() => void send()} />
           {chat ? null : <Pressable style={StyleSheet.absoluteFill} onPress={openChat} accessibilityRole="button" accessibilityLabel="Ask Anakin" />}
         </Animated.View>
         )}

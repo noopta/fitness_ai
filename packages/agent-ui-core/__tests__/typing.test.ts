@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyKeystroke, streamLines, streamWordCount } from '../src/typing';
+import { classifyKeystroke, streamLines, streamWordCount, estimateTextWidth } from '../src/typing';
 
 describe('classifyKeystroke', () => {
   it('a typed character at the end', () => {
@@ -53,5 +53,25 @@ describe('streamLines', () => {
   });
   it('nothing whole yet', () => {
     expect(streamWordCount(streamLines('Mor', false))).toBe(0);
+  });
+});
+
+describe('estimateTextWidth', () => {
+  it('is zero for nothing and grows with the text', () => {
+    expect(estimateTextWidth('')).toBe(0);
+    expect(estimateTextWidth('hello')).toBeLessThan(estimateTextWidth('hello world'));
+  });
+  it('is close to Inter 17 for an ordinary sentence (about 8.5–9.5 pt a character)', () => {
+    const s = 'how should I train my squat this week';
+    const per = estimateTextWidth(s) / s.length;
+    expect(per).toBeGreaterThan(7.5);
+    expect(per).toBeLessThan(10);
+  });
+  it('narrow, wide and full-width glyphs differ', () => {
+    expect(estimateTextWidth('iiii')).toBeLessThan(estimateTextWidth('mmmm'));
+    expect(estimateTextWidth('日本')).toBeCloseTo(34, 0);
+  });
+  it('scales with the font size', () => {
+    expect(estimateTextWidth('abc', 34)).toBeCloseTo(estimateTextWidth('abc', 17) * 2, 5);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { computePhaseState, parseSavedProgram, type SavedProgram } from '../services/programPhaseService.js';
 
 const FOUNDATION_BUILD_PEAK: SavedProgram = {
@@ -15,6 +15,13 @@ function daysAgo(n: number): Date {
   d.setUTCDate(d.getUTCDate() - n);
   return d;
 }
+
+// A fixed clock at midday UTC. computePhaseState counts days by New York
+// calendar date: on the real clock, between 04:00 and 05:00 UTC (late evening
+// in New York) and with a DST change inside the window, "56 days ago" came out
+// as 55 and these tests failed for that hour (PR #11 CI, 30 Nov 2026 04:28 UTC).
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-30T17:00:00Z')); });
+afterAll(() => { vi.useRealTimers(); });
 
 describe('computePhaseState', () => {
   it('returns Foundation in week 1', () => {

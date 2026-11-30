@@ -14,6 +14,17 @@
 // expo-audio and expo-haptics are both in the 3.2.0 binary, but like
 // haptics.ts every native call is guarded: a binary without the module plays
 // nothing and never throws.
+//
+// Latency (founder device test, 30 Nov 2026): expo-audio's play() is a
+// synchronous call on the JS thread that runs AVAudioSession.setActive(true),
+// and the module deactivates the session ~100 ms after the last sound ends.
+// With a sound per keystroke that meant re-activating the audio session on
+// nearly every key, on the JS thread: typing, ripples and the send button all
+// lagged. So the high-frequency sounds (keys, streamed-word ticks) are off
+// until a low-latency player ships in a native build; send and settle (once
+// per message) stay. Haptics are async and stay on every key.
+const KEY_SOUNDS = false;
+const TICK_SOUNDS = false;
 
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -79,6 +90,9 @@ export const soundsAvailable = () => audio != null;
 // ── Player pool ──────────────────────────────────────────────────────────────
 interface Slot { player: Player; dirty: boolean; rewind: ReturnType<typeof setTimeout> | null }
 let pool: Partial<Record<SoundName, Slot[]>> | null = null;
+let preparing: ReturnType<typeof setTimeout> | null = null;
+/** Only the sounds that are on get a player: each one is a native object made on the JS thread. */
+const ACTIVE: SoundName[] = [...(KEY_SOUNDS ? (['keyA', 'space', 'del'] as SoundName[]) : []), 'send', ...(TICK_SOUNDS ? (['tick'] as SoundName[]) : []), 'settle'];
 const next: Partial<Record<SoundName, number>> = {};
 
 function applyMode() {
@@ -89,18 +103,23 @@ function applyMode() {
 }
 
 /**
- * Loads every sound into its own player once, and (re)asserts the ambient
- * session — another screen (the classic voice log) may have switched it to
- * record-and-play. Call it when the composer is focused; it is cheap after the
- * first call.
+ * Loads each active sound into its own player once, and (re)asserts the
+ * ambient session — another screen (the classic voice log) may have switched
+ * it to record-and-play. Call it when the composer is focused: the work waits
+ * until the keyboard has finished opening, so focusing never stalls.
  */
-export function prepareTypingFeel() {
+export function prepareTypingFeel(delayMs = 700) {
+  if (!audio || !soundOn || preparing) return;
+  preparing = setTimeout(() => { preparing = null; loadPool(); }, delayMs);
+}
+
+function loadPool() {
   if (!audio || !soundOn) return;
   applyMode();
   if (pool) return;
   pool = {};
   try {
-    for (const name of Object.keys(SOURCES) as SoundName[]) {
+    for (const name of ACTIVE) {
       pool[name] = SOURCES[name].map((src) => {
         const player = audio!.createAudioPlayer(src, { updateInterval: 1000 });
         player.volume = 1;
@@ -114,7 +133,7 @@ export function prepareTypingFeel() {
 
 function play(name: SoundName, variant?: number) {
   if (!soundOn || !audio) return;
-  if (!pool) prepareTypingFeel();
+  if (!pool) loadPool();
   const slots = pool?.[name];
   if (!slots?.length) return;
   const i = variant ?? ((next[name] = ((next[name] ?? -1) + 1) % slots.length));
@@ -139,18 +158,22 @@ function play(name: SoundName, variant?: number) {
 // classifyKeystroke (agent-ui-core/typing.ts) diffs each onChangeText step.
 export { classifyKeystroke } from '@axiom/agent-ui-core';
 
+/** After this frame: the press or the reply paints before the audio session wakes. */
+const later = (f: () => void) => { setTimeout(f, 16); };
+
 export const feel = {
   /** Key, space or delete: a thock and a selection tick. Delete on an empty input never reaches here (no change). */
   key(kind: KeyKind) {
     haptics.select();
+    if (!KEY_SOUNDS) return;
     if (kind === 'space') play('space');
     else if (kind === 'delete') play('del');
     else play('keyA', Math.floor(Math.random() * SOURCES.keyA.length));
   },
   /** The message leaves: rising fifth + medium impact. */
-  send() { play('send'); haptics.medium(); },
+  send() { haptics.medium(); later(() => play('send')); },
   /** Every second streamed word; the caller throttles (≥ 60 ms apart). */
-  tick() { play('tick'); },
+  tick() { if (TICK_SOUNDS) play('tick'); },
   /** The reply has settled: G4 + D5 and one soft impact. */
-  settle() { play('settle'); haptics.soft(); },
+  settle() { haptics.soft(); later(() => play('settle')); },
 };

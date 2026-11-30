@@ -46,8 +46,13 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
+      # tsc on the backend needs a little over Node's default ~2 GB heap and
+      # died with "heap out of memory" on PR #11 (passing on main minutes
+      # earlier). GitHub's runners have 16 GB.
       - name: Type check
         run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - name: Tests
         run: npm test

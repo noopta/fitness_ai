@@ -81,39 +81,6 @@ export const ComposerRipples = forwardRef<RipplesHandle>(function ComposerRipple
   );
 });
 
-// ── Caret x ──────────────────────────────────────────────────────────────────
-export interface CaretProbeHandle { measure: (before: string) => void }
-
-/**
- * Measures the width of the text before the caret (an invisible Text laid out
- * off to the side) and reports it once per keystroke. Holds its own state so a
- * measurement never re-renders the screen around it.
- */
-export const CaretProbe = forwardRef<CaretProbeHandle, { textStyle: any; onWidth: (w: number) => void }>(function CaretProbe({ textStyle, onWidth }, ref) {
-  const [job, setJob] = useState<{ s: string; n: number } | null>(null);
-  const last = useRef<{ s: string; w: number } | null>(null);
-  const seq = useRef(0);
-  useImperativeHandle(ref, () => ({
-    measure(before: string) {
-      if (!before) { onWidth(0); return; }
-      if (last.current?.s === before) { onWidth(last.current.w); return; }
-      setJob({ s: before, n: ++seq.current });
-    },
-  }), [onWidth]);
-  if (!job) return null;
-  return (
-    <View pointerEvents="none" style={styles.probe} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <Text key={job.n} style={textStyle} onTextLayout={(e) => {
-        const lines = e.nativeEvent.lines;
-        const w = lines.length ? lines[lines.length - 1].width : 0;
-        last.current = { s: job.s, w };
-        onWidth(w);
-        setJob(null);
-      }}>{job.s}</Text>
-    </View>
-  );
-});
-
 // ── Send button ──────────────────────────────────────────────────────────────
 export function ThreadSendButton({ visible, enabled, dark, onPress }: { visible: boolean; enabled: boolean; dark?: boolean; onPress: () => void }) {
   const reduced = useReducedMotion();
@@ -200,9 +167,13 @@ function useWordPacer(available: number, done: boolean, onDone: () => void) {
   return Math.min(shown, available);
 }
 
-const Word = React.memo(function Word({ w, reduced, style }: { w: string; reduced: boolean; style: any }) {
-  return <Animated.Text entering={FadeIn.duration(reduced ? 150 : 180).easing(Easing.linear)} style={style}>{w} </Animated.Text>;
-});
+/** '#rrggbb' or 'rgb(...)' → rgba with the given alpha; ink when unknown. */
+function withAlpha(color: unknown, a: number): string {
+  const m = typeof color === 'string' ? /^#([0-9a-f]{6})$/i.exec(color) : null;
+  const n = m ? parseInt(m[1], 16) : 0x09090b;
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`;
+}
+const FADE_MS = 180;
 
 /** 2 × 18 pt crimson caret, inline after the last word, blinking on/off in 900 ms steps. */
 export function StepCaret() {
@@ -263,6 +234,26 @@ export function StreamingBody({ text, done, textStyle, onSettled }: { text: stri
     if (crossed && now - lastTick.current >= 60) { lastTick.current = now; feel.tick(); }
   }, [shown]);
 
+  // When each shown word appeared, for its fade (180 ms, linear).
+  const bornAt = useRef<number[]>([]);
+  const now = Date.now();
+  while (bornAt.current.length < shown) bornAt.current.push(now);
+  if (bornAt.current.length > shown) bornAt.current.length = shown;
+  // Keep repainting until the newest word has fully faded in, after the pacer stops.
+  const [, repaint] = useState(0);
+  const newest = shown > 0 ? bornAt.current[shown - 1] : 0;
+  useEffect(() => {
+    if (!shown || now - newest >= FADE_MS) return;
+    const t = setTimeout(() => repaint((n) => n + 1), 40);
+    return () => clearTimeout(t);
+  });
+
+  // One Text per paragraph (one native text layout, however long the reply):
+  // words that have finished fading are plain text, only the newest few are
+  // nested spans with a fading colour, and the caret is inline after the last.
+  const fadeMs = reduced ? 150 : FADE_MS;
+  const base = (StyleSheet.flatten(textStyle) as any)?.color;
+  let g = 0;
   let left = shown;
   let caretPlaced = false;
   const rows: React.ReactNode[] = [];
@@ -273,15 +264,22 @@ export function StreamingBody({ text, done, textStyle, onSettled }: { text: stri
     left -= take;
     const last = !caretPlaced && (left <= 0 || li === lines.length - 1);
     if (last) caretPlaced = true;
+    let settled = '';
+    const fading: React.ReactNode[] = [];
+    for (let wi = 0; wi < take; wi++, g++) {
+      const age = now - (bornAt.current[g] ?? now);
+      const w = `${l.words[wi]} `;
+      if (age >= fadeMs && fading.length === 0) settled += w;
+      else fading.push(<Text key={wi} style={{ color: withAlpha(base, Math.min(1, age / fadeMs)) }}>{w}</Text>);
+    }
     rows.push(
-      <View key={`l${li}`} style={styles.wordRow}>
-        {l.words.slice(0, take).map((w, wi) => <Word key={wi} w={w} reduced={reduced} style={textStyle} />)}
-        {last ? <StepCaret /> : null}
-      </View>,
+      <Text key={`l${li}`} style={textStyle}>
+        {settled}{fading}{last ? <StepCaret /> : null}
+      </Text>,
     );
   });
-  // One caret, after the last word shown (alone on its row before the first word).
-  if (!caretPlaced) rows.push(<View key="c" style={[styles.wordRow, { minHeight: textStyle?.lineHeight ?? 25.5 }]}><StepCaret /></View>);
+  // One caret, after the last word shown (alone before the first word).
+  if (!caretPlaced) rows.push(<Text key="c" style={[textStyle, { minHeight: textStyle?.lineHeight ?? 25.5 }]}><StepCaret /></Text>);
   return (
     <View>
       <ProgressHairline shown={shown} complete={complete} />
@@ -293,12 +291,11 @@ export function StreamingBody({ text, done, textStyle, onSettled }: { text: stri
 const styles = StyleSheet.create({
   rippleLayer: { position: 'absolute', left: 0, right: 0, top: -1, height: 1, overflow: 'visible' },
   ripple: { position: 'absolute', left: 0, top: 0, width: RIPPLE_W, height: 1, backgroundColor: C.ink },
-  probe: { position: 'absolute', left: 0, top: 0, width: 2000, height: 0, overflow: 'hidden', opacity: 0 },
   send: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   sendGlyph: { fontFamily: v2.font.semibold, fontSize: 16, lineHeight: 20, includeFontPadding: false },
   lift: { position: 'absolute', top: 0, bottom: 0, right: 44, justifyContent: 'center' },
   track: { height: 1, backgroundColor: C.hairline, overflow: 'hidden' },
   fill: { backgroundColor: C.ink, transformOrigin: 'left' },
-  wordRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
-  caret: { width: 2, height: 18, marginLeft: 1, marginBottom: 3, backgroundColor: C.crimson, alignSelf: 'flex-end' },
+  // Inline in the paragraph's Text: sits on the baseline, nudged down 3 pt (spec −3 pt offset).
+  caret: { width: 2, height: 18, marginLeft: 1, transform: [{ translateY: 3 }], backgroundColor: C.crimson },
 });
