@@ -1720,6 +1720,10 @@ router.get('/social/posts/:id/image', wrap(async (req, res) => {
   if (p?.imageKey && isServerSetImageKey(p, post.createdAt)) {
     const url = await objectUrl(p.imageKey);
     if (url) return res.json({ imageUrl: url });
+    if (!p?.imageBase64) {
+      console.warn(`[social] image storage unavailable for post=${req.params.id} key=${p.imageKey}`);
+      return res.status(503).json({ error: 'Image temporarily unavailable', code: 'storage_unavailable' });
+    }
   }
 
   const imageBase64 = p?.imageBase64 ?? null;
