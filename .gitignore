@@ -72,3 +72,6 @@ backend/dist.bak*/
 *.sqlite
 *.sqlite3
 db-backups/
+
+# dev's local image store (MEDIA_LOCAL_DIR)
+backend/prisma/dev-media/

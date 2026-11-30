@@ -58,6 +58,9 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
     // Empty means storage off (an unset form-video bucket would derive prod's name).
     GCP_MEDIA_BUCKET: '',
     GCP_FORM_VIDEO_BUCKET: '',
+    // Dev's own image store instead (chat photos, post images): files next to
+    // the sandbox db, served by the dev API through signed links.
+    MEDIA_LOCAL_DIR: 'prisma/dev-media',
     PORT: String(port),
     HOST: '127.0.0.1',
     DATABASE_URL: 'file:./dev-sandbox.db', // relative to prisma/, like prod's file:./dev.db

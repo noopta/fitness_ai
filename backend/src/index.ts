@@ -19,6 +19,8 @@ import sessionsRoutes from './routes/sessions.js';
 import liftDiagnosticsRoutes from './routes/liftDiagnostics.js';
 import waitlistRoutes from './routes/waitlist.js';
 import coachBetaRoutes from './routes/coachBeta.js';
+import localMediaRoutes from './routes/localMedia.js';
+import { localMediaDir } from './services/blobStore.js';
 import authRoutes from './routes/auth.js';
 import paymentsRoutes from './routes/payments.js';
 import appleIapRoutes from './routes/appleIap.js';
@@ -224,6 +226,8 @@ app.get('/health', (req, res) => {
 app.use('/api', globalLimiter);
 
 // Routes
+// Dev's local image store (MEDIA_LOCAL_DIR); off in prod and whenever a bucket is set.
+if (localMediaDir()) app.use('/api', localMediaRoutes);
 app.use('/api', authRoutes);
 app.use('/api', paymentsRoutes);
 app.use('/api', appleIapRoutes);
