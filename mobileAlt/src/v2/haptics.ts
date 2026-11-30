@@ -28,5 +28,9 @@ export const haptics = {
   /** Set rated, meal logged. */
   success: () => safe(() => mod?.notificationAsync?.(mod.NotificationFeedbackType.Success)),
   warning: () => safe(() => mod?.notificationAsync?.(mod.NotificationFeedbackType.Warning)),
+  /** Chat typing feel ("Thread"): the message leaves the composer. */
+  medium: () => safe(() => mod?.impactAsync?.(mod.ImpactFeedbackStyle.Medium)),
+  /** Chat typing feel: Anakin's reply has settled. */
+  soft: () => safe(() => mod?.impactAsync?.(mod.ImpactFeedbackStyle.Soft)),
   available: () => mod != null,
 };

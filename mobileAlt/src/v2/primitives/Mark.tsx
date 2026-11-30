@@ -14,13 +14,15 @@ interface Props {
   /** Ink on light surfaces (default); 'light' renders the mark white for dark grounds. */
   tone?: 'ink' | 'light' | 'muted';
   style?: StyleProp<ImageStyle>;
+  /** false: crimson while working but steady — the row around it pulses instead (chat thinking row). */
+  pulse?: boolean;
 }
 
-export function Mark({ working = false, size = 28, tone = 'ink', style }: Props) {
+export function Mark({ working = false, size = 28, tone = 'ink', style, pulse = true }: Props) {
   const op = useSharedValue(1);
   const reduced = useReducedMotion();
   useEffect(() => {
-    if (working && !reduced) {
+    if (working && pulse && !reduced) {
       op.value = withRepeat(withSequence(
         withTiming(0.25, { duration: v2.motion.pulse / 2, easing: Easing.inOut(Easing.ease) }),
         withTiming(1, { duration: v2.motion.pulse / 2, easing: Easing.inOut(Easing.ease) }),
@@ -29,7 +31,7 @@ export function Mark({ working = false, size = 28, tone = 'ink', style }: Props)
       cancelAnimation(op);
       op.value = withTiming(1, { duration: 200 });
     }
-  }, [working, reduced, op]);
+  }, [working, pulse, reduced, op]);
   const anim = useAnimatedStyle(() => ({ opacity: op.value }));
   const tint = working ? v2.color.crimson : tone === 'light' ? v2.color.darkInk : tone === 'muted' ? v2.color.muted : v2.color.ink;
   return (
