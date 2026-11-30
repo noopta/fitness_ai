@@ -7,6 +7,11 @@
 //                    reply is still arriving, the word being typed is held
 //                    back; light markdown (#, **, __, `, list bullets) is
 //                    stripped or turned into "•" until the reply settles.
+// estimateTextWidth  roughly how wide a run of Inter text is, from per-glyph
+//                    classes. The composer ripple starts at the caret's x;
+//                    measuring it with a laid-out Text cost two renders and a
+//                    native round trip per keystroke, so the ripple fired late.
+//                    An estimate is instant and close enough for a 140 pt line.
 
 export type KeyKind = 'char' | 'space' | 'delete';
 
@@ -40,3 +45,24 @@ export function streamLines(text: string, done: boolean): StreamLine[] {
 
 /** Words in the lines, for the pacer and the progress hairline. */
 export const streamWordCount = (lines: StreamLine[]): number => lines.reduce((n, l) => n + l.words.length, 0);
+
+// Advance widths of Inter at 1 pt, by rough glyph class (Inter Regular metrics).
+const NARROW = /[ilj.,:;'|!I`]/;
+const SLIM = /[frt()\[\]{}"\-]/;
+const WIDE = /[mwMW@%]/;
+const CAPS = /[A-Z0-9#&?]/;
+
+/** Approximate rendered width (pt) of `s` in Inter at `fontSize`. */
+export function estimateTextWidth(s: string, fontSize = 17): number {
+  let em = 0;
+  for (const ch of s) {
+    if (ch === ' ') em += 0.28;
+    else if (NARROW.test(ch)) em += 0.27;
+    else if (SLIM.test(ch)) em += 0.36;
+    else if (WIDE.test(ch)) em += 0.86;
+    else if (CAPS.test(ch)) em += 0.66;
+    else if (ch.charCodeAt(0) > 0x2fff) em += 1;      // CJK, emoji: about a full em
+    else em += 0.55;
+  }
+  return em * fontSize;
+}

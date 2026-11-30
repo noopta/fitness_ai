@@ -81,39 +81,6 @@ export const ComposerRipples = forwardRef<RipplesHandle>(function ComposerRipple
   );
 });
 
-// ── Caret x ──────────────────────────────────────────────────────────────────
-export interface CaretProbeHandle { measure: (before: string) => void }
-
-/**
- * Measures the width of the text before the caret (an invisible Text laid out
- * off to the side) and reports it once per keystroke. Holds its own state so a
- * measurement never re-renders the screen around it.
- */
-export const CaretProbe = forwardRef<CaretProbeHandle, { textStyle: any; onWidth: (w: number) => void }>(function CaretProbe({ textStyle, onWidth }, ref) {
-  const [job, setJob] = useState<{ s: string; n: number } | null>(null);
-  const last = useRef<{ s: string; w: number } | null>(null);
-  const seq = useRef(0);
-  useImperativeHandle(ref, () => ({
-    measure(before: string) {
-      if (!before) { onWidth(0); return; }
-      if (last.current?.s === before) { onWidth(last.current.w); return; }
-      setJob({ s: before, n: ++seq.current });
-    },
-  }), [onWidth]);
-  if (!job) return null;
-  return (
-    <View pointerEvents="none" style={styles.probe} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <Text key={job.n} style={textStyle} onTextLayout={(e) => {
-        const lines = e.nativeEvent.lines;
-        const w = lines.length ? lines[lines.length - 1].width : 0;
-        last.current = { s: job.s, w };
-        onWidth(w);
-        setJob(null);
-      }}>{job.s}</Text>
-    </View>
-  );
-});
-
 // ── Send button ──────────────────────────────────────────────────────────────
 export function ThreadSendButton({ visible, enabled, dark, onPress }: { visible: boolean; enabled: boolean; dark?: boolean; onPress: () => void }) {
   const reduced = useReducedMotion();
@@ -293,7 +260,6 @@ export function StreamingBody({ text, done, textStyle, onSettled }: { text: stri
 const styles = StyleSheet.create({
   rippleLayer: { position: 'absolute', left: 0, right: 0, top: -1, height: 1, overflow: 'visible' },
   ripple: { position: 'absolute', left: 0, top: 0, width: RIPPLE_W, height: 1, backgroundColor: C.ink },
-  probe: { position: 'absolute', left: 0, top: 0, width: 2000, height: 0, overflow: 'hidden', opacity: 0 },
   send: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   sendGlyph: { fontFamily: v2.font.semibold, fontSize: 16, lineHeight: 20, includeFontPadding: false },
   lift: { position: 'absolute', top: 0, bottom: 0, right: 44, justifyContent: 'center' },

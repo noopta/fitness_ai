@@ -45,10 +45,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useKeyboardController, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import * as ScreenCapture from 'expo-screen-capture';
-import { composerMode, latestAgentCards, allCards, signedLayout, awayCardLast, type Turn, type Card } from '@axiom/agent-ui-core';
+import { composerMode, latestAgentCards, allCards, signedLayout, awayCardLast, estimateTextWidth, type Turn, type Card } from '@axiom/agent-ui-core';
 import { threadBus } from '../chat/captureBus';
 import { AttachSheet, StagedTray, AttachButton } from '../chat/Attach';
-import { ComposerRipples, ThreadSendButton, LiftingText, CaretProbe, CARET_X_CAP, type RipplesHandle, type CaretProbeHandle } from '../chat/ThreadFeel';
+import { ComposerRipples, ThreadSendButton, LiftingText, CARET_X_CAP, type RipplesHandle } from '../chat/ThreadFeel';
 import { feel, classifyKeystroke, prepareTypingFeel } from '../chat/typingFeel';
 import { KEYBOARD_DONE_ID } from '../../components/ui/KeyboardDoneBar';
 import { formBus } from '../chat/captureBus';
@@ -427,20 +427,24 @@ export function HomePage() {
     enterChat();
   };
   useEffect(() => { if (!chat) wantKeyboard.value = 0; }, [chat]); // eslint-disable-line react-hooks/exhaustive-deps
-  // ── Typing feel: keystroke ripples measured from the text before the caret ──
+  // ── Typing feel: a ripple from the caret's x on each keystroke ──
+  // The ripple (Reanimated shared values) and the haptic (async) go out before
+  // React re-renders for the new text, so they land with the key, not after it.
+  // The caret's x is estimated from glyph widths rather than measured: a laid-out
+  // Text cost two renders and a native round trip per key.
   const ripples = useRef<RipplesHandle>(null);
   const [inputX, setInputX] = useState(0);
-  const probe = useRef<CaretProbeHandle>(null);
-  const inputXRef = useRef(0);
-  inputXRef.current = inputX;
-  const onCaretWidth = useCallback((w: number) => ripples.current?.fire(inputXRef.current + Math.min(w, CARET_X_CAP)), []);
+  const textRef = useRef(text);
+  textRef.current = text;
   const onChangeText = (v: string) => {
-    const c = chat ? classifyKeystroke(text, v) : null;
+    const c = chat ? classifyKeystroke(textRef.current, v) : null;
+    textRef.current = v;
+    if (c) {
+      // Delete: haptic only, no ripple.
+      if (c.kind !== 'delete') ripples.current?.fire(inputX + Math.min(estimateTextWidth(v.slice(0, c.caret)), CARET_X_CAP));
+      feel.key(c.kind);
+    }
     setText(v);
-    if (!c) return;
-    feel.key(c.kind);
-    // Delete: sound and haptic only, no ripple.
-    if (c.kind !== 'delete') probe.current?.measure(v.slice(0, c.caret));
   };
   // The sent text lifts out of the composer (140 ms) while the input is already clear.
   const [leaving, setLeaving] = useState<{ text: string; n: number } | null>(null);
@@ -646,7 +650,6 @@ export function HomePage() {
         ) : (
         <Animated.View style={[styles.inputWrap, inputWrap]}>
           {chat ? <ComposerRipples ref={ripples} /> : null}
-          {chat ? <CaretProbe ref={probe} textStyle={styles.measureText} onWidth={onCaretWidth} /> : null}
           {leaving ? <LiftingText key={leaving.n} text={leaving.text} left={inputX} style={[styles.input, styles.measureText, { color: C.ink, flex: 0 }]} /> : null}
           {proactiveOn ? <AttachButton open={attachOpen} staged={attach.items.length > 0} dark={!chat} onPress={() => { haptics.select(); if (!chat) enterChat(); setAttachOpen(true); }} /> : null}
           <AnimatedTextInput
