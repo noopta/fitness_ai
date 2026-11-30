@@ -9,6 +9,8 @@ import { buildScheduleData } from '../routes/coach.js';
 import { injuryLine, trainingRules, type Safety } from '../services/safetyScreen.js';
 import { configuredEffort, isEffortRejection } from '../agent/loop.js';
 import { capToolResultJson, MAX_TOOL_RESULT_CHARS, cleanTurnCards } from '../agent/turn.js';
+import { genuiPureEnabled } from '../services/genui/flag.js';
+import { stripNudgeTalk } from '../agent/nutrientAdvice.js';
 
 describe('QA: Schedule weekday remap & multi-move consistency', () => {
   it('maps Fri/Sat/Sun accurately regardless of programStartDate weekday and round-trips through buildScheduleData', () => {
@@ -277,5 +279,21 @@ describe('QA: Latency & performance budgets', () => {
     ];
     const cleaned = cleanTurnCards(cards);
     expect(cleaned.map((c) => c.id)).toEqual(['c4']);
+  });
+
+  it('supports GENUI_PURE env flag and strips parenthetical nudge meta-talk from replies', () => {
+    const prev = process.env.GENUI_PURE;
+    try {
+      delete process.env.GENUI_PURE;
+      expect(genuiPureEnabled()).toBe(false);
+      process.env.GENUI_PURE = '1';
+      expect(genuiPureEnabled()).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.GENUI_PURE;
+      else process.env.GENUI_PURE = prev;
+    }
+
+    const leaked = 'Logged — chicken and yellow rice dinner, 1030 kcal. (no reply needed — no new nutrient targets were recommended)';
+    expect(stripNudgeTalk(leaked)).toBe('Logged — chicken and yellow rice dinner, 1030 kcal.');
   });
 });

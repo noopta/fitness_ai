@@ -12,6 +12,7 @@ import { withWriteGuard, type ExecutedChange } from './ops.js';
 import { saveCard, userTz } from './cards/store.js';
 import { todayIn } from './cards/format.js';
 import { isUntrustedTool, isImmediateWrite, untrustedEnvelope, WRITE_BLOCKED_RESULT } from './untrusted.js';
+import { genuiPureEnabled } from '../services/genui/flag.js';
 
 // ── Tool search ──────────────────────────────────────────────────────────────
 let toolSearchDisabled = process.env.AGENT_TOOL_SEARCH === '0';
@@ -198,8 +199,9 @@ export async function runToolCall(
   const raw: any = await withWriteGuard(writes, tool.name, () => tool.execute(input, userId));
   const change: ExecutedChange | undefined = raw && typeof raw === 'object' ? raw._change : undefined;
 
+  const pureGenui = (opts as any).pureGenui ?? genuiPureEnabled();
   const cards: Card[] = [];
-  if (opts.buildCards && tool.card) {
+  if (opts.buildCards && tool.card && (!pureGenui || tool.name === 'render_ui')) {
     try {
       const built = await tool.card(input, raw, ctx);
       const drafts: CardDraft[] = !built ? [] : Array.isArray(built) ? built : [built];
