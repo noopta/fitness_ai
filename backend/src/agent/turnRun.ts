@@ -39,6 +39,9 @@ export function startRun(userId: string, message: string, emit?: (s: Step) => vo
   return run;
 }
 
+/** True while a turn is running for this user (startRun would return null). */
+export function isRunning(userId: string, now = Date.now()): boolean { return live(runs.get(userId), now); }
+
 export function finishRun(run: Run, now = Date.now()) {
   run.finishedAt = now;
   run.emit = undefined;

@@ -42,6 +42,12 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
     NODE_ENV: 'development',
     BACKGROUND_JOBS: 'off',
     OUTBOUND_MESSAGING: 'off',
+    // Nobody is an admin on dev. The dev API is publicly reachable and the dev
+    // login is shared, so admin routes over the dev user table stay closed
+    // (review of trail #4, high). Prod's admin addresses never carry over either.
+    ADMIN_EMAILS: '',
+    // Dev tries features before prod: open-form generative UI for every dev account.
+    GENUI_ENABLED: '1',
     // Same host as prod (api.airthreads.ai/dev): its own session cookie, scoped
     // to /dev, Secure + SameSite=None so the localhost web preview can sign in.
     // nginx passes only this cookie to the dev API, never prod's liftoff_jwt.
@@ -52,10 +58,6 @@ export function devOverrides({ port = 3052, publicApi = 'https://api.airthreads.
     // Empty means storage off (an unset form-video bucket would derive prod's name).
     GCP_MEDIA_BUCKET: '',
     GCP_FORM_VIDEO_BUCKET: '',
-    // Prod's admin addresses don't exist in the scrubbed copy; never let anyone claim them (audit run-1, C).
-    ADMIN_EMAILS: 'dev@axiom.local',
-    // Dev tries features before prod: open-form generative UI for every dev account.
-    GENUI_ENABLED: '1',
     PORT: String(port),
     HOST: '127.0.0.1',
     DATABASE_URL: 'file:./dev-sandbox.db', // relative to prisma/, like prod's file:./dev.db

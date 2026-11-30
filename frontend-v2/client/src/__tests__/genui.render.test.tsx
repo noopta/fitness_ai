@@ -78,7 +78,7 @@ describe('CopilotKit A2UI renderer with the Axiom catalog', () => {
     const act = vi.fn(async () => {});
     const card = { id: 'c9', fn: 'NUT-03', pattern: 'proposal', rule: 'propose', meta: { label: 'New targets' }, change: { key: 'Calories', from: '2,450', to: '2,200' }, actions: [{ id: 'apply', label: 'Apply', kind: 'primary' }, { id: 'keep', label: 'Keep mine', kind: 'secondary' }], state: { status: 'live' } };
     const s = cardToSurface(card);
-    render(<GenUICardContext.Provider value={{ act }}><A2UIProvider catalog={axiomCatalog}><Surfaces messages={toA2uiMessages(s)} ids={[s.surfaceId]} /></A2UIProvider></GenUICardContext.Provider>);
+    render(<GenUICardContext.Provider value={{ act, undo: async () => {} }}><A2UIProvider catalog={axiomCatalog}><Surfaces messages={toA2uiMessages(s)} ids={[s.surfaceId]} /></A2UIProvider></GenUICardContext.Provider>);
     expect(await screen.findByText('New targets')).toBeInTheDocument();
     expect(screen.getByText('2,200')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));

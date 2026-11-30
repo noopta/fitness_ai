@@ -25,3 +25,14 @@ test('deploys only follow a successful CI run on main or dev', () => {
 test('CI itself holds no secrets', () => {
   assert.doesNotMatch(wf('ci'), /secrets\./);
 });
+
+// Review of trail #4: the committed plugin marketplace is pinned to the commit we vetted
+// and vendored (tools/compound-security/SOURCE.md), so an upstream change never runs here unreviewed.
+test('the Compound Security marketplace is pinned to the vetted commit', () => {
+  const settings = JSON.parse(readFileSync(new URL('../../../.claude/settings.json', import.meta.url), 'utf8'));
+  const src = settings.extraKnownMarketplaces?.['compound-security-plugin']?.source;
+  const vetted = readFileSync(new URL('../../../tools/compound-security/SOURCE.md', import.meta.url), 'utf8').match(/Commit: `([0-9a-f]{40})`/)[1];
+  assert.equal(src?.source, 'github');
+  assert.match(src?.ref ?? '', /^[0-9a-f]{40}$/, 'ref must be a full commit SHA');
+  assert.equal(src.ref, vetted);
+});

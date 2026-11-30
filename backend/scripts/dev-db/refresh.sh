@@ -105,6 +105,8 @@ rm -f "$OUT-wal" "$OUT-shm"
 if [ -n "$want_owner" ] && [ "$want_owner" != "$(id -un):$(id -gn)" ]; then ${DEV_CHOWN:-sudo -n chown} "$want_owner" "$OUT"; fi
 mv -f "$LOGIN_TMP" "$LOGIN_FILE"   # same directory as the old file: an atomic rename
 trap - EXIT
+# Mock history for the dev login (workouts, meals, weigh-ins, check-ins), written while the API is stopped.
+( cd "$BACKEND" && APP_ENV=development DATABASE_URL="file:$OUT" node scripts/dev-db/seed-dev-login.mjs ) || echo "   (seed skipped: run scripts/dev-db/seed-dev-login.mjs in the dev backend)"
 echo "✓ $OUT ready ($(du -h "$OUT" | cut -f1)), users: $(sqlite3 "$OUT" 'select count(*) from User'). Dev login in $LOGIN_FILE"
 if [ "$was_running" = 1 ]; then
   $SYSTEMCTL start "$SERVICE" && echo "✓ started $SERVICE on the new copy"

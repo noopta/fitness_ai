@@ -134,6 +134,18 @@ describe('dev db refresh', () => {
     sql(prod, "DELETE FROM Message WHERE id = 'm1'");
   });
 
+  it('keeps a chosen password and seeds the dev login with mock history', () => {
+    sql(prod, "DELETE FROM Message; DELETE FROM DirectConversation;");          // undo the planted leak from the previous test
+    writeFileSync(login, 'email=dev@axiom.local\npassword=test123\n', { mode: 0o600 });
+    const r = refresh();
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/seeded dev@axiom\.local: \d+ workouts, \d+ meals/);
+    const hash = sql(out, "SELECT hashedPassword FROM User WHERE email='dev@axiom.local'");
+    expect(bcrypt.compareSync('test123', hash)).toBe(true);
+    expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = (SELECT id FROM User WHERE email='dev@axiom.local')"))).toBeGreaterThan(20);
+    expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = 'u1-aaaa-bbbb'"))).toBe(0);  // real users' data untouched by the seed
+  });
+
   it("scrubs trainers' notes, reports, notifications, the uploaded roster, and quarantined video paths", () => {
     expect(sql(out, "SELECT body FROM PtNote WHERE id='n1'")).toBe('[scrubbed]');
     expect(sql(out, "SELECT narrative FROM PtReport WHERE id='rp1'")).toBe('[scrubbed]');
@@ -153,18 +165,6 @@ describe('dev db refresh', () => {
     expect(existsSync(join(repo, 'backend', 'prisma', 'dev-sandbox.db'))).toBe(true);
     expect(readFileSync(chownLog, 'utf8').trim()).toBe(`axiomdev:axiomdev ${join(repo, 'backend', 'prisma', 'dev-sandbox.db')}`);
     rmSync(repo, { recursive: true, force: true });
-  });
-
-  it('keeps a chosen password and seeds the dev login with mock history', () => {
-    sql(prod, "DELETE FROM Message; DELETE FROM DirectConversation;");          // undo the planted leak from the previous test
-    writeFileSync(login, 'email=dev@axiom.local\npassword=test123\n', { mode: 0o600 });
-    const r = refresh();
-    expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/seeded dev@axiom\.local: \d+ workouts, \d+ meals/);
-    const hash = sql(out, "SELECT hashedPassword FROM User WHERE email='dev@axiom.local'");
-    expect(bcrypt.compareSync('test123', hash)).toBe(true);
-    expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = (SELECT id FROM User WHERE email='dev@axiom.local')"))).toBeGreaterThan(20);
-    expect(Number(sql(out, "SELECT count(*) FROM WorkoutLog WHERE userId = 'u1-aaaa-bbbb'"))).toBe(0);  // real users' data untouched by the seed
   });
 
   it('refuses to write over the prod file itself', () => {
