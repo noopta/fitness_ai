@@ -30,8 +30,9 @@ export const PLAN_CARD_NUDGE =
  */
 export function stripNudgeTalk(text: string): string {
   return text
+    .replace(/\((?:[^()]*\b(?:no reply needed|no new nutrient targets?|server check|nothing further to propose)\b[^()]*)\)/gi, '')
     .split(/(?<=[.!?\n])\s+/)
-    .filter((s) => !/\b(server check|that check|the check|disregard(?:ing)?|nudge|no further (?:card|proposal)|nothing further to propose|reply with nothing)\b/i.test(s))
+    .filter((s) => !/\b(server check|that check|the check|disregard(?:ing)?|nudge|no further (?:card|proposal)|nothing further to propose|reply with nothing|no reply needed)\b/i.test(s))
     .join(' ')
     .trim();
 }
