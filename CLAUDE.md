@@ -100,7 +100,7 @@ SQLite via Prisma. Schema at `backend/prisma/schema.prisma`. Key models:
 
 ## Deployment
 - **Backend:** systemd `fitness-ai.service`, port 3051, proxied via Nginx at `https://api.airthreads.ai:4009`
-- **Frontend:** axiomtraining.io is served from Replit's "Publish your App" deploys (Google App Engine frontend, the `Published your App` commits) — NOT auto-deployed from GitHub pushes. Web changes only go live after a manual publish from Replit. (`frontend-v2/vercel.json` is legacy.)
+- **Frontend:** axiomtraining.io is a static build served by nginx on this box behind Cloudflare (replacing Replit's static deploy). A merge to `main` deploys it through Depot (`scripts/deploy.sh deploy-web`). By hand: `bash scripts/deploy.sh deploy-web`, `web-rollback`, and `bash scripts/web-smoke.sh` to check. See `docs/WEB_HOSTING.md`. Until the DNS cutover, Replit still serves the live site.
 - **Mobile OTA:** `cd mobileAlt && NODE_OPTIONS="--max-old-space-size=2600" ./node_modules/.bin/eas update --branch production --environment production --platform ios` (then `--platform android`). Publish per-platform — `--platform all` also bundles web and OOMs this 4GB box. Publish only from a committed tree; Metro reads files mid-bundle, so editing during a publish ships a torn bundle.
 - After backend changes: merging to `main` on Entire deploys through Depot (`scripts/deploy.sh`). By hand: `bash scripts/deploy.sh` on the box.
 
@@ -108,7 +108,8 @@ SQLite via Prisma. Schema at `backend/prisma/schema.prisma`. Key models:
 ### Source control and CI/CD: Entire, not GitHub (since 2026-11-28)
 - The repo lives on Entire: remote `entire` = `et/axiom-training/axiom`. Push there, not to GitHub `origin`. `git-remote-entire` needs `~/.local/bin` on PATH.
 - Changes merge through Entire trails (`entire trail create`, `entire trail merge`); `main` accepts only server-side merges once setup is done.
-- CI/CD runs on Depot CI from `.depot/workflows/` (CI on every push, Deploy after green CI on main, Mobile OTA on main/dev/backport). `.github/workflows/` is legacy and goes away once Depot is connected.
+- CI/CD runs on Depot CI from `.depot/workflows/` (CI on every push, Deploy after green CI on main, Mobile OTA on main/dev/backport). The old GitHub Actions workflows are disabled (`.github/workflows/*.yml.disabled`).
+- GitHub `main` (noopta/fitness_ai, which Jam reads) is a read-only copy: `axiom-github-sync.timer` fast-forwards it to Entire's `main` every 5 minutes (`scripts/github-sync.sh`, installed as `/usr/local/bin/axiom-github-sync`). It runs from its own hook-less clone, never pushes over GitHub-only commits, and refuses while an active GitHub workflow is on `main`. Never push to GitHub by hand from a clone with Entire's hooks: they upload agent transcripts on push.
 - One-time setup that needs a human: `scripts/entire-cicd-setup.sh`.
 
 ### Security hardening per feature (Compound Security plugin)

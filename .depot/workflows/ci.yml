@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/tests/deploy-guards.test.sh
+      - run: bash scripts/tests/github-sync.test.sh
 
   # ── Security (Compound Security validators + dependency ratchet) ────────
   # docs/SECURITY_WORKFLOW.md. Deterministic only: the agent-driven audit /

@@ -21,7 +21,7 @@ const calls = join(dir, 'systemctl.log');
 const stub = join(dir, 'systemctl');
 writeFileSync(stub, `#!/bin/sh\necho "$*" >> ${JSON.stringify(calls)}\n[ "$1" = is-active ] && [ "$DEV_ACTIVE" != 1 ] && exit 3\nexit 0\n`);
 chmodSync(stub, 0o755);
-const refresh = (env: Record<string, string> = {}) => spawnSync('bash', ['scripts/dev-db/refresh.sh', prod, out], { env: { ...process.env, DEV_LOGIN_FILE: login, DEV_SYSTEMCTL: stub, DEV_ACTIVE: '0', ...env }, encoding: 'utf8' });
+const refresh = (env: Record<string, string> = {}) => spawnSync('bash', ['scripts/dev-db/refresh.sh', prod, out], { env: { ...process.env, DEV_LOGIN_FILE: login, DEV_SYSTEMCTL: stub, DEV_ACTIVE: '0', DEPLOY_CONF: '/nonexistent', ...env }, encoding: 'utf8' });
 const callLog = () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []);
 const md5 = (f: string) => createHash('md5').update(readFileSync(f)).digest('hex');
 

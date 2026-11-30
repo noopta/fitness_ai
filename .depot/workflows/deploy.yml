@@ -1,6 +1,7 @@
 # Deploy on Depot CI (Entire): after CI succeeds on main (prod) or dev (the
 # dev API), SSH to the EC2 box and run scripts/deploy.sh, which fetches that
 # branch from Entire, checks the env file matches the target, and restarts.
+# On main it then builds and releases the web app (deploy-web).
 # Ported from .github/workflows/deploy.yml on 2026-11-28.
 #
 # Secrets (Depot → Settings → Secrets, scoped to this repo):
@@ -62,6 +63,12 @@ jobs:
             *) echo "not a deploy branch"; exit 0 ;;
           esac
           ssh deploy-target "$VERB ${{ github.event.workflow_run.head_sha }}"
+
+      - name: Deploy the web app (axiomtraining.io)
+        # main only. deploy.sh skips the build when frontend-v2/, packages/ and
+        # content/ didn't change, and rolls the site back if nginx doesn't serve the new release.
+        if: ${{ github.event.workflow_run.head_branch == 'main' }}
+        run: ssh deploy-target "deploy-web ${{ github.event.workflow_run.head_sha }}"
 
       - name: Post-deploy health check
         run: |

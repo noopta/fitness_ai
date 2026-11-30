@@ -8,7 +8,7 @@ mobile changes against realistic data without touching real users.
 | Branch (Entire) | `main` | `dev` |
 | API | `https://api.airthreads.ai/api` (and `:4009/api`) | `https://api.airthreads.ai/dev/api` |
 | Service | `fitness-ai.service`, port 3051 | `fitness-ai-dev.service`, port 3052 |
-| Checkout | `/home/ubuntu/fitness_ai_repo` | `/home/ubuntu/axiom-dev` |
+| Checkout | `/home/ubuntu/fitness_ai_repo` | `/srv/axiom-dev`, owned by the `axiom-dev` user (`/home/ubuntu/axiom-dev` is the deploy user's copy that runs `deploy.sh`) |
 | Env file | `backend/.env` | `backend/.env.development` |
 | Database | `backend/prisma/dev.db` (real) | `backend/prisma/dev-sandbox.db` (scrubbed copy) |
 | Background jobs, email, push | on | **off** (`APP_ENV=development`) |
@@ -29,6 +29,20 @@ users' own training, nutrition and chat data are kept. See `backend/src/config/r
 
 The dev API is capped (1.1 GB, 768 MB heap, 60% of one CPU, lowest priority) so it can't
 starve prod.
+
+## Dev runs as its own user
+
+The dev API and its builds run as `axiom-dev`, a system user with no login and
+no sudo, from `/srv/axiom-dev`. The systemd unit has `ProtectHome=yes`, so dev
+code can't read prod's `.env` or database under `/home/ubuntu`. Deploys
+(`deploy.sh deploy-dev`, driven by `/etc/axiom/deploy.conf`) work like this:
+the deploy user, who holds the Entire login, fetches `dev` into
+`/srv/axiom-dev-mirror.git`; `axiom-dev` builds from that mirror and never
+holds Entire credentials; then the deploy user restarts the service. Dev's
+Google workload-identity config (no key) is copied into the checkout.
+Set up once with `sudo bash scripts/dev-user-setup.sh` (done 2026-11-29).
+To undo: delete `/etc/systemd/system/fitness-ai-dev.service.d/user.conf` and
+`/etc/axiom/deploy.conf`, `systemctl daemon-reload`, restart the service.
 
 ## Sessions on a shared host
 
@@ -110,7 +124,7 @@ prod's secrets:
 ## Refresh the dev data
 
 ```bash
-bash /home/ubuntu/axiom-dev/backend/scripts/dev-db/refresh.sh
+bash /home/ubuntu/axiom-dev/backend/scripts/dev-db/refresh.sh   # writes to /srv/axiom-dev (from deploy.conf), keeps axiom-dev as owner
 ```
 Takes an online copy of prod (read-only), applies `scrub-rules.sql`, checks
 `verify.sql` plus a sweep for any real email address left in any table,

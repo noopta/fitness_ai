@@ -31,6 +31,9 @@ async function buildAll() {
   console.log("building client...");
   execSync("npx vite build", { stdio: "inherit" });
 
+  console.log("rendering static pages...");
+  execSync("npx tsx script/render-pages.tsx", { stdio: "inherit" });
+
   console.log("building server...");
   const pkg = JSON.parse(await readFile("package.json", "utf-8"));
   const allDeps = [
