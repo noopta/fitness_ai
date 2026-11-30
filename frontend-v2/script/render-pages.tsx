@@ -6,7 +6,7 @@
 // blocks a deploy, and a content page never shadows an app page.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { parsePage, renderPage, withSitemapUrls, isPageFile, type Page } from '../client/src/lib/staticPages';
+import { parsePage, renderPage, renderShellPage, withSitemapUrls, isPageFile, type Page } from '../client/src/lib/staticPages';
 
 const root = resolve(import.meta.dirname, '..');
 const repo = resolve(root, '..');
@@ -38,6 +38,31 @@ for (const p of pages) {
   writeFileSync(join(dir, 'index.html'), renderPage(p));
   console.log(`  page ${p.meta.slug}`);
 }
+// App pages (src/content/app-pages/*.md): crawler content for React routes such
+// as /pricing, written into a copy of the app shell at <route>/index.html. nginx
+// serves that file first, so crawlers get the page's own head and text and
+// visitors still get the app. The slug must be one of App.tsx's static routes.
+const appDir = resolve(repo, 'src', 'content', 'app-pages');
+const shell = readFileSync(join(out, 'index.html'), 'utf8');
+let appPages = 0;
+if (existsSync(appDir)) {
+  for (const f of readdirSync(appDir).filter(isPageFile).sort()) {
+    let p: Page;
+    try { p = parsePage(readFileSync(join(appDir, f), 'utf8'), f); }
+    catch (e) { console.warn(`  skip ${f}: ${(e as Error).message}`); continue; }
+    if (!appRoutes.has(p.meta.slug) || p.meta.slug === '/') { console.warn(`  skip ${f}: ${p.meta.slug} is not an app route`); continue; }
+    if (taken.has(p.meta.slug)) { console.warn(`  skip ${f}: ${p.meta.slug} is already used by another page`); continue; }
+    let html: string;
+    try { html = renderShellPage(shell, p); }
+    catch (e) { console.warn(`  skip ${f}: ${(e as Error).message}`); continue; }
+    taken.add(p.meta.slug);
+    const dir = join(out, ...p.meta.slug.split('/').filter(Boolean));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'index.html'), html);
+    console.log(`  app page ${p.meta.slug}`);
+    appPages++;
+  }
+}
 const sitemap = join(out, 'sitemap.xml');
 if (pages.length && existsSync(sitemap)) writeFileSync(sitemap, withSitemapUrls(readFileSync(sitemap, 'utf8'), pages.map((p) => p.meta)));
-console.log(`✓ ${pages.length} static page(s) rendered`);
+console.log(`✓ ${pages.length} static page(s) and ${appPages} app page(s) rendered`);

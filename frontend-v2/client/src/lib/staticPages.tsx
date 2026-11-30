@@ -180,3 +180,35 @@ export function withSitemapUrls(xml: string, pages: PageMeta[], site = SITE_URL)
   if (!xml.includes('</urlset>')) throw new Error('sitemap.xml has no </urlset>');
   return xml.replace('</urlset>', `${add}</urlset>`);
 }
+
+/**
+ * An app page (React, e.g. /pricing) as crawlers see it: the built app shell
+ * (dist/public/index.html, scripts and all) with this page's title,
+ * description, canonical and social tags, and its content in place of the
+ * homepage's <noscript> fallback. Visitors still get the React page: the
+ * scripts are the shell's. Without this, every app route served the homepage's
+ * head and fallback text to non-JavaScript crawlers and AI answer engines.
+ */
+export function renderShellPage(shell: string, page: Page, site = SITE_URL): string {
+  const { meta } = page;
+  const url = `${site}${meta.slug}`;
+  const t = esc(meta.title);
+  const d = esc(meta.description);
+  const swaps: Array<[RegExp, string]> = [
+    [/<title>[^<]*<\/title>/, `<title>${t}</title>`],
+    [/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${d}" />`],
+    [/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${esc(url)}" />`],
+    [/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${t}" />`],
+    [/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${d}" />`],
+    [/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`],
+    [/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${t}" />`],
+    [/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${d}" />`],
+    [/<noscript>[\s\S]*?<\/noscript>/, `<noscript>\n<main style="font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main>\n</noscript>`],
+  ];
+  let out = shell;
+  for (const [re, to] of swaps) {
+    if (!re.test(out)) throw new Error(`app shell has no ${re.source.slice(0, 40)}`);
+    out = out.replace(re, () => to);
+  }
+  return out;
+}
