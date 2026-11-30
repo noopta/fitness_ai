@@ -722,6 +722,111 @@ export const STRENGTH_TOOLS = [
       };
     },
   }),
+  tool({
+    name: 'query_training_nutrition_correlations',
+    kind: 'read',
+    fn: 'STR-07',
+    description: 'Cross-domain weekly analytics across the last N weeks (default 8, max 26): sessions, total sets, lift e1RM (optional lift filter), average calories and protein, body weight, sleep hours, and energy, plus comparisons across high vs. low protein/sleep weeks. Use for complex multi-month questions ("compare my bench and protein when sleep was under 6h", "am I recovering better this month?").',
+    input_schema: schema({
+      weeks: { type: 'number', description: 'Look-back weeks (2-26, default 8).' },
+      lift: { type: 'string', description: 'Optional lift name fragment to track weekly best e1RM (e.g. "squat", "bench").' },
+    }),
+    receipt: (i) => ({ verb: 'Computed', text: str(i.lift) ? `Trends · ${str(i.lift)} & recovery` : 'Training & nutrition trends' }),
+    execute: async (input, userId) => {
+      const weeks = Math.min(26, Math.max(2, Math.round(numOr(input.weeks, 8)!)));
+      const liftQuery = str(input.lift).toLowerCase();
+      const since = new Date(Date.now() - weeks * 7 * 86_400_000).toISOString().slice(0, 10);
+      const [workouts, meals, weights, checkins, u] = await Promise.all([
+        prisma.workoutLog.findMany({ where: { userId, date: { gte: since } }, select: { date: true, exercises: true }, orderBy: { date: 'asc' } }),
+        prisma.mealEntry.findMany({ where: { userId, date: { gte: since } }, select: { date: true, calories: true, proteinG: true } }),
+        prisma.bodyWeightLog.findMany({ where: { userId, date: { gte: since } }, select: { date: true, weightKg: true, weightLbs: true } }),
+        prisma.wellnessCheckin.findMany({ where: { userId, date: { gte: since } }, select: { date: true, sleepHours: true, energy: true } }),
+        prisma.user.findUnique({ where: { id: userId }, select: { unitPreference: true } }).catch(() => null),
+      ]);
+      const unit: Unit = u?.unitPreference === 'metric' ? 'metric' : 'imperial';
+      const isoWeek = (dateStr: string) => {
+        const d = new Date(`${dateStr}T12:00:00Z`);
+        const day = (d.getUTCDay() + 6) % 7;
+        d.setUTCDate(d.getUTCDate() - day + 3);
+        const jan4 = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+        const wk = 1 + Math.round(((d.getTime() - jan4.getTime()) / 86_400_000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+        return `${d.getUTCFullYear()}-W${String(wk).padStart(2, '0')}`;
+      };
+      type Bucket = { sessions: number; sets: number; bestE1rmKg: number | null; mealDays: Map<string, { kcal: number; proteinG: number }>; weightsKg: number[]; sleeps: number[]; energies: number[] };
+      const byWeek = new Map<string, Bucket>();
+      const getBucket = (wk: string): Bucket => {
+        let b = byWeek.get(wk);
+        if (!b) { b = { sessions: 0, sets: 0, bestE1rmKg: null, mealDays: new Map(), weightsKg: [], sleeps: [], energies: [] }; byWeek.set(wk, b); }
+        return b;
+      };
+      for (const w of workouts) {
+        const b = getBucket(isoWeek(w.date));
+        b.sessions++;
+        for (const ex of parseJson<any[]>(w.exercises, [])) {
+          const sets = Array.isArray(ex?.setEntries) && ex.setEntries.length ? ex.setEntries : [{ weightKg: ex?.weightKg, reps: Number(ex?.reps) || 0 }];
+          b.sets += Array.isArray(ex?.setEntries) && ex.setEntries.length ? ex.setEntries.length : (Number(ex?.sets) || 1);
+          const matchLift = !liftQuery || String(ex?.name ?? '').toLowerCase().includes(liftQuery);
+          if (!matchLift) continue;
+          for (const s of sets) {
+            if (!s?.weightKg || !s?.reps) continue;
+            const est = e1rm(Number(s.weightKg), Number(s.reps));
+            if (b.bestE1rmKg == null || est > b.bestE1rmKg) b.bestE1rmKg = est;
+          }
+        }
+      }
+      for (const m of meals) {
+        const b = getBucket(isoWeek(m.date));
+        const d = b.mealDays.get(m.date) ?? { kcal: 0, proteinG: 0 };
+        d.kcal += Number(m.calories) || 0;
+        d.proteinG += Number(m.proteinG) || 0;
+        b.mealDays.set(m.date, d);
+      }
+      for (const bw of weights) {
+        const kg = bw.weightKg ?? (bw.weightLbs != null ? bw.weightLbs / 2.20462 : null);
+        if (kg != null) getBucket(isoWeek(bw.date)).weightsKg.push(kg);
+      }
+      for (const c of checkins) {
+        const b = getBucket(isoWeek(c.date));
+        if (c.sleepHours != null) b.sleeps.push(Number(c.sleepHours));
+        if (c.energy != null) b.energies.push(Number(c.energy));
+      }
+      const avg = (xs: number[]) => xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null;
+      const weekly = [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([week, b]) => {
+        const days = [...b.mealDays.values()];
+        return {
+          week,
+          sessions: b.sessions,
+          totalSets: b.sets,
+          bestE1rm: b.bestE1rmKg != null ? Math.round((unit === 'metric' ? b.bestE1rmKg : b.bestE1rmKg * 2.20462) * 10) / 10 : null,
+          avgCalories: days.length ? Math.round(days.reduce((s, d) => s + d.kcal, 0) / days.length) : null,
+          avgProteinG: days.length ? Math.round(days.reduce((s, d) => s + d.proteinG, 0) / days.length) : null,
+          loggedMealDays: days.length,
+          avgWeight: b.weightsKg.length ? Math.round((unit === 'metric' ? avg(b.weightsKg)! : avg(b.weightsKg)! * 2.20462) * 10) / 10 : null,
+          avgSleepHours: avg(b.sleeps),
+          avgEnergy: avg(b.energies),
+        };
+      });
+      const sleepHigh = weekly.filter((w) => w.avgSleepHours != null && w.avgSleepHours >= 7);
+      const sleepLow = weekly.filter((w) => w.avgSleepHours != null && w.avgSleepHours < 6.5);
+      return {
+        weeks, unit: unit === 'metric' ? 'kg' : 'lb', lift: str(input.lift) || null, weekly,
+        splits: {
+          sleepGe7h: { weeks: sleepHigh.length, avgSessions: avg(sleepHigh.map((w) => w.sessions)), avgEnergy: avg(sleepHigh.map((w) => w.avgEnergy).filter((x): x is number => x != null)) },
+          sleepLt6_5h: { weeks: sleepLow.length, avgSessions: avg(sleepLow.map((w) => w.sessions)), avgEnergy: avg(sleepLow.map((w) => w.avgEnergy).filter((x): x is number => x != null)) },
+        },
+      };
+    },
+    card: (_i, r) => ({
+      fn: 'STR-07', pattern: 'glance', rule: 'show',
+      meta: { label: r.lift ? `${r.lift} · ${r.weeks}w overview` : `${r.weeks}-week overview`, open: { page: 'strength' } },
+      rows: (r.weekly as any[]).slice(-6).reverse().map((w) => ({
+        key: w.week,
+        value: `${w.sessions} sess · ${w.totalSets} sets${w.bestE1rm != null ? ` · ${w.bestE1rm} ${r.unit}` : ''}`,
+        sub: [w.avgProteinG != null ? `${w.avgProteinG}g P` : null, w.avgSleepHours != null ? `${w.avgSleepHours}h sleep` : null].filter(Boolean).join(' · ') || undefined,
+      })),
+      ...(r.weekly.length ? {} : { empty: 'No workouts or meals logged in that window yet.' }),
+    }),
+  }),
 ];
 
 registerToolkit([...WORKOUT_TOOLS, ...STRENGTH_TOOLS]);

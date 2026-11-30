@@ -8,7 +8,7 @@ import { tool, schema, str, numOr, prisma, parseJson, UNIT_FIELD, unitArg, impla
 import { applyMacroChange } from '../applyTools.js';
 import { logBodyWeight, deleteBodyWeight, restoreBodyWeight, removeBodyWeightOn } from '../../services/bodyWeightService.js';
 import { upsertCheckin, revertCheckin } from '../../services/wellnessService.js';
-import { readMemory, appendMemory, replaceMemory, looksLikeInstruction } from '../memory.js';
+import { readMemory, appendMemoryDetailed, replaceMemory, splitNote, isPinned, PINNED_PREFIX, looksLikeInstruction, MEMORY_CATEGORIES } from '../memory.js';
 import { mergeBlobKeys, parseBlob } from '../profile/coachProfile.js';
 import { cacheDelete, cacheClearByPrefix } from '../../services/cacheService.js';
 import { dayNutrition } from './nutrition.js';
@@ -297,8 +297,18 @@ defineOp({
   name: 'memory.add',
   run: async (userId, args) => {
     const before = await readMemory(userId);
-    await appendMemory(userId, String(args.note), { pinned: args.pinned === true });
-    return { inverse: { op: 'memory.set', args: { notes: before } }, summary: `Noted · ${String(args.note).slice(0, 80)}` };
+    const detail = await appendMemoryDetailed(userId, String(args.note), {
+      pinned: typeof args.pinned === 'boolean' ? args.pinned : undefined,
+      category: typeof args.category === 'string' ? args.category : undefined,
+      subject: typeof args.subject === 'string' ? args.subject : undefined,
+      replaces: typeof args.replaces === 'string' ? args.replaces : undefined,
+    });
+    cacheDelete(`userctx:${userId}`);
+    return {
+      result: { superseded: detail.superseded, category: detail.category, subject: detail.subject },
+      inverse: { op: 'memory.set', args: { notes: before } },
+      summary: `${detail.superseded.length ? 'Updated' : 'Noted'} · ${String(args.note).slice(0, 80)}`,
+    };
   },
 });
 defineOp({
@@ -705,28 +715,54 @@ export const HEALTH_TOOLS = [
   }),
   tool({
     name: 'remember', kind: 'log', core: true, fn: 'MEM-02',
-    description: 'Save a durable fact about the user (a goal, preference, constraint, schedule) in third person — complete, with every number, date and dose they gave (up to ~2,000 characters; longer is split, never cut). pinned: true for things that must never be forgotten: event / weigh-in dates and weight classes, injuries and surgeries, allergies, medical constraints, an outside coach’s plan. Not for transient details.',
-    input_schema: schema({ note: { type: 'string' }, pinned: { type: 'boolean' } }, ['note']),
+    description: 'Save a durable fact about the user (a goal, injury, diet, preference, equipment, schedule) in third person — complete, with every number, date and dose they gave (up to ~2,000 characters; longer is split, never cut). pinned: true for things that must never be forgotten: event / weigh-in dates and weight classes, injuries and surgeries, allergies, medical constraints, an outside coach’s plan. Pass replaces (text of the older note) when updating a changed fact so the stale version is superseded.',
+    input_schema: schema({
+      note: { type: 'string' },
+      pinned: { type: 'boolean' },
+      category: { type: 'string', enum: [...MEMORY_CATEGORIES] },
+      subject: { type: 'string' },
+      replaces: { type: 'string' },
+    }, ['note']),
     receipt: (i) => ({ verb: 'Noted', text: str(i.note).slice(0, 60) }),
     execute: async (input, userId) => {
       const note = str(input.note).slice(0, 12_000);
       if (!note) throw new Error('Nothing to remember.');
-      const change = await executeOp(userId, 'memory.add', { note, pinned: input.pinned === true });
+      const change = await executeOp(userId, 'memory.add', {
+        note,
+        ...(typeof input.pinned === 'boolean' ? { pinned: input.pinned } : {}),
+        ...(str(input.category) ? { category: str(input.category) } : {}),
+        ...(str(input.subject) ? { subject: str(input.subject) } : {}),
+        ...(str(input.replaces) ? { replaces: str(input.replaces) } : {}),
+      });
+      const detail = (change.result as { superseded?: string[]; category?: string } | undefined) ?? {};
       // Instruction-like notes are kept for the user to see but never enter the prompt (memory.ts).
       if (looksLikeInstruction(note)) return { saved: note, flagged: true, note: 'Saved for the user to review only. Notes are facts, not instructions — it will not be used in future prompts.', _change: change };
-      return { saved: note, _change: change };
+      return {
+        saved: note,
+        ...(detail.category ? { category: detail.category } : {}),
+        ...(detail.superseded?.length ? { superseded: detail.superseded } : {}),
+        _change: change,
+      };
     },
-    card: (_i, r) => ({ fn: 'MEM-02', pattern: 'logged', rule: 'log_undo', meta: { label: 'Noted', open: { page: 'memory' } }, rows: [{ key: r.saved }], undoLine: 'Undone — forgotten' }),
+    card: (_i, r) => ({
+      fn: 'MEM-02', pattern: 'logged', rule: r.superseded?.length ? 'change_undo' : 'log_undo',
+      meta: { label: r.superseded?.length ? 'Updated memory' : 'Noted', open: { page: 'memory' } },
+      rows: [
+        ...(Array.isArray(r.superseded) ? r.superseded.map((s: string) => ({ key: s, mark: 'del' as const })) : []),
+        { key: r.saved, ...(r.superseded?.length ? { mark: 'add' as const } : {}) },
+      ],
+      undoLine: r.superseded?.length ? 'Undone — previous note restored' : 'Undone — forgotten',
+    }),
   }),
   tool({
     name: 'search_chat_history', kind: 'read', core: true, fn: 'MEM-06',
-    description: 'Look up what was said in your chats with the user, any day back (about 90 days): their exact words, numbers, a plan or program they pasted, what you agreed. words: what to look for (all must appear); from / to: YYYY-MM-DD. Use it before saying you don’t know something they told you earlier, or when the running notes are too short.',
+    description: 'Look up what was said in your chats with the user, any day back (about 90 days): their exact words, numbers, a plan or program they pasted, what you agreed. words: keywords or topic (ranked with fitness/injury synonyms); from / to: YYYY-MM-DD. Use it before saying you don’t know something they told you earlier, or when the running notes are too short.',
     input_schema: schema({ words: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, limit: { type: 'number' } }),
     receipt: (i) => ({ verb: 'Searched', text: `Our chats${str(i.words) ? ` · “${str(i.words).slice(0, 40)}”` : ''}` }),
     execute: async (input, userId) => {
-      const { loadStoredMessages, searchMessages } = await import('../conversation.js');
+      const { searchStoredChatHistory } = await import('../conversation.js');
       const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v)) ? str(v) : null);
-      const hits = searchMessages(await loadStoredMessages(userId), str(input.words), day(input.from), day(input.to), Math.min(30, Math.max(1, numOr(input.limit) ?? 12)));
+      const hits = await searchStoredChatHistory(userId, str(input.words), day(input.from), day(input.to), Math.min(30, Math.max(1, numOr(input.limit) ?? 12)));
       return hits.length ? { found: hits.length, messages: hits.map((h) => ({ at: h.at, who: h.role === 'user' ? 'them' : 'you', text: h.text })) } : { found: 0, note: 'Nothing matched — try fewer or different words, or a wider date range.' };
     },
     card: () => null, // a lookup for the reply, not something to show
@@ -743,9 +779,15 @@ export const HEALTH_TOOLS = [
       const hits = notes.filter((n) => n.toLowerCase().includes(q) || (words.length && words.every((w) => n.toLowerCase().includes(w))));
       if (!hits.length) return { notFound: true, notes };
       const next = notes.filter((n) => !hits.includes(n));
-      if (str(input.replaceWith)) next.push(str(input.replaceWith).slice(0, 240));
-      const change = await executeOp(userId, 'memory.set', { notes: next, summary: `${str(input.replaceWith) ? 'Corrected' : 'Forgot'} · ${hits[0].slice(0, 60)}` });
-      return { forgot: hits, replacedWith: str(input.replaceWith) || null, _change: change };
+      const replacementRaw = str(input.replaceWith).slice(0, 12_000);
+      if (replacementRaw) {
+        const keepPin = hits.some(isPinned) && !isPinned(replacementRaw);
+        for (const part of splitNote(replacementRaw.replace(/^\[pinned\]\s*/, ''))) {
+          next.push(`${keepPin || isPinned(replacementRaw) ? PINNED_PREFIX : ''}${part}`);
+        }
+      }
+      const change = await executeOp(userId, 'memory.set', { notes: next, summary: `${replacementRaw ? 'Corrected' : 'Forgot'} · ${hits[0].slice(0, 60)}` });
+      return { forgot: hits, replacedWith: replacementRaw || null, _change: change };
     },
     card: (_i, r) => r.notFound
       ? { fn: 'MEM-03', pattern: 'glance', rule: 'show', meta: { label: 'What I remember' }, empty: 'I don’t have that saved.' }
@@ -801,21 +843,40 @@ HEALTH_TOOLS.push(tool({
       import('../../services/podcast/podcastRagService.js'),
       import('../../services/research/relevance.js'),
     ]);
-    // Library (embeddings, by meaning) + podcasts + feed papers whose titles name the subject. Each degrades to [] on failure.
+    // Library (embeddings, by meaning) + podcasts + feed papers (FTS5 fast-path with Prisma fallback).
     const words = rel.contentWords(q).slice(0, 4);
+    const feedP = (async () => {
+      const { ftsSearchFeedItems } = await import('../../services/research/ftsIndex.js');
+      const fts = await ftsSearchFeedItems(q, 20).catch(() => null);
+      if (fts && fts.length) return fts;
+      if (!words.length) return [] as any[];
+      return prisma.feedItem.findMany({
+        where: {
+          AND: [
+            { OR: words.flatMap((w) => [{ title: { contains: w } }, { summary: { contains: w } }]) },
+            { NOT: { source: { contains: 'ClinicalTrials' } } },
+          ],
+        },
+        orderBy: { fetchedAt: 'desc' }, take: 30, select: { title: true, summary: true, source: true, url: true },
+      }).catch(() => []);
+    })();
     const [book, pod, feed] = await Promise.all([
       retrieveRelevantChunks(q, limit).catch(() => []),
       retrievePodcastChunks(q, Math.min(3, limit)).catch(() => []),
-      words.length ? prisma.feedItem.findMany({
-        where: { AND: [{ OR: words.map((w) => ({ title: { contains: w } })) }, { NOT: { source: { contains: 'ClinicalTrials' } } }] },
-        orderBy: { fetchedAt: 'desc' }, take: 20, select: { title: true, summary: true, source: true, url: true },
-      }).catch(() => []) : Promise.resolve([] as any[]),
+      feedP,
     ]);
+    // Match FeedItems where either title passes feedItemRelevant OR title+summary hits >=2 content words.
+    const feedHits = feed.filter((x: any) => {
+      if (rel.isTrialRegistration(x.source)) return false;
+      if (rel.feedItemRelevant(x, q)) return true;
+      const hay = `${x.title ?? ''} ${x.summary ?? ''}`.toLowerCase();
+      return words.filter((w) => hay.includes(w)).length >= Math.min(2, words.length);
+    }).slice(0, 2);
     // Floors per collection (different embedding models), checked on real questions in Nov 2026.
     const results = [
       ...book.filter((c: any) => c.score >= rel.BOOK_MIN).map((c: any) => ({ title: rel.libraryTitle(c.source, c.chapter), source: c.source, text: String(c.content).slice(0, 600), url: null as string | null })),
-      ...pod.filter((c: any) => c.score >= rel.POD_MIN).map((c: any) => ({ title: `${c.guestName ?? c.speaker ?? 'Huberman Lab'} — ${c.episodeTitle}`, source: 'Huberman Lab', speaker: c.speaker, text: String(c.content).slice(0, 600), url: c.youtubeUrl })),
-      ...feed.filter((x: any) => rel.feedItemRelevant(x, q)).slice(0, 2).map((x: any) => ({ title: x.title, source: x.source, text: String(x.summary ?? '').slice(0, 400), url: x.url })),
+      ...pod.filter((c: any) => c.score >= rel.POD_MIN).map((c: any) => ({ title: `${c.guestName ?? c.speaker ?? 'Huberman Lab'} — ${c.episodeTitle}`, source: 'Huberman Lab', speaker: c.speaker, ...(c.contextHeader ? { context: String(c.contextHeader).slice(0, 140) } : {}), text: String(c.content).slice(0, 600), url: c.youtubeUrl })),
+      ...feedHits.map((x: any) => ({ title: x.title, source: x.source, text: String(x.summary ?? '').slice(0, 400), url: x.url })),
     ];
     // Nothing on topic: say so, so the answer doesn't lean on the library.
     return { query: q, count: results.length, results, ...(results.length ? {} : { note: 'Nothing in the library on this. Use search_web, or say you are answering from general knowledge.' }) };

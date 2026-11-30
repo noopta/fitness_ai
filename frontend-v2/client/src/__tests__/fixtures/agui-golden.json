@@ -1,0 +1,176 @@
+[
+  {
+    "type": "RUN_STARTED",
+    "threadId": "thread-1",
+    "runId": "run-1",
+    "protocolVersion": "1.0"
+  },
+  {
+    "type": "CUSTOM",
+    "name": "axiom.status",
+    "value": {
+      "phase": "thinking"
+    }
+  },
+  {
+    "type": "CUSTOM",
+    "name": "axiom.receipt",
+    "value": {
+      "id": "r1",
+      "verb": "Reading",
+      "text": "Your week"
+    }
+  },
+  {
+    "type": "TEXT_MESSAGE_START",
+    "messageId": "msg-run-1-x",
+    "role": "assistant"
+  },
+  {
+    "type": "TEXT_MESSAGE_CONTENT",
+    "messageId": "msg-run-1-x",
+    "delta": "Here is your check."
+  },
+  {
+    "type": "ACTIVITY_SNAPSHOT",
+    "messageId": "a2ui-c1",
+    "activityType": "a2ui-surface",
+    "replace": true,
+    "content": {
+      "a2ui_operations": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "card_c1",
+            "catalogId": "axiom/v2@1",
+            "components": [
+              {
+                "id": "root",
+                "component": "AxiomCard",
+                "card": {
+                  "id": "c1",
+                  "fn": "NUT-03",
+                  "pattern": "setting",
+                  "rule": "change_undo",
+                  "meta": {
+                    "label": "Daily targets"
+                  },
+                  "rows": [
+                    {
+                      "key": "Protein",
+                      "value": "180 g"
+                    }
+                  ],
+                  "state": {
+                    "status": "live"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "axiom_card": {
+        "id": "c1",
+        "fn": "NUT-03",
+        "pattern": "setting",
+        "open_form": false,
+        "state": {
+          "status": "live"
+        }
+      }
+    }
+  },
+  {
+    "type": "ACTIVITY_SNAPSHOT",
+    "messageId": "a2ui-c2",
+    "activityType": "a2ui-surface",
+    "replace": true,
+    "content": {
+      "a2ui_operations": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "g_abc",
+            "catalogId": "axiom/v2@1",
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": [
+                  "t",
+                  "b"
+                ]
+              },
+              {
+                "id": "t",
+                "component": "Text",
+                "text": "Go"
+              },
+              {
+                "id": "b",
+                "component": "Button",
+                "child": "t",
+                "action": {
+                  "event": {
+                    "name": "start_deload",
+                    "context": {
+                      "rpe": {
+                        "@path": "/rpe"
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "dataModel": {
+              "rpe": 7
+            }
+          }
+        }
+      ],
+      "axiom_card": {
+        "id": "c2",
+        "fn": "GEN-01",
+        "pattern": "ask",
+        "open_form": true,
+        "state": {
+          "status": "live"
+        }
+      }
+    }
+  },
+  {
+    "type": "CUSTOM",
+    "name": "axiom.receipt",
+    "value": {
+      "id": "r1",
+      "verb": "Read",
+      "text": "Your week",
+      "final": true
+    }
+  },
+  {
+    "type": "TEXT_MESSAGE_END",
+    "messageId": "msg-run-1-x"
+  },
+  {
+    "type": "RUN_FINISHED",
+    "threadId": "thread-1",
+    "runId": "run-1",
+    "result": {
+      "reply": "Here is your check.",
+      "toolsUsed": [
+        "render_ui"
+      ],
+      "turnId": "t1",
+      "cardIds": [
+        "c1",
+        "c2"
+      ]
+    },
+    "outcome": {
+      "type": "success"
+    }
+  }
+]

@@ -8,6 +8,7 @@
     "dev": "cross-env NODE_ENV=development PORT=3000 tsx server/index.ts",
     "dev:watch": "cross-env NODE_ENV=development nodemon --exec \"tsx server/index.ts\" --ext ts,tsx,js",
     "build": "tsx script/build.ts",
+    "build:pages": "tsx script/render-pages.tsx",
     "start": "NODE_ENV=production node dist/index.cjs",
     "check": "tsc",
     "db:push": "drizzle-kit push",
@@ -16,6 +17,9 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@ag-ui/client": "^1.0.5",
+    "@ag-ui/core": "^1.0.5",
+    "@copilotkit/a2ui-renderer": "^1.90.2",
     "@hookform/resolvers": "^3.10.0",
     "@jridgewell/trace-mapping": "^0.3.25",
     "@radix-ui/react-accordion": "^1.2.12",

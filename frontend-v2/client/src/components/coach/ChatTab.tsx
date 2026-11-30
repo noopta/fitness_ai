@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,10 @@ import { CoachMarkdown } from '@/components/CoachMarkdown';
 import { WebAnalytics } from '@/lib/analytics';
 import { MedicalDisclaimer } from '@/components/MedicalDisclaimer';
 import { API_BASE_URL } from '@/lib/apiBase';
+import { GENUI_WEB_ENABLED, type SurfaceActivity, type A2uiUserAction } from '@/features/genui/flag';
+// Loaded on demand (CopilotKit renderer + AG-UI client are ~180 KB gzipped): only when the flag is on.
+const GenUIProvider = lazy(() => import('@/features/genui/GenUI').then((m) => ({ default: m.GenUIProvider })));
+const GenUISurfaces = lazy(() => import('@/features/genui/GenUI').then((m) => ({ default: m.GenUISurfaces })));
 
 const API_BASE = API_BASE_URL;
 
@@ -18,6 +22,8 @@ interface Message {
   content: string;
   references?: CoachReference[];
   disclaimer?: string;
+  /** Cards and composed UI under this reply (AG-UI + A2UI, VITE_GENUI_ENABLED). */
+  surfaces?: SurfaceActivity[];
 }
 
 const TOPIC_PILLS = [
@@ -45,7 +51,10 @@ interface Props {
   sessionCount: number;
 }
 
-export function ChatTab({ initialMessages = [], sessionCount }: Props) {
+// A stable default: a fresh [] per render re-ran the sync effect below forever.
+const NO_MESSAGES: Message[] = [];
+
+export function ChatTab({ initialMessages = NO_MESSAGES, sessionCount }: Props) {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -55,13 +64,44 @@ export function ChatTab({ initialMessages = [], sessionCount }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Sync from the server's copy only when its content changes. The coach page
+  // maps a new array on every render, which used to wipe a reply mid-stream.
+  const initialKey = initialMessages.map(m => `${m.role}\u0000${m.content}`).join('\u0001');
   useEffect(() => {
     setMessages(initialMessages);
-  }, [initialMessages]);
+  }, [initialKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
+
+  // A tap on a composed card: the server turns it into the next turn (the button's label as the message).
+  async function sendAction(action: A2uiUserAction) {
+    if (sending) return;
+    setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
+    setSending(true);
+    try { await streamTurn({ action }); }
+    catch (err: any) { toast.error(coachChatErrorMessage(err)); setMessages(prev => prev.slice(0, -1)); }
+    finally { setSending(false); }
+  }
+
+  const appendText = (chunk: string) => setMessages(prev => {
+    const updated = [...prev];
+    const last = updated[updated.length - 1];
+    updated[updated.length - 1] = { ...last, role: 'assistant', content: last.content + chunk };
+    return updated;
+  });
+  const appendSurface = (sfc: SurfaceActivity) => setMessages(prev => {
+    const updated = [...prev];
+    const last = updated[updated.length - 1];
+    const rest = (last.surfaces ?? []).filter(x => x.surfaceId !== sfc.surfaceId);
+    updated[updated.length - 1] = { ...last, surfaces: [...rest, sfc] };
+    return updated;
+  });
+  const streamTurn = async (o: { message?: string; action?: A2uiUserAction }) => {
+    const { streamCoachAgui } = await import('@/features/genui/agui');
+    return streamCoachAgui({ ...o, onText: appendText, onSurface: appendSurface });
+  };
 
   async function sendMessage(text: string) {
     const trimmed = text.trim();
@@ -76,7 +116,8 @@ export function ChatTab({ initialMessages = [], sessionCount }: Props) {
     try {
       // Tries the agentic Anakin stream, falls back to the classic coach for
       // non-allowlisted users. Both formats handled inside the helper.
-      await streamCoachChat({
+      if (GENUI_WEB_ENABLED) await streamTurn({ message: trimmed });
+      else await streamCoachChat({
         message: trimmed,
         history,
         onChunk: (chunk) => {
@@ -122,7 +163,7 @@ export function ChatTab({ initialMessages = [], sessionCount }: Props) {
     }
   }
 
-  return (
+  const body = (
     <div className="flex flex-col h-full">
       {/* Topic pills */}
       <div className="flex flex-wrap gap-2 px-4 py-3 border-b bg-muted/20">
@@ -190,6 +231,7 @@ export function ChatTab({ initialMessages = [], sessionCount }: Props) {
                       <>
                         <CoachMarkdown content={msg.content} />
                         <CoachSources references={msg.references} disclaimer={msg.disclaimer} />
+                        {GENUI_WEB_ENABLED ? <GenUISurfaces surfaces={msg.surfaces} /> : null}
                       </>
                     )
                   ) : (
@@ -245,4 +287,5 @@ export function ChatTab({ initialMessages = [], sessionCount }: Props) {
       </div>
     </div>
   );
+  return GENUI_WEB_ENABLED ? <Suspense fallback={body}><GenUIProvider onAction={(a) => void sendAction(a)}>{body}</GenUIProvider></Suspense> : body;
 }

@@ -18,6 +18,7 @@ import { Hero, Sparkline, Bars, WeekTiles, Media, Skeleton, CapturePlaceholder }
 import { BatchView, type BatchPick } from './Batch';
 import { ReviewView } from './Review';
 import { AwayView } from './Away';
+import { SurfaceView } from './Surface';
 import { MomentPrompt, useOpenMoment } from '../../moments/MomentPrompt';
 
 const REVEAL_MS = 30_000;
@@ -103,6 +104,10 @@ function CardBody({ card }: { card: Card }) {
         {card.diff?.length ? <DiffRows diff={card.diff} /> : null}
         {card.rows?.length ? <Rows card={card} rows={card.rows} masked={masked} onReveal={reveal} disabled={!live && card.pattern !== 'setting'} /> : null}
         {card.batch ? <BatchView cardId={card.id} batch={card.batch} live={live} pick={batchPick} /> : null}
+        {card.surface ? (
+          <SurfaceView surface={card.surface} live={live}
+            onTap={(t) => h.uiAction(card, { name: t.name, sourceComponentId: t.sourceComponentId, context: t.context }).catch(() => {})} />
+        ) : null}
         {card.ask && live ? <AskBlock q={card.ask.q} options={card.ask.options} typeInstead={card.ask.typeInstead} onPick={pick} onType={() => h.typeInstead(card)} chosen={chosen} /> : null}
         {!card.ask && card.options?.length && live ? <AskBlock options={card.options} onPick={pick} chosen={chosen} /> : null}
         {card.choice ? <Segmented options={card.choice.options} value={choice} onChange={setChoice} disabled={!live} /> : null}

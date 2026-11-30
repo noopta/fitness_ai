@@ -4,14 +4,14 @@
 // (One bounded exception: a batch card's `selection`, which can only drop
 // sessions the card already holds or date its undated ones — validated here.)
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../db.js';
 import type { Card, CardDraft, CardState, PendingActions, PendingOp } from './types.js';
 import { executeOp, revertChange, withWriteGuard, UndoError, UNDO_LOG_MS } from '../ops.js';
 import { clockTime, todayIn } from './format.js';
 import { applyBatchSelection, type BatchSelection } from '../../services/workoutBackfill.js';
 import { onTimezoneChange } from '../../services/userTimezone.js';
-
-const prisma = new PrismaClient();
+import { declaredActions } from '../genui/core.js';
+import { rememberTap } from '../uiTap.js';
 
 type Stored = { card: Card; pending: PendingActions & { entity?: string; undoLine?: string } };
 
@@ -359,6 +359,49 @@ function parseValue(raw: unknown, kind?: string): unknown {
     return { weight: Number(m[1]), reps: Number(m[2]) };
   }
   return String(raw ?? '').trim();
+}
+
+// ── Open-form surfaces (render_ui): a tap on a surface's Button ──────────────
+//
+// The client sends which declared event fired, from which component, and the
+// values the user entered. The server trusts only what it stored: the event
+// and component must be declared in this card's surface, literal context
+// values come from the stored surface (never the client), and only values
+// bound to the data model (user input) come from the client, bounded. The
+// visible message is the label the user saw on the button; text the agent
+// wrote into the surface reaches the model only as labelled data, so a
+// surface built from untrusted reading can't speak as the user.
+export async function uiActionCard(userId: string, cardId: string, tap: { name: string; sourceComponentId: string; context?: Record<string, unknown> }): Promise<{ card: Card; sendAsMessage: string }> {
+  const { card } = await load(userId, cardId);
+  const surface = card.surface;
+  if (!surface) throw new CardError('That card has no controls.', 400);
+  if (card.state?.status && card.state.status !== 'live') throw new CardError('That was already sent.', 409);
+  const declared = declaredActions(surface).get(tap.name);
+  if (!declared || !declared.components.includes(tap.sourceComponentId)) throw new CardError('That control isn’t on this card.', 400);
+  const button = surface.components.find((c) => c.id === tap.sourceComponentId)!;
+  const event = (button.action as { event: { context?: Record<string, unknown> } }).event;
+  const values: Record<string, string | number | boolean | null> = {};
+  for (const [k, spec] of Object.entries(event.context ?? {})) {
+    const bound = !!spec && typeof spec === 'object' && '@path' in (spec as object);
+    const raw = bound ? tap.context?.[k] : spec;
+    values[k] = raw == null ? null : typeof raw === 'number' || typeof raw === 'boolean' ? raw : String(raw).slice(0, 600);
+  }
+  // The label the user saw, never a fallback to the model-written event name (audit run-1, B).
+  const label = labelOf(surface, button);
+  if (!label) throw new CardError('That control has no label.', 400);
+  card.state = { status: 'answered', line: label, at: new Date().toISOString() };
+  await persist(cardId, card);
+  // The values ride server-side to the next turn (agent/uiTap.ts); the message is only the label.
+  rememberTap(userId, { label, title: surface.title ?? 'interactive', event: tap.name, values });
+  return { card, sendAsMessage: label };
+}
+
+function labelOf(surface: NonNullable<Card["surface"]>, button: { child?: unknown; [k: string]: unknown }): string {
+  const child = surface.components.find((c) => c.id === button.child);
+  // validateSurface requires a literal Text label; anything else has no label.
+  if (!child || child.component !== 'Text' || !(typeof child.text === 'string' || typeof child.text === 'number')) return '';
+  const text = String(child.text);
+  return text.replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
 const tzCache = new Map<string, { tz: string; at: number }>();

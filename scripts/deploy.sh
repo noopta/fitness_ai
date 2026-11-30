@@ -26,12 +26,16 @@ if [ -z "${ENTIRE_TOKEN:-}" ] && [ -r "$TOKEN_FILE" ]; then export ENTIRE_TOKEN=
 # Over SSH the forced command sees the client's request here:
 #   "deploy <sha>"      prod: main → /home/ubuntu/fitness_ai_repo, fitness-ai.service
 #   "deploy-dev <sha>"  dev:  dev  → /home/ubuntu/axiom-dev,       fitness-ai-dev.service
+#   "deploy-web <sha>"  web:  main → frontend-v2 built in /home/ubuntu/axiom-web,
+#                       served by nginx from /var/www/axiomtraining/current (axiomtraining.io)
+# By hand only: "web-rollback" points the site back at the previous release.
 VERB="deploy"; WANT="${1:-}"
 if [ -z "$WANT" ] && [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
-  set -- $SSH_ORIGINAL_COMMAND
-  case "${1:-}" in deploy|deploy-dev) VERB="$1" ;; *) echo "refused: only 'deploy <sha>' or 'deploy-dev <sha>' is allowed"; exit 2 ;; esac
+  # Split on spaces without glob expansion (a "*" in the request must stay a literal).
+  set -f; set -- $SSH_ORIGINAL_COMMAND; set +f
+  case "${1:-}" in deploy|deploy-dev|deploy-web) VERB="$1" ;; *) echo "refused: only 'deploy <sha>', 'deploy-dev <sha>' or 'deploy-web <sha>' is allowed"; exit 2 ;; esac
   WANT="${2:-}"
-elif [ "${1:-}" = "deploy" ] || [ "${1:-}" = "deploy-dev" ]; then
+elif [ "${1:-}" = "deploy" ] || [ "${1:-}" = "deploy-dev" ] || [ "${1:-}" = "deploy-web" ] || [ "${1:-}" = "web-rollback" ]; then
   VERB="$1"; WANT="${2:-}"
 fi
 if [ -n "$WANT" ] && ! [[ "$WANT" =~ ^[0-9a-f]{7,40}$ ]]; then echo "refused: not a commit sha"; exit 2; fi
@@ -75,6 +79,106 @@ if [ "$VERB" = "deploy-dev" ] && [ -n "$DEV_RUN_AS" ] && [ -z "${AXIOM_DEV_CHILD
     sleep 3
   done
   echo "ERROR: fitness-ai-dev.service did not come back healthy"; exit 1
+fi
+# ── The web app (axiomtraining.io) ──────────────────────────────────────────
+# Static files only (Replit's deploy was static too): build frontend-v2 in its
+# own checkout, copy dist/public into a release folder, then switch the
+# `current` symlink in one rename, so nginx never serves half a deploy. The
+# previous releases stay for web-rollback. No nginx reload is needed.
+WEB_ROOT="${WEB_ROOT:-/var/www/axiomtraining}"
+WEB_HOST="${WEB_HOST:-axiomtraining.io}"
+web_switch() { # release dir → current, atomically
+  ln -sfn "$1" "$WEB_ROOT/current.tmp" && mv -Tf "$WEB_ROOT/current.tmp" "$WEB_ROOT/current"
+}
+web_smoke() { # the shell and one of its hashed assets, through nginx on this box
+  [ "${WEB_SMOKE:-1}" = 0 ] && { echo "   smoke check skipped (WEB_SMOKE=0)"; return 0; }
+  local html asset
+  html="$(curl -sk --max-time 10 --resolve "$WEB_HOST:443:127.0.0.1" "https://$WEB_HOST/" || true)"
+  asset="$(printf '%s' "$html" | grep -oE '/assets/[^"]+\.js' | head -1 || true)"
+  [ -n "$asset" ] && [ "$asset" = "$1" ] \
+    && [ "$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$WEB_HOST:443:127.0.0.1" "https://$WEB_HOST$asset")" = 200 ]
+}
+# Hashed assets of every kept good release, hard-linked into one pool that nginx
+# falls back to (location /assets/), so a tab opened before a deploy can still
+# load a chunk the new build renamed. A pooled file whose only link left is the
+# pool's own (its releases were pruned) is dropped, then the pool is refilled
+# from the releases still kept. Hard links only: no extra disk.
+web_shared_assets() {
+  local pool="$WEB_ROOT/shared/assets" rel
+  mkdir -p "$pool"
+  find "$pool" -type f -links 1 -delete 2>/dev/null || true
+  for rel in "$WEB_ROOT"/releases/*/; do
+    [ -e "$rel/.axiom-ok" ] && [ -d "$rel/assets" ] || continue
+    { cp -lR --update=none "$rel/assets/." "$pool/" 2>/dev/null || cp -lnR "$rel/assets/." "$pool/" 2>/dev/null; } || echo "   warning: could not link $(basename "$rel") assets into the pool"
+  done
+}
+if [ "$VERB" = "web-rollback" ]; then
+  # Only releases that passed their smoke check carry .axiom-ok; newest first by when they passed.
+  cur="$(readlink -f "$WEB_ROOT/current" 2>/dev/null || true)"
+  prev="$(ls -1t "$WEB_ROOT"/releases/*/.axiom-ok 2>/dev/null | xargs -r -n1 dirname | grep -vxF "$cur" | head -1 || true)"
+  [ -n "$prev" ] || { echo "no earlier good release to roll back to"; exit 1; }
+  web_switch "$prev"; echo "✓ web rolled back to $(basename "$prev") (was $(basename "${cur:-none}"))"; exit 0
+fi
+if [ "$VERB" = "deploy-web" ]; then
+  WEB_DIR="${WEB_DIR:-/home/ubuntu/axiom-web}"; REMOTE="${DEPLOY_REMOTE:-entire}"
+  [ -e "$WEB_DIR/.git" ] || { echo "refused: no build checkout at $WEB_DIR (run scripts/web-host-setup.sh)"; exit 3; }
+  [ -d "$WEB_ROOT/releases" ] && [ -w "$WEB_ROOT/releases" ] || { echo "refused: $WEB_ROOT/releases missing or not writable (run scripts/web-host-setup.sh)"; exit 3; }
+  exec 9>"${WEB_LOCK:-/tmp/axiom-deploy-web.lock}"; flock -w 900 9 || { echo "another web deploy is still running"; exit 1; }
+  cd "$WEB_DIR"
+  echo "── web 1/4 git fetch $REMOTE/main"
+  git fetch --quiet "$REMOTE" main
+  HEAD_SHA="$(git rev-parse FETCH_HEAD)"
+  if [ -n "$WANT" ] && [[ "$HEAD_SHA" != "$WANT"* ]]; then
+    echo "skip: requested $WANT but $REMOTE/main is now $HEAD_SHA (a newer push will deploy itself)"; exit 0
+  fi
+  git checkout --quiet --force --detach "$HEAD_SHA"
+  # Everything the build reads: the app, and what its aliases and the page
+  # renderer pull from outside it (frontend-v2/vite.config.ts: @axiom/* →
+  # packages/, @assets → attached_assets/; script/render-pages.tsx → src/content/geo/, and the old content/).
+  # Skip the build only when none of them changed.
+  WEB_INPUTS="frontend-v2 packages attached_assets src content"
+  TREE="$(for d in $WEB_INPUTS; do printf '%s=%s;' "$d" "$(git rev-parse "HEAD:$d" 2>/dev/null || echo none)"; done)"
+  if [ "${WEB_FORCE:-0}" != 1 ] && [ "$(cat "$WEB_ROOT/current/.axiom-tree" 2>/dev/null)" = "$TREE" ]; then
+    echo "skip: web unchanged since $(cat "$WEB_ROOT/current/.axiom-sha" 2>/dev/null | cut -c1-7)"; exit 0
+  fi
+  cd frontend-v2
+  echo "── web 2/4 npm ci (when the lockfile changed)"
+  LOCKSUM="$(sha256sum package-lock.json | cut -d' ' -f1)"
+  if [ ! -d node_modules ] || [ "$(cat node_modules/.axiom-lock 2>/dev/null)" != "$LOCKSUM" ]; then
+    npm ci --no-audit --no-fund
+    echo "$LOCKSUM" > node_modules/.axiom-lock
+  else echo "   lockfile unchanged, kept node_modules"; fi
+  echo "── web 3/4 vite build (low priority, capped heap)"
+  rm -rf dist/public
+  nice -n 10 env NODE_OPTIONS="--max-old-space-size=${WEB_BUILD_HEAP_MB:-2048}" npx vite build
+  [ -s dist/public/index.html ] || { echo "ERROR: build wrote no index.html"; exit 1; }
+  # Static content pages (src/content/geo/*.md → <slug>/index.html, plain HTML for crawlers).
+  if [ -f script/render-pages.tsx ]; then npx tsx script/render-pages.tsx; fi
+  ASSET="$(grep -oE '/assets/[^"]+\.js' dist/public/index.html | head -1 || true)"
+  [ -n "$ASSET" ] && [ -s "dist/public$ASSET" ] || { echo "ERROR: index.html points at a script the build didn't write"; exit 1; }
+  echo "── web 4/4 release ${HEAD_SHA:0:12}"
+  REL="$WEB_ROOT/releases/${HEAD_SHA:0:12}"
+  # A rebuild of a commit that already has a release gets its own folder: never
+  # overwrite what nginx serves, or an earlier good release that rollback relies on.
+  [ -e "$REL" ] && REL="$REL-$(date -u +%Y%m%d%H%M%S)-$$"
+  rm -rf "$REL.tmp" && cp -a dist/public "$REL.tmp"
+  printf '%s\n' "$TREE" > "$REL.tmp/.axiom-tree"; printf '%s\n' "$HEAD_SHA" > "$REL.tmp/.axiom-sha"
+  rm -rf "$REL" && mv "$REL.tmp" "$REL"
+  PREV="$(readlink -f "$WEB_ROOT/current" 2>/dev/null || true)"
+  web_switch "$REL"
+  if ! web_smoke "$ASSET"; then
+    echo "ERROR: $WEB_HOST did not serve the new release"
+    if [ -n "$PREV" ] && [ -d "$PREV" ]; then web_switch "$PREV"; echo "   rolled back to $(basename "$PREV")"; fi
+    # A release that failed its check never stays around to be picked by web-rollback.
+    [ "$(readlink -f "$WEB_ROOT/current" 2>/dev/null)" = "$REL" ] || rm -rf "$REL"
+    exit 1
+  fi
+  touch "$REL/.axiom-ok"
+  # Keep the five newest releases (and whatever is current).
+  CUR="$(readlink -f "$WEB_ROOT/current")"
+  ls -1dt "$WEB_ROOT"/releases/*/ | sed 's#/$##' | tail -n +6 | while read -r old; do [ "$old" = "$CUR" ] || rm -rf "$old"; done
+  web_shared_assets
+  echo "✓ web deploy complete — ${HEAD_SHA:0:7} — $(date -u +%FT%TZ)"; exit 0
 fi
 
 if [ "$VERB" = "deploy-dev" ]; then

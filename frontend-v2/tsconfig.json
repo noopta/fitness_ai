@@ -1,5 +1,5 @@
 {
-  "include": ["client/src/**/*", "shared/**/*", "server/**/*", "../packages/diagnostic-core/src/**/*", "../packages/personal-training-core/src/**/*"],
+  "include": ["client/src/**/*", "shared/**/*", "server/**/*", "../packages/diagnostic-core/src/**/*", "../packages/personal-training-core/src/**/*", "../packages/agent-ui-core/src/genui.ts"],
   "exclude": ["node_modules", "build", "dist", "**/*.test.ts", "../packages/diagnostic-core/src/__tests__"],
   "compilerOptions": {
     "incremental": true,
@@ -20,7 +20,8 @@
       "@/*": ["./client/src/*"],
       "@shared/*": ["./shared/*"],
       "@axiom/diagnostic-core": ["../packages/diagnostic-core/src/index.ts"],
-      "@axiom/personal-training-core": ["../packages/personal-training-core/src/index.ts"]
+      "@axiom/personal-training-core": ["../packages/personal-training-core/src/index.ts"],
+      "@axiom/genui-core": ["../packages/agent-ui-core/src/genui.ts"]
     }
   }
 }

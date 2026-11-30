@@ -40,6 +40,8 @@ describe('dev env from prod env', () => {
 
   it('points at its own database and port, with jobs and messaging off', () => {
     expect(env).toMatchObject({ APP_ENV: 'development', NODE_ENV: 'development', DATABASE_URL: 'file:./dev-sandbox.db', PORT: '3052', BACKGROUND_JOBS: 'off', OUTBOUND_MESSAGING: 'off', HOST: '127.0.0.1' });
+    // Prod's admins never carry over: their addresses don't exist in the scrubbed copy (audit run-1, C).
+    expect(env.ADMIN_EMAILS).toBe('dev@axiom.local');
   });
   it('blanks anything that pays or messages as us, including unknown *_SECRET names', () => {
     for (const k of ['STRIPE_SECRET_KEY', 'TWILIO_AUTH_TOKEN', 'SENDGRID_API_KEY', 'TELEGRAM_BOT_TOKEN', 'SOME_NEW_WEBHOOK_SECRET']) expect(env[k]).toBe('');

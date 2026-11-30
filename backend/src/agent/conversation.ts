@@ -2,28 +2,26 @@
 // continuity without the client tracking history. One rolling conversation
 // per user (same one-thread-per-user shape as the existing coachThreadId).
 //
-// We persist only the TEXT transcript (user message + assistant final
-// reply), not the tool_use/tool_result plumbing. The plumbing is ephemeral
-// per turn; current data comes from the freshly-assembled UserContext each
-// turn, so replaying old tool calls would be stale noise. Keeping it text-
-// only also bounds token growth.
+// Phase 2 architecture:
+//   - Normalized append-only `AgentMessage` rows are the authoritative store.
+//     Concurrent writers (`appendTurn` from chat + `appendInitiated` from
+//     proactive sweep or form-check completion) each INSERT their own rows,
+//     eliminating the 275 KB JSON read-modify-write lost-update race.
+//   - Hot-path turn reads (`loadTurn`, `loadConversation`) query only the
+//     latest `WINDOW` (40) indexed rows instead of deserializing up to 2,000
+//     messages on every turn.
+//   - Legacy `AgentConversation.messagesJson` rows lazily backfill into
+//     `AgentMessage` on first read/write, and `AgentConversation` continues
+//     to hold `summary` + `summarizedThrough` (plus a projected mirror for
+//     legacy callers/tests). When `prisma.agentMessage` is absent in minimal
+//     unit-test mocks, storage falls back to `AgentConversation`.
 
-import { PrismaClient } from '@prisma/client';
 import type Anthropic from '@anthropic-ai/sdk';
+import { prisma } from '../db.js';
 import { splitStored, appNote, type CardRef } from './cardNotes.js';
 import { setTurnFacts } from './turnMessage.js';
+import { takeTap, tapNote } from './uiTap.js';
 
-const prisma = new PrismaClient();
-
-// Storage vs. what the model reads (Oct 2026). The store used to keep only
-// the last 24 messages, so a fighter's camp details were gone within twenty
-// minutes of quick macro edits. Now:
-//   - the store keeps up to STORE_MAX messages / STORE_DAYS days (text only —
-//     a year of daily chat is well under a megabyte),
-//   - the model reads the last WINDOW messages verbatim (bounded by
-//     WINDOW_CHARS), plus a rolling summary of everything older
-//     (summarizeOlder, kept on the row), and
-//   - search_chat_history looks anything up by words or date.
 export const STORE_MAX = 2000;
 export const STORE_DAYS = 90;
 export const WINDOW = 40;
@@ -31,7 +29,7 @@ export const WINDOW_CHARS = 60_000;
 /** Older messages not yet in the summary before it's refreshed. */
 export const SUMMARY_EVERY = 10;
 
-interface StoredMessage {
+export interface StoredMessage {
   role: 'user' | 'assistant';
   text: string;
   /** 'anakin' = a turn Anakin started (form check ready, a PR…), not a reply. */
@@ -47,6 +45,167 @@ interface StoredMessage {
   video?: { analysisId: string; lift: string; seconds: number | null };
 }
 
+let seqCounter = 1;
+function bumpSeq(): number {
+  seqCounter = (seqCounter + 1) % 1_000_000_000;
+  return seqCounter;
+}
+
+function msgModel(): any | null {
+  const m = (prisma as any)?.agentMessage;
+  return m && typeof m.findMany === 'function' && typeof m.create === 'function' ? m : null;
+}
+
+function parseJsonSafe<T>(raw: string | null | undefined): T | undefined {
+  if (!raw) return undefined;
+  try {
+    const v = JSON.parse(raw);
+    return v ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rowToStored(r: any): StoredMessage {
+  const cards = parseJsonSafe<CardRef[]>(r.cardsJson);
+  const receipts = parseJsonSafe<{ verb: string; text: string }[]>(r.receiptsJson);
+  const photos = parseJsonSafe<string[]>(r.photosJson);
+  const video = parseJsonSafe<StoredMessage['video']>(r.videoJson);
+  return {
+    role: r.role === 'assistant' ? 'assistant' : 'user',
+    text: String(r.text ?? ''),
+    ...(r.origin === 'anakin' ? { origin: 'anakin' as const } : {}),
+    ...(r.at ? { at: String(r.at) } : {}),
+    ...(Array.isArray(cards) && cards.length ? { cards } : {}),
+    ...(Array.isArray(receipts) && receipts.length ? { receipts } : {}),
+    ...(Array.isArray(photos) && photos.length ? { photos } : {}),
+    ...(video && typeof video === 'object' ? { video } : {}),
+  };
+}
+
+function storedToRowData(userId: string, m: StoredMessage, seq = bumpSeq()) {
+  return {
+    userId,
+    seq,
+    role: m.role,
+    text: String(m.text ?? ''),
+    origin: m.origin ?? null,
+    at: m.at ?? new Date().toISOString(),
+    cardsJson: m.cards?.length ? JSON.stringify(m.cards) : null,
+    receiptsJson: m.receipts?.length ? JSON.stringify(m.receipts) : null,
+    photosJson: m.photos?.length ? JSON.stringify(m.photos) : null,
+    videoJson: m.video ? JSON.stringify(m.video) : null,
+  };
+}
+
+const backfillLocks = new Map<string, Promise<void>>();
+const syncLocks = new Map<string, Promise<void>>();
+
+/**
+ * Lazily migrate legacy `AgentConversation.messagesJson` into `AgentMessage`
+ * rows once per user if `AgentMessage` is empty and a legacy JSON transcript exists.
+ */
+async function ensureBackfilled(userId: string): Promise<void> {
+  const mm = msgModel();
+  if (!mm) return;
+  const inflight = backfillLocks.get(userId);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    const existing = await mm.findFirst({ where: { userId }, select: { id: true } });
+    if (existing) return;
+    const conv = await prisma.agentConversation?.findUnique?.({ where: { userId } }).catch(() => null);
+    if (!conv?.messagesJson) return;
+    let parsed: StoredMessage[] = [];
+    try {
+      const raw = JSON.parse(conv.messagesJson);
+      if (Array.isArray(raw)) parsed = raw.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string');
+    } catch {
+      return;
+    }
+    if (!parsed.length) return;
+    const recheck = await mm.findFirst({ where: { userId }, select: { id: true } });
+    if (recheck) return;
+    const kept = retain(parsed);
+    const baseAt = Date.now() - kept.length * 1000;
+    const rows = kept.map((m, idx) => storedToRowData(
+      userId,
+      { ...m, at: m.at || new Date(baseAt + idx * 1000).toISOString() },
+      idx + 1,
+    ));
+    if (typeof mm.createMany === 'function') {
+      await mm.createMany({ data: rows });
+    } else {
+      for (const data of rows) await mm.create({ data });
+    }
+  })().finally(() => {
+    backfillLocks.delete(userId);
+  });
+
+  backfillLocks.set(userId, task);
+  return task;
+}
+
+/**
+ * Enforce retention on `AgentMessage` and project the authoritative ordered
+ * rows onto `AgentConversation.messagesJson` sequentially per user so
+ * concurrent appends never lose messages.
+ */
+async function pruneAndProject(userId: string): Promise<void> {
+  const mm = msgModel();
+  if (!mm) return;
+  const prev = syncLocks.get(userId) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(async () => {
+    const rows: any[] = await mm.findMany({
+      where: { userId },
+      orderBy: [{ at: 'asc' }, { seq: 'asc' }],
+    });
+    const cutoff = Date.now() - STORE_DAYS * 86_400_000;
+    const overMax = Math.max(0, rows.length - STORE_MAX);
+    const recent = overMax > 0 ? rows.slice(overMax) : rows;
+    const firstFresh = recent.findIndex((r) => !r.at || Date.parse(r.at) >= cutoff);
+    const freshSlice = firstFresh < 0 ? [] : recent.slice(firstFresh);
+    const keptRows = freshSlice.length >= WINDOW ? freshSlice : recent.slice(-WINDOW);
+
+    if (keptRows.length < rows.length && typeof mm.deleteMany === 'function') {
+      const keepIds = new Set(keptRows.map((r) => r.id));
+      const dropIds = rows.filter((r) => !keepIds.has(r.id)).map((r) => r.id);
+      if (dropIds.length) {
+        await mm.deleteMany({ where: { id: { in: dropIds } } });
+      }
+    }
+
+    if (prisma.agentConversation?.upsert) {
+      const projected = JSON.stringify(keptRows.map(rowToStored));
+      await prisma.agentConversation.upsert({
+        where: { userId },
+        create: { userId, messagesJson: projected },
+        update: { messagesJson: projected },
+      });
+    }
+  }).finally(() => {
+    if (syncLocks.get(userId) === next) syncLocks.delete(userId);
+  });
+  syncLocks.set(userId, next);
+  await next;
+}
+
+async function appendRows(userId: string, messages: StoredMessage[]): Promise<void> {
+  const mm = msgModel();
+  if (!mm) {
+    const history = await loadStoredMessages(userId);
+    history.push(...messages);
+    await saveLegacy(userId, history);
+    return;
+  }
+  await ensureBackfilled(userId);
+  for (const m of messages) {
+    await mm.create({ data: storedToRowData(userId, m, bumpSeq()) });
+  }
+  await pruneAndProject(userId);
+  void summarizeOlder(userId).catch((e) => console.warn('[agent] summary refresh failed:', e?.message ?? e));
+}
+
 /**
  * The <app_note> block is the server telling the model which cards are on
  * screen; the model is told the user didn't type it. A user who types their
@@ -60,11 +219,40 @@ export function stripAppNotes(text: string): string {
     .trim();
 }
 
-/** Stored messages as-is (for the history endpoint). */
+/** Stored messages as-is (for the history endpoint & full-history search). */
 export async function loadStoredMessages(userId: string): Promise<StoredMessage[]> {
+  const mm = msgModel();
+  if (mm) {
+    await ensureBackfilled(userId);
+    const rows = await mm.findMany({
+      where: { userId },
+      orderBy: [{ at: 'asc' }, { seq: 'asc' }],
+    });
+    return rows.map(rowToStored);
+  }
   const row = await prisma.agentConversation.findUnique({ where: { userId } });
   if (!row) return [];
   try { const parsed = JSON.parse(row.messagesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+}
+
+/**
+ * Fast bounded tail read for hot-path turn assembly (`loadTurn`, `loadConversation`,
+ * `assembleContext` allergy check). Fetches only the latest `limit` indexed rows
+ * from `AgentMessage` instead of deserializing the entire multi-month transcript.
+ */
+export async function loadRecentMessages(userId: string, limit = WINDOW): Promise<StoredMessage[]> {
+  const mm = msgModel();
+  if (mm) {
+    await ensureBackfilled(userId);
+    const rows = await mm.findMany({
+      where: { userId },
+      orderBy: [{ at: 'desc' }, { seq: 'desc' }],
+      take: Math.max(1, limit),
+    });
+    return rows.reverse().map(rowToStored);
+  }
+  const all = await loadStoredMessages(userId);
+  return all.slice(-Math.max(1, limit));
 }
 
 /** Pure: what the store keeps — the last STORE_MAX, and nothing older than STORE_DAYS (but always the last WINDOW). */
@@ -84,7 +272,7 @@ export function windowOf(history: StoredMessage[]): StoredMessage[] {
   return w;
 }
 
-async function save(userId: string, history: StoredMessage[]) {
+async function saveLegacy(userId: string, history: StoredMessage[]) {
   const kept = retain(history);
   await prisma.agentConversation.upsert({ where: { userId }, create: { userId, messagesJson: JSON.stringify(kept) }, update: { messagesJson: JSON.stringify(kept) } });
   void summarizeOlder(userId).catch((e) => console.warn('[agent] summary refresh failed:', e?.message ?? e));
@@ -92,16 +280,25 @@ async function save(userId: string, history: StoredMessage[]) {
 
 /** Append something the user sent that got no reply of its own (a set video for a form check — the result turn comes later). */
 export async function appendUserNote(userId: string, text: string, extra: { photos?: string[]; video?: StoredMessage['video'] } = {}): Promise<void> {
-  const history = await loadStoredMessages(userId);
-  history.push({ role: 'user', text, at: new Date().toISOString(), ...(extra.photos?.length ? { photos: extra.photos } : {}), ...(extra.video ? { video: extra.video } : {}) });
-  await save(userId, history);
+  await appendRows(userId, [{
+    role: 'user',
+    text,
+    at: new Date().toISOString(),
+    ...(extra.photos?.length ? { photos: extra.photos } : {}),
+    ...(extra.video ? { video: extra.video } : {}),
+  }]);
 }
 
 /** Append a turn Anakin started. It has no user message before it. */
 export async function appendInitiated(userId: string, text: string, cards: CardRef[] = [], receipts: { verb: string; text: string }[] = []): Promise<void> {
-  const history = await loadStoredMessages(userId);
-  history.push({ role: 'assistant', text, origin: 'anakin', at: new Date().toISOString(), ...(cards.length ? { cards } : {}), ...(receipts.length ? { receipts } : {}) });
-  await save(userId, history);
+  await appendRows(userId, [{
+    role: 'assistant',
+    text,
+    origin: 'anakin',
+    at: new Date().toISOString(),
+    ...(cards.length ? { cards } : {}),
+    ...(receipts.length ? { receipts } : {}),
+  }]);
 }
 
 /**
@@ -136,9 +333,6 @@ export function modelHistory(stored: StoredMessage[], tz?: string): { history: A
 
 /**
  * When a past message was sent, in their time: "(sent Tue 27 Oct, 2:43 pm)".
- * The history had no times (Saeed, 27 Oct): "Yesterday I did Muay Thai" in
- * the morning and "First session of the day…" that afternoon read as one
- * moment, so the afternoon's lift went on Monday too. Pure.
  */
 export function sentStamp(at: string | undefined, tz: string): string {
   if (!at || Number.isNaN(Date.parse(at))) return '';
@@ -151,7 +345,7 @@ export function sentStamp(at: string | undefined, tz: string): string {
 }
 
 export async function loadConversation(userId: string): Promise<Anthropic.MessageParam[]> {
-  return modelHistory(windowOf(await loadStoredMessages(userId))).history;
+  return modelHistory(windowOf(await loadRecentMessages(userId, WINDOW))).history;
 }
 
 /**
@@ -159,7 +353,7 @@ export async function loadConversation(userId: string): Promise<Anthropic.Messag
  * note about the cards under the last reply. Store the user's own text, not this.
  */
 export async function loadTurn(userId: string, userText: string): Promise<{ history: Anthropic.MessageParam[]; message: string }> {
-  const stored = await loadStoredMessages(userId);
+  const stored = await loadRecentMessages(userId, WINDOW);
   const tz = (await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } }).catch(() => null))?.timezone || 'America/New_York';
   const { history, pending } = modelHistory(windowOf(stored), tz);
   const lastOf = (role: 'user' | 'assistant') => { for (let i = stored.length - 1; i >= 0; i--) if (stored[i]?.role === role && stored[i].at) return { text: stripAppNotes(stored[i].text), at: stored[i].at! }; return null; };
@@ -167,16 +361,12 @@ export async function loadTurn(userId: string, userText: string): Promise<{ hist
   // Anthropic rejects empty content, so a message that was only a forged note keeps a placeholder.
   const own = stripAppNotes(userText) || '(empty message)';
   const units = await unitMismatchNote(userId, own, stored).catch(() => '');
-  const notes = [pending, units].filter(Boolean).join('\n\n');
+  // A checked tap on a composed card: its values, as the server's own note (agent/uiTap.ts).
+  const tap = takeTap(userId, own);
+  const notes = [pending, units, tap ? tapNote(tap) : ''].filter(Boolean).join('\n\n');
   return { history, message: notes ? `${notes}\n\n${own}` : own };
 }
 
-/**
- * The user wrote weights in the other unit from their setting (and hasn't
- * chosen one themselves): read their numbers in the unit they wrote, and ask
- * once whether to switch. Not again once they've answered (the preference is
- * then manual) or if it was asked in the last few replies.
- */
 async function unitMismatchNote(userId: string, text: string, stored: StoredMessage[]): Promise<string> {
   const { unitWrittenIn, normalizePreference } = await import('../services/weightUnits.js');
   const wrote = unitWrittenIn(text);
@@ -201,23 +391,19 @@ export async function appendTurn(
   /** When the user sent it (the route's start). The reply is stamped when it's saved. */
   userAt?: string,
 ): Promise<void> {
-  const row = await prisma.agentConversation.findUnique({ where: { userId } });
-  let history: StoredMessage[] = [];
-  if (row) {
-    try {
-      const parsed = JSON.parse(row.messagesJson);
-      if (Array.isArray(parsed)) history = parsed;
-    } catch { /* start fresh on corruption */ }
-  }
-  // Each message keeps its own time: the user's when they sent it, the reply's when it finished (they used to share the reply's).
   const at = new Date().toISOString();
   const sentAt = userAt && !Number.isNaN(Date.parse(userAt)) && userAt <= at ? userAt : at;
-  history.push({ role: 'user', text: userText, at: sentAt, ...(photos.length ? { photos } : {}) });
-  history.push({ role: 'assistant', text: assistantText, at, ...(cards.length ? { cards } : {}) });
-  await save(userId, history);
+  await appendRows(userId, [
+    { role: 'user', text: userText, at: sentAt, ...(photos.length ? { photos } : {}) },
+    { role: 'assistant', text: assistantText, at, ...(cards.length ? { cards } : {}) },
+  ]);
 }
 
 export async function clearConversation(userId: string): Promise<void> {
+  const mm = msgModel();
+  if (mm && typeof mm.deleteMany === 'function') {
+    await mm.deleteMany({ where: { userId } });
+  }
   await prisma.agentConversation.upsert({
     where: { userId },
     create: { userId, messagesJson: '[]' },
@@ -242,24 +428,30 @@ Drop small talk and anything superseded (say what replaced it). Plain text, shor
  * SUMMARY_EVERY of them have piled up. Runs after a save, off the reply path.
  */
 export async function summarizeOlder(userId: string, opts: { force?: boolean } = {}): Promise<boolean> {
-  const row = await prisma.agentConversation.findUnique({ where: { userId } });
-  if (!row) return false;
-  let history: StoredMessage[] = [];
-  try { const p = JSON.parse(row.messagesJson); if (Array.isArray(p)) history = p; } catch { return false; }
-  const fresh = unsummarized(history, row.summarizedThrough ?? null);
+  const [row, history] = await Promise.all([
+    prisma.agentConversation.findUnique({ where: { userId } }),
+    loadStoredMessages(userId),
+  ]);
+  if (!history.length) return false;
+  const fresh = unsummarized(history, row?.summarizedThrough ?? null);
   if (!fresh.length || (!opts.force && fresh.length < SUMMARY_EVERY)) return false;
   const transcript = fresh.map((m) => `[${(m.at ?? '').slice(0, 16).replace('T', ' ')}] ${m.role === 'user' ? 'Client' : 'Coach'}: ${stripAppNotes(m.text)}`).join('\n').slice(-40_000);
   const { chatComplete } = await import('../services/chatClient.js');
   const res = await chatComplete({
     messages: [
       { role: 'system', content: SUMMARY_PROMPT },
-      { role: 'user', content: `Existing notes:\n${row.summary || '(none yet)'}\n\nNew messages:\n${transcript}` },
+      { role: 'user', content: `Existing notes:\n${row?.summary || '(none yet)'}\n\nNew messages:\n${transcript}` },
     ],
     max_completion_tokens: 2500,
   }, { label: 'conversation-summary', sensitive: true, timeoutMs: 60_000 });
   const text = res.choices?.[0]?.message?.content?.trim();
   if (!text) return false;
-  await prisma.agentConversation.update({ where: { userId }, data: { summary: text.slice(0, 12_000), summarizedThrough: fresh[fresh.length - 1].at ?? new Date().toISOString() } });
+  const summarizedThrough = fresh[fresh.length - 1].at ?? new Date().toISOString();
+  await prisma.agentConversation.upsert({
+    where: { userId },
+    create: { userId, messagesJson: '[]', summary: text.slice(0, 12_000), summarizedThrough },
+    update: { summary: text.slice(0, 12_000), summarizedThrough },
+  });
   return true;
 }
 
@@ -268,23 +460,178 @@ export async function loadSummary(userId: string): Promise<string | null> {
   return row?.summary ?? null;
 }
 
-// ── Search: anything said, any day ──────────────────────────────────────────
+// ── Search: BM25 + morphological stem + domain synonym expansion ────────────
 
 export interface HistoryHit { at: string | null; role: 'user' | 'assistant'; text: string }
 
-/** Pure: messages matching every word of `query` (or all, when empty), within [from, to], newest first. */
+const CHAT_SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ['achilles', 'calcaneal', 'calf tendon', 'heel cord'],
+  ['shoulder', 'rotator cuff', 'supraspinatus', 'deltoid', 'labrum'],
+  ['knee', 'patella', 'patellar', 'meniscus', 'acl'],
+  ['back', 'lumbar', 'sciatica', 'spine', 'disc'],
+  ['elbow', 'epicondylitis', 'golfer elbow', 'tennis elbow'],
+  ['pain', 'ache', 'aching', 'sore', 'soreness', 'hurt', 'hurting', 'twinge', 'flare'],
+  ['bench', 'chest press', 'flat press'],
+  ['squat', 'back squat', 'front squat'],
+  ['deadlift', 'rdl', 'hinge'],
+  ['cut', 'deficit', 'weight cut', 'weigh-in', 'weigh in', 'fat loss'],
+  ['bulk', 'surplus', 'mass phase', 'weight gain'],
+  ['allergy', 'allergic', 'intolerance', 'anaphylaxis'],
+  ['sleep', 'insomnia', 'underslept'],
+];
+
+const SEARCH_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'what', 'when', 'where',
+  'which', 'about', 'into', 'have', 'had', 'has', 'been', 'were', 'was', 'are',
+  'like', 'nothing', 'something', 'anything', 'your', 'their', 'they', 'them',
+]);
+
+function lightStem(word: string): string {
+  if (word.length <= 4) return word;
+  if (word.endsWith('ies') && word.length > 5) return `${word.slice(0, -3)}y`;
+  if (word.endsWith('ing') && word.length > 5) return word.slice(0, -3);
+  if (word.endsWith('ed') && word.length > 4) return word.slice(0, -2);
+  if (word.endsWith('es') && word.length > 4) return word.slice(0, -2);
+  if (word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+  return word;
+}
+
+function synonymsForWord(word: string, fullQueryLc: string): string[] {
+  const out = new Set<string>([word]);
+  const stem = lightStem(word);
+  if (stem.length >= 4) out.add(stem);
+  for (const grp of CHAT_SYNONYM_GROUPS) {
+    if (grp.some((term) => term === word || lightStem(term) === stem || (term.includes(' ') && fullQueryLc.includes(term) && term.split(' ').includes(word)))) {
+      for (const term of grp) out.add(term);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * Pure: ranked search across stored messages within `[from, to]`.
+ *
+ * - Empty query: returns messages in `[from, to]` newest-first (up to `limit`).
+ * - Exact all-word matches rank highest (with BM25-style TF/IDF + recency),
+ *   followed by stem/domain-synonym matches (e.g. "rotator cuff pain" finds
+ *   "shoulder aching", "weigh-in" finds "sodium cut"), and high-coverage
+ *   multi-term fallback for 3+ content-word queries.
+ */
 export function searchMessages(history: StoredMessage[], query: string, from?: string | null, to?: string | null, limit = 12): HistoryHit[] {
-  const words = query.toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}.]/gu, '')).filter((w) => w.length > 1);
-  const hits: HistoryHit[] = [];
-  for (let i = history.length - 1; i >= 0 && hits.length < limit; i--) {
+  const qLc = String(query ?? '').toLowerCase().trim();
+  const words = qLc.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}.-]/gu, '')).filter((w) => w.length > 1);
+
+  const candidates: { idx: number; m: StoredMessage; text: string; lc: string }[] = [];
+  for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
+    if (!m || typeof m.text !== 'string') continue;
     const day = (m.at ?? '').slice(0, 10);
     if (from && day && day < from) continue;
     if (to && day && day > to) continue;
     const text = stripAppNotes(m.text);
-    const lc = text.toLowerCase();
-    if (words.length && !words.every((w) => lc.includes(w))) continue;
-    hits.push({ at: m.at ?? null, role: m.role, text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text });
+    candidates.push({ idx: i, m, text, lc: text.toLowerCase() });
   }
-  return hits;
+
+  if (!words.length) {
+    return candidates.slice(0, limit).map(({ m, text }) => ({
+      at: m.at ?? null,
+      role: m.role,
+      text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text,
+    }));
+  }
+
+  const concepts = words.map((w) => ({
+    raw: w,
+    stop: SEARCH_STOPWORDS.has(w),
+    variants: synonymsForWord(w, qLc),
+  }));
+
+  // Compute IDF over candidate window for BM25 weighting.
+  const N = Math.max(1, candidates.length);
+  const avgLen = Math.max(1, candidates.reduce((s, c) => s + c.lc.length, 0) / N);
+  const df = concepts.map((c) => candidates.filter((cand) => c.variants.some((v) => cand.lc.includes(v))).length);
+  const idf = df.map((d) => Math.log(1 + (N - d + 0.5) / (d + 0.5)));
+
+  const tier1: { score: number; idx: number; hit: HistoryHit }[] = [];
+  const tier2: { score: number; idx: number; hit: HistoryHit }[] = [];
+  const contentConcepts = concepts.filter((c) => !c.stop);
+
+  for (const cand of candidates) {
+    let exactHits = 0;
+    let conceptHits = 0;
+    let contentHits = 0;
+    let bm25 = 0;
+
+    for (let ci = 0; ci < concepts.length; ci++) {
+      const c = concepts[ci];
+      const exact = cand.lc.includes(c.raw);
+      const syn = exact || c.variants.some((v) => cand.lc.includes(v));
+      if (exact) exactHits++;
+      if (syn) {
+        conceptHits++;
+        if (!c.stop) contentHits++;
+        const tf = exact ? 2 : 1;
+        const norm = 1 - 0.5 + 0.5 * (cand.lc.length / avgLen);
+        bm25 += idf[ci] * ((tf * 2.2) / (tf + 1.2 * norm));
+      }
+    }
+
+    const hit: HistoryHit = {
+      at: cand.m.at ?? null,
+      role: cand.m.role,
+      text: cand.text.length > 4000 ? `${cand.text.slice(0, 4000)}…` : cand.text,
+    };
+    const recency = cand.idx / Math.max(1, history.length);
+
+    if (conceptHits === concepts.length) {
+      const exactAllBonus = exactHits === concepts.length ? 100 : exactHits * 5;
+      tier1.push({ score: exactAllBonus + bm25 + recency, idx: cand.idx, hit });
+    } else if (contentConcepts.length >= 3 && contentHits >= Math.max(2, Math.ceil(contentConcepts.length * 0.66))) {
+      tier2.push({ score: bm25 + recency, idx: cand.idx, hit });
+    }
+  }
+
+  const chosen = tier1.length ? tier1 : tier2;
+  chosen.sort((a, b) => b.score - a.score || b.idx - a.idx);
+  return chosen.slice(0, limit).map((x) => x.hit);
+}
+
+/**
+ * DB-backed chat search used by `search_chat_history`: applies indexed date-range
+ * pushdown on `AgentMessage` when `from`/`to` are supplied before running
+ * BM25 + synonym ranking.
+ */
+export async function searchStoredChatHistory(
+  userId: string,
+  query: string,
+  from?: string | null,
+  to?: string | null,
+  limit = 12,
+): Promise<HistoryHit[]> {
+  const mm = msgModel();
+  if (mm) {
+    await ensureBackfilled(userId);
+    // Fast native SQLite FTS5 path (<1 ms) when query has lexical tokens; falls
+    // through to full indexed scan + domain-synonym search when FTS5 returns 0 hits.
+    if (query.trim()) {
+      const { ftsSearchMessages } = await import('../services/research/ftsIndex.js');
+      const ftsHits = await ftsSearchMessages(userId, query, { from, to, limit: Math.max(limit * 3, 30) });
+      if (ftsHits && ftsHits.length > 0) {
+        const ranked = searchMessages(ftsHits, query, from, to, limit);
+        if (ranked.length > 0) return ranked;
+      }
+    }
+    const atFilter: Record<string, string> = {};
+    if (from) atFilter.gte = `${from}T00:00:00.000Z`;
+    if (to) atFilter.lte = `${to}T23:59:59.999Z`;
+    const rows = await mm.findMany({
+      where: {
+        userId,
+        ...(Object.keys(atFilter).length ? { at: atFilter } : {}),
+      },
+      orderBy: [{ at: 'asc' }, { seq: 'asc' }],
+    });
+    return searchMessages(rows.map(rowToStored), query, from, to, limit);
+  }
+  return searchMessages(await loadStoredMessages(userId), query, from, to, limit);
 }

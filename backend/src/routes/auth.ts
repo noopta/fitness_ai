@@ -1493,7 +1493,9 @@ async function deleteUserAccount(userId: string, reason: 'user_request' | 'under
     await tryDelete('featureUsage', () => t.featureUsage.deleteMany({ where: { userId } }));
     await tryDelete('savedArticle', () => t.savedArticle.deleteMany({ where: { userId } }));
     await tryDelete('userFeedView', () => t.userFeedView.deleteMany({ where: { userId } }));
+    await tryDelete('agentMemoryFact', () => t.agentMemoryFact.deleteMany({ where: { userId } }));
     await tryDelete('agentMemory', () => t.agentMemory.deleteMany({ where: { userId } }));
+    await tryDelete('agentMessage', () => t.agentMessage.deleteMany({ where: { userId } }));
     await tryDelete('agentConversation', () => t.agentConversation.deleteMany({ where: { userId } }));
 
     // 2. Sessions (after their children are gone)

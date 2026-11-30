@@ -44,7 +44,9 @@ done < <(grep -vE '^\s*(--|$)' "$HERE/scrub-rules.sql")
 echo "   $applied rules applied, $skipped skipped"
 
 echo "── dev login"
-PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
+# Keep the password already chosen for the dev login (DEV_LOGIN_PASSWORD, else the login file), else a random one.
+PASS="${DEV_LOGIN_PASSWORD:-$(sed -n 's/^password=//p' "$LOGIN_FILE" 2>/dev/null || true)}"
+[ -n "$PASS" ] || PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
 HASH="$(cd "$BACKEND" && PASS="$PASS" node -e "process.stdout.write(require('bcryptjs').hashSync(process.env.PASS, 12))")"
 sqlite3 "$TMP" "DELETE FROM User WHERE email = 'dev@axiom.local';
   INSERT INTO User (id, email, name, username, hashedPassword, emailVerified, tier, timezone)
@@ -94,6 +96,12 @@ rm -f "$OUT-wal" "$OUT-shm"
 want_owner="$(stat -c '%U:%G' "$OUT" 2>/dev/null || true)"
 [ -z "$want_owner" ] && [ -n "${DEV_RUN_AS:-}" ] && want_owner="$DEV_RUN_AS:$DEV_RUN_AS"
 mv -f "$TMP" "$OUT"
+# Mock history for the dev login (workouts, meals, weigh-ins, check-ins), while
+# the dev API is still stopped and before the hand-over to the dev user. The
+# seed only writes a file named dev-sandbox.db, so it runs on the swapped copy.
+( cd "$BACKEND" && APP_ENV=development DATABASE_URL="file:$OUT" node scripts/dev-db/seed-dev-login.mjs ) || echo "   (seed skipped: run scripts/dev-db/seed-dev-login.mjs in the dev backend)"
+sqlite3 "$OUT" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1 || true
+rm -f "$OUT-wal" "$OUT-shm"
 if [ -n "$want_owner" ] && [ "$want_owner" != "$(id -un):$(id -gn)" ]; then ${DEV_CHOWN:-sudo -n chown} "$want_owner" "$OUT"; fi
 mv -f "$LOGIN_TMP" "$LOGIN_FILE"   # same directory as the old file: an atomic rename
 trap - EXIT

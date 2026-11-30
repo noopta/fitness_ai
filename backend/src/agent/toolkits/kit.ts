@@ -1,11 +1,11 @@
 // Helpers every toolkit uses: a typed tool constructor, a user-settings read,
 // and small card builders.
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../db.js';
 import type { AgentTool, ToolCtx } from '../types.js';
 import type { CardDraft, CardRow } from '../cards/types.js';
 
-export const prisma = new PrismaClient();
+export { prisma };
 
 export function tool(t: AgentTool): AgentTool { return t; }
 

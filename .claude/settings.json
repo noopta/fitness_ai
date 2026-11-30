@@ -95,5 +95,16 @@
       "/tmp/metro-cache",
       "/home/ubuntu/mcp/scripts"
     ]
+  },
+  "extraKnownMarketplaces": {
+    "compound-security-plugin": {
+      "source": {
+        "source": "github",
+        "repo": "offense-research/compound-security-plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "compound-security@compound-security-plugin": true
   }
 }

@@ -13,11 +13,27 @@ export const FOOTER_LINKS = [
   { href: '/delete-account', label: 'Delete your account', testId: 'link-footer-delete-account' },
 ] as const;
 
+/**
+ * Static reference pages (content/pages, rendered at build time and served by
+ * nginx). Plain <a>, not wouter's Link: a client-side route change would
+ * render the app's 404 instead of the page.
+ */
+export const LEARN_LINKS = [
+  { href: '/how-axiom-works', label: 'How Axiom works', testId: 'link-footer-how-it-works' },
+  { href: '/nutrition-profiling', label: 'Nutrition profiling', testId: 'link-footer-nutrition-profiling' },
+  { href: '/blog/best-ai-strength-training-apps-2026', label: 'Best AI strength training apps (2026)', testId: 'link-footer-best-apps' },
+] as const;
+
 export function SiteFooter() {
   return (
     <footer className="border-t bg-background" data-testid="site-footer">
       <div className="container-tight flex flex-col gap-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <p>© {new Date().getFullYear()} Axiom Training</p>
+        <nav aria-label="Learn" className="flex flex-wrap gap-x-5 gap-y-2">
+          {LEARN_LINKS.map((l) => (
+            <a key={l.href} href={l.href} className="hover:text-foreground" data-testid={l.testId}>{l.label}</a>
+          ))}
+        </nav>
         <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2">
           {FOOTER_LINKS.map((l) => (
             <Link key={l.href} href={l.href} className="hover:text-foreground" data-testid={l.testId}>

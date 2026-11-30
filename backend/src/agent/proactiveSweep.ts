@@ -8,12 +8,12 @@
 // log even with delivery off (Oct 2026 audit HIGH-2). With the flag on, each
 // user gets at most AGENT_PROACTIVE_DAILY_CAP evaluations a day (default 3).
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db.js';
 import type Anthropic from '@anthropic-ai/sdk';
 import { sendPushNotification } from '../services/notificationService.js';
 import { evaluateProactiveTrigger, proactiveDeliveryEnabled, type ProactiveTrigger } from './proactive.js';
-
-const prisma = new PrismaClient();
+import { getProactivePrefs, inQuietHours, FREQUENCY_CAP } from '../proactive/prefs.js';
+import { localClock } from '../proactive/sweep.js';
 
 // Per-user daily cap on evaluations (in memory: a restart resets it, which
 // only ever allows a few more, and keeps this off the DB schema).
@@ -73,6 +73,22 @@ export async function runProactiveSweep(
 
   for (const userId of targets) {
     if (!takeProactiveSlot(userId)) continue;
+    const [prefs, userRow, todayPushes] = await Promise.all([
+      getProactivePrefs(userId).catch(() => null),
+      prisma.user.findUnique({ where: { id: userId }, select: { expoPushToken: true, timezone: true } }).catch(() => null),
+      (prisma as any).proactiveEvent?.findMany?.({
+        where: { userId, channel: 'push', createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
+        select: { id: true },
+      }).catch(() => []) ?? Promise.resolve([]),
+    ]);
+    // Enforce proactive/gate rules when real timezone/prefs exist (mocks without timezone still exercise decision logic).
+    if (prefs) {
+      if (!prefs.allCheckins) continue;
+      if (userRow?.timezone && inQuietHours(prefs, localClock(userRow.timezone).hour)) continue;
+      const cap = FREQUENCY_CAP[prefs.frequency]?.perDay ?? 1;
+      if (Array.isArray(todayPushes) && todayPushes.length >= cap) continue;
+    }
+
     let decision;
     try {
       decision = await evaluateProactiveTrigger(userId, trigger, opts.injectClient);
@@ -92,9 +108,11 @@ export async function runProactiveSweep(
     console.log(`[proactive] ${trigger} user=${userId} WOULD_SEND title="${decision.title}" (deliver=${deliver})`);
     if (!deliver) continue;
 
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { expoPushToken: true } });
-    if (!user?.expoPushToken || !decision.title || !decision.body) continue;
-    await sendPushNotification({ to: user.expoPushToken, title: decision.title, body: decision.body });
+    if (!userRow?.expoPushToken || !decision.title || !decision.body) continue;
+    await sendPushNotification({ to: userRow.expoPushToken, title: decision.title, body: decision.body });
+    await (prisma as any).proactiveEvent?.create?.({
+      data: { userId, kind: 'insight', topic: trigger, channel: 'push', text: decision.body },
+    }).catch(() => {});
     result.sent++;
   }
 
