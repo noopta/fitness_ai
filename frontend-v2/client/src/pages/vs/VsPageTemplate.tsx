@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Navbar } from "@/components/Navbar";
 import { SEO } from "@/components/SEO";
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 type FeatureStatus = 'yes' | 'no' | 'partial';
 
@@ -175,9 +176,7 @@ export function VsPage({ config }: { config: VsPageConfig }) {
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
               Get a full lift diagnostic and targeted program in 5 minutes. Free forever.
             </p>
-            <Button asChild className="bg-background text-foreground hover:bg-background/90 font-semibold">
-              <Link href="/register">Start my free diagnostic <ArrowRight size={14} className="ml-1" /></Link>
-            </Button>
+            <GetAppLink placement="vs" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
 
           {/* FAQ */}

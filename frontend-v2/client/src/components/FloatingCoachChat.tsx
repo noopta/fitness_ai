@@ -8,11 +8,12 @@ import { streamCoachChat, CoachChatError, coachChatErrorMessage, type CoachRefer
 import { CoachSources, CoachUpgradeCta } from '@/components/CoachSources';
 import { MedicalDisclaimer } from '@/components/MedicalDisclaimer';
 import { CoachMarkdown } from '@/components/CoachMarkdown';
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 // Pages where the widget should be hidden: the auth flow, and the
 // personal-training dashboard — there the signed-in user is a human trainer
 // looking at clients, and a "Coach" button would open their own AI coach.
-const HIDDEN_PATHS = ['/login', '/register', '/personal-training'];
+const HIDDEN_PATHS = ['/login', '/register', '/signup', '/personal-training'];
 
 interface Message {
   role: 'user' | 'assistant';
@@ -150,21 +151,13 @@ export function FloatingCoachChat() {
                   <MessageCircle className="h-5 w-5 text-muted-foreground" />
                 </div>
                 <div>
-                  <div className="text-sm font-semibold">Sign in to chat</div>
+                  <div className="text-sm font-semibold">Chat with Anakin in the app</div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Create a free account to access Anakin.
+                    Download Axiom free and sign up in the app to talk to Anakin.
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <Button size="sm" className="rounded-xl text-xs" asChild>
-                    <Link href="/register" onClick={() => setOpen(false)}>
-                      Get Started Free
-                      <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-                    </Link>
-                  </Button>
-                  <Button size="sm" variant="outline" className="rounded-xl text-xs" asChild>
-                    <Link href="/login" onClick={() => setOpen(false)}>Sign In</Link>
-                  </Button>
+                  <GetAppLink placement="chat" size="sm" label="Get the free app" className="rounded-xl text-xs" />
                 </div>
               </div>
             ) : !isPro ? (

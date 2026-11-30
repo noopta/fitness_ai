@@ -8,6 +8,7 @@ import { BlogMarkdown } from "@/components/BlogMarkdown";
 import { useAuth } from "@/context/AuthContext";
 import { getPublishedPost, formatPostDate, type BlogPostFull } from "@/lib/blogApi";
 import NotFound from "@/pages/not-found";
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 /**
  * Founder blog / startup-update post, loaded from the API by slug. The static
@@ -98,9 +99,7 @@ export default function BlogDynamicPostPage() {
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
               Axiom diagnoses the exact weak link in your lift and builds a targeted plan to fix it — for free.
             </p>
-            <Button asChild className="bg-background text-foreground hover:bg-background/90 font-semibold">
-              <Link href="/register">Start my free diagnostic <ArrowRight size={14} className="ml-1" /></Link>
-            </Button>
+            <GetAppLink placement="blog" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
         </article>
       </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { ChevronRight, ChevronDown, Menu, Users } from 'lucide-react';
+import { ChevronDown, Menu, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BrandLogo } from '@/components/BrandLogo';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
+import { goToDownload, trackStoreClick } from '@/lib/appLinks';
 
 interface NavbarProps {
   variant?: 'full' | 'step';
@@ -26,7 +27,7 @@ interface NavbarProps {
 
 export function Navbar({ variant = 'full', title, subtitle, stepLabel, rightSlot, breadcrumb }: NavbarProps) {
   const { user, loading: authLoading, logout } = useAuth();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   async function handleLogout() {
@@ -58,6 +59,9 @@ export function Navbar({ variant = 'full', title, subtitle, stepLabel, rightSlot
   }
 
   const closeMobile = () => setMobileOpen(false);
+  // App-only acquisition: no web sign-in or sign-up. "Get the App" scrolls to
+  // the landing page's download section, or goes there from any other page.
+  const getTheApp = () => { trackStoreClick('apple', 'nav'); goToDownload(location); };
 
   // variant === 'full'
   const navLinks = user ? (
@@ -108,14 +112,8 @@ export function Navbar({ variant = 'full', title, subtitle, stepLabel, rightSlot
       <Button variant="ghost" size="sm" className="rounded-xl w-full justify-start" asChild>
         <Link href="/blog" onClick={closeMobile}>Blog</Link>
       </Button>
-      <Button variant="ghost" size="sm" className="rounded-xl w-full justify-start" asChild>
-        <Link href="/login" onClick={closeMobile}>Sign In</Link>
-      </Button>
-      <Button size="sm" className="rounded-xl w-full justify-start" asChild>
-        <Link href="/register" onClick={closeMobile}>
-          Get Started
-          <ChevronRight className="ml-1 h-4 w-4" />
-        </Link>
+      <Button size="sm" className="rounded-xl w-full justify-start" onClick={() => { closeMobile(); getTheApp(); }}>
+        Get the App ↓
       </Button>
     </>
   );
@@ -190,14 +188,8 @@ export function Navbar({ variant = 'full', title, subtitle, stepLabel, rightSlot
               <Button variant="ghost" size="sm" className="rounded-xl" asChild>
                 <Link href="/blog">Blog</Link>
               </Button>
-              <Button variant="ghost" size="sm" className="rounded-xl" asChild>
-                <Link href="/login">Sign In</Link>
-              </Button>
-              <Button size="sm" className="rounded-xl" asChild>
-                <Link href="/register">
-                  Get Started
-                  <ChevronRight className="ml-1 h-4 w-4" />
-                </Link>
+              <Button size="sm" className="rounded-xl" onClick={getTheApp}>
+                Get the App ↓
               </Button>
             </>
           )}

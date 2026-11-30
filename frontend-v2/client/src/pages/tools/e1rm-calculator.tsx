@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Navbar } from "@/components/Navbar";
 import { SEO } from "@/components/SEO";
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 const FORMULAS = {
   Epley:     (w: number, r: number) => w * (1 + r / 30),
@@ -266,11 +267,7 @@ export default function E1RMCalculatorPage() {
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
               Axiom pinpoints the exact weak link in your lift and gives you a targeted program to fix it — free.
             </p>
-            <Button asChild className="bg-background text-foreground hover:bg-background/90 font-semibold">
-              <Link href="/register">
-                Get my free lift diagnostic <ArrowRight size={14} className="ml-1" />
-              </Link>
-            </Button>
+            <GetAppLink placement="tools" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
 
           {/* Educational content */}

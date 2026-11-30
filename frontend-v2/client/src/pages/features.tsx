@@ -11,12 +11,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Navbar } from "@/components/Navbar";
-import { useAuth } from "@/context/AuthContext";
 import { WebAnalytics, trackPageTime } from "@/lib/analytics";
 import { SEO } from "@/components/SEO";
 import { HeroV2 } from "@/components/landing/HeroV2";
 import { SocialProofSection } from "@/components/landing/SocialProofSection";
 import { MemberProofSection } from "@/components/landing/MemberProofSection";
+import { StoreBadges } from "@/components/landing/AppStoreBadge";
+import { AppQR } from "@/components/landing/AppQR";
+import { DOWNLOAD_ANCHOR, goToDownload } from "@/lib/appLinks";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 
 // ─── Animation helpers ────────────────────────────────────────────────────────
@@ -1386,31 +1388,50 @@ function ComparisonSection() {
 // ─── CTA ─────────────────────────────────────────────────────────────────────
 
 function CTASection() {
-  const { user } = useAuth();
+  // Arriving from another page's "Get the App" (/#download): the section
+  // renders after the browser's own anchor jump, so scroll once it exists.
+  useEffect(() => {
+    if (window.location.hash !== `#${DOWNLOAD_ANCHOR}`) return;
+    const t = window.setTimeout(() => goToDownload("/"), 60);
+    return () => window.clearTimeout(t);
+  }, []);
+  const steps = [
+    ["Download Axiom", "Free on the App Store."],
+    ["Create your account in the app", "Sign up and sign in happen there."],
+    ["Run your first diagnostic", "Log a stuck lift and see the weak link in minutes."],
+  ];
   return (
-    <section className="py-16 sm:py-24 bg-foreground text-background">
-      <div className="container-tight text-center">
+    <section id={DOWNLOAD_ANCHOR} data-testid="download-section" className="py-16 sm:py-24 bg-foreground text-background scroll-mt-[70px]">
+      <div className="container-tight">
         <FadeUp>
-          <div className="inline-flex items-center gap-2 rounded-full border border-background/20 bg-background/10 px-4 py-1.5 text-xs font-medium text-background/80 mb-6">
-            <Flame className="h-3.5 w-3.5" />
-            Free to start
-          </div>
-          <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight mb-4 sm:mb-5">
-            Train with a purpose.<br />Know exactly why.
-          </h2>
-          <p className="text-background/65 max-w-xl mx-auto text-base sm:text-lg mb-8 sm:mb-10">
-            Run your first diagnostic free, no credit card, no commitment. See your weakness identified in minutes.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <Button size="lg" variant="secondary" className="rounded-xl text-base font-semibold px-8" asChild onClick={() => WebAnalytics.ctaClicked(user ? 'Start your intake' : 'Get Started Free', 'cta_section')}>
-              <Link href={user ? "/coach" : "/register"}>
-                {user ? "Start your intake" : "Get Started Free"}
-                <ArrowRight className="ml-2 h-4.5 w-4.5" />
-              </Link>
-            </Button>
-            <Button size="lg" variant="ghost" className="rounded-xl text-base text-background/80 hover:text-background hover:bg-background/10 px-8" asChild onClick={() => WebAnalytics.pricingViewed()}>
-              <Link href="/pricing">View Pricing</Link>
-            </Button>
+          <div className="grid gap-10 md:grid-cols-[1.1fr_0.9fr] md:items-center">
+            <div className="text-center md:text-left">
+              <div className="inline-flex items-center gap-2 rounded-full border border-background/20 bg-background/10 px-4 py-1.5 text-xs font-medium text-background/80 mb-6">
+                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: "#A51C30" }} />
+                Now on iPhone · Android coming soon
+              </div>
+              <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight mb-4 sm:mb-5">
+                Train with a purpose.<br />Know exactly why.
+              </h2>
+              <p className="text-background/65 max-w-xl mx-auto md:mx-0 text-base sm:text-lg mb-8">
+                Axiom lives on your phone. Download it free, create your account in the app, and run your first diagnostic in minutes.
+              </p>
+              <div className="flex flex-wrap items-center gap-4 justify-center md:justify-start">
+                <StoreBadges placement="cta_section" size="lg" inverse className="justify-center md:justify-start" />
+                <AppQR size={84} inverse caption="Scan with your iPhone camera" />
+              </div>
+            </div>
+            <ol className="flex flex-col gap-3 max-w-md mx-auto md:mx-0 w-full" aria-label="How to get started">
+              {steps.map(([title, body], i) => (
+                <li key={title} className="flex items-start gap-4 rounded-2xl border border-background/15 bg-background/[0.04] px-5 py-4">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-background text-foreground text-sm font-bold">{i + 1}</span>
+                  <span>
+                    <span className="block font-semibold">{title}</span>
+                    <span className="block text-sm text-background/60">{body}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
           </div>
         </FadeUp>
       </div>
@@ -1457,7 +1478,7 @@ const LANDING_JSON_LD = [
     "@type": "SoftwareApplication",
     "name": "Axiom",
     "applicationCategory": "HealthApplication",
-    "operatingSystem": "Web, iOS, Android",
+    "operatingSystem": "iOS",
     "description": "AI-powered strength training diagnostic tool that identifies exactly why your bench press, squat, or deadlift is stuck and builds a targeted program.",
     "url": "https://axiomtraining.io",
     "offers": {

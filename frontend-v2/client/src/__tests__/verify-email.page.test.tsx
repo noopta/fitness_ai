@@ -145,10 +145,10 @@ describe('VerifyEmail page', () => {
     });
   });
 
-  it('falls back to a restart link when no email is in the URL', () => {
+  it('falls back to the app (web sign-up is gone) when no email is in the URL', () => {
     setSearch('');
     render(<VerifyEmail />);
     expect(screen.getByText(/don't know which account/i)).toBeTruthy();
-    expect(screen.getByText(/back to sign up/i)).toBeTruthy();
+    expect(screen.getByText(/sign up in the axiom app/i).closest('a')?.getAttribute('href')).toBe('https://apps.apple.com/app/id6761032954');
   });
 });

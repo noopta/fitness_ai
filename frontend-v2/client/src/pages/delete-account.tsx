@@ -54,7 +54,7 @@ export default function DeleteAccount() {
 
             <p className="font-medium text-foreground mt-4">Option A — In Settings (fastest)</p>
             <p className="mt-1">
-              On the web, sign in and open <Link href="/settings" className="text-foreground underline">Settings</Link> → <strong>Account → Delete my account</strong>. In the phone app, go to <strong>Settings → Delete Account</strong>. Confirm, and your account and associated data are deleted immediately. You will be signed out and cannot recover the account.
+              In the Axiom app, go to <strong>Settings → Delete Account</strong>. If you are still signed in on the web, <Link href="/settings" className="text-foreground underline">Settings</Link> → <strong>Account → Delete my account</strong> works too. Confirm, and your account and associated data are deleted immediately. You will be signed out and cannot recover the account. No app or sign-in? Use Option B below.
             </p>
             <p className="mt-2">
               Want a copy first? <Link href="/settings" className="text-foreground underline">Settings</Link> → <strong>Account → Download my data</strong> exports everything as a JSON file.

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Navbar } from "@/components/Navbar";
 import { SEO } from "@/components/SEO";
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 const ACTIVITY_MULTIPLIERS = {
   "Sedentary (desk job, no exercise)": 1.2,
@@ -246,9 +247,7 @@ export default function MacroCalculatorPage() {
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
               Nutrition is only half the equation. Axiom diagnoses the training-side bottleneck keeping your lifts from moving.
             </p>
-            <Button asChild className="bg-background text-foreground hover:bg-background/90 font-semibold">
-              <Link href="/register">Get my free lift diagnostic <ArrowRight size={14} className="ml-1" /></Link>
-            </Button>
+            <GetAppLink placement="tools" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
 
           <div className="prose prose-sm max-w-none">

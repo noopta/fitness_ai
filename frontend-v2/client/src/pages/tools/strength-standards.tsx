@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Navbar } from "@/components/Navbar";
 import { SEO } from "@/components/SEO";
+import { GetAppLink } from "@/components/landing/GetAppLink";
 
 const STANDARDS: Record<string, Record<string, { beginner: number; novice: number; intermediate: number; advanced: number; elite: number }>> = {
   male: {
@@ -235,11 +236,7 @@ export default function StrengthStandardsPage() {
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
               Most lifters plateau at intermediate because of a specific weak link — not just "needing to train harder." Axiom finds it.
             </p>
-            <Button asChild className="bg-background text-foreground hover:bg-background/90 font-semibold">
-              <Link href="/register">
-                Get my free lift diagnostic <ArrowRight size={14} className="ml-1" />
-              </Link>
-            </Button>
+            <GetAppLink placement="tools" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
 
           {/* Educational content */}
