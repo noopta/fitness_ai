@@ -69,7 +69,14 @@ jobs:
       - name: Run deploy script on EC2
         # Stream stdout/stderr from the remote script back into the Action
         # log so failures are visible without SSHing in.
-        run: ssh deploy-target 'bash -lc "/home/ubuntu/fitness_ai_repo/scripts/deploy.sh"'
+        # GitHub is the primary repo: fetch from origin (GitHub), not the
+        # script's default remote (entire, a mirror that can lag). The sha pins
+        # the run to the commit CI tested; a newer push deploys itself.
+        run: ssh deploy-target 'bash -lc "DEPLOY_REMOTE=origin /home/ubuntu/fitness_ai_repo/scripts/deploy.sh deploy ${{ github.event.workflow_run.head_sha }}"'
+
+      - name: Deploy the web app (axiomtraining.io)
+        # Rebuilds only when frontend-v2/, packages/, attached_assets/ or the GEO pages changed.
+        run: ssh deploy-target 'bash -lc "DEPLOY_REMOTE=origin /home/ubuntu/fitness_ai_repo/scripts/deploy.sh deploy-web ${{ github.event.workflow_run.head_sha }}"'
 
       - name: Post-deploy health check
         # If the script's own smoke check passed we're already good, but
