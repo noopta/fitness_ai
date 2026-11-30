@@ -242,7 +242,11 @@ if [ "$WANT_ENV" = development ]; then
     DB_PATH="${DATABASE_URL#file:}"
     [[ "$DB_PATH" != /* ]] && DB_PATH="$REPO_DIR/backend/prisma/$DB_PATH"
     if [ -f "$DB_PATH" ] && command -v sqlite3 >/dev/null 2>&1; then
-      sqlite3 "$DB_PATH" "DROP TABLE IF EXISTS AgentMessageFts; DROP TABLE IF EXISTS AgentMemoryFactFts; DROP TABLE IF EXISTS FeedItemFts;" || true
+      # Triggers first: a trigger left pointing at a dropped table makes every
+      # insert into AgentMessage / AgentMemoryFact / FeedItem fail until the
+      # app recreates the table, and Prisma still tries to drop the shadow tables.
+      sqlite3 "$DB_PATH" "$(for t in agent_message agent_memory_fact feed_item; do for k in ai ad au; do printf 'DROP TRIGGER IF EXISTS %s_fts_%s; ' "$t" "$k"; done; done)DROP TABLE IF EXISTS AgentMessageFts; DROP TABLE IF EXISTS AgentMemoryFactFts; DROP TABLE IF EXISTS FeedItemFts;" \
+        || echo "   warning: could not drop the FTS tables; prisma db push may fail"
     fi
   fi
   npx prisma db push --skip-generate --accept-data-loss
