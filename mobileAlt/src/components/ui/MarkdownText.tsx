@@ -200,7 +200,11 @@ function parseBlocks(markdown: string): Block[] {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
-export function MarkdownText({ text, style }: { text: string; style?: any }) {
+/**
+ * `lineHeight` sets the paragraph line height (default 20, as before). The v2
+ * chat passes 25.5 so a settled reply keeps the line height it streamed at.
+ */
+export function MarkdownText({ text, style, lineHeight = 20 }: { text: string; style?: any; lineHeight?: number }) {
   // Defensive: parseBlocks calls .split('\n'), which throws on a non-string and
   // would trip the surrounding ErrorBoundary. Coerce anything unexpected.
   const safeText = typeof text === 'string' ? text : String(text ?? '');
@@ -287,7 +291,7 @@ export function MarkdownText({ text, style }: { text: string; style?: any }) {
 
           case 'paragraph': {
             const tokens = parseInline(block.text);
-            return <InlineContent key={i} tokens={tokens} baseStyle={[style, { lineHeight: 20 }]} />;
+            return <InlineContent key={i} tokens={tokens} baseStyle={[style, { lineHeight }]} />;
           }
 
           default:

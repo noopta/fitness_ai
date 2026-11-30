@@ -34,6 +34,7 @@ import { authApi, apiFetch } from '../../../lib/api';
 import { haptics } from '../../haptics';
 import { contactSupport, SUPPORT_EMAIL } from '../../../lib/openExternal';
 import { KEYBOARD_DONE_ID } from '../../../components/ui/KeyboardDoneBar';
+import { useChatSounds } from '../../chat/typingFeel';
 
 const FOOD_REGIONS = [
   { value: 'global', label: 'Global', sub: 'USDA database, US portion sizes' },
@@ -57,6 +58,8 @@ export function AccountPage() {
   const [regionOpen, setRegionOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [burn, setBurn] = useState<boolean>(!!u.subtractWorkoutBurnFromCalories);
+  // On this phone only (stored locally), default on.
+  const [sounds, setSounds] = useChatSounds();
   const region = FOOD_REGIONS.find((r) => r.value === (u.foodRegion ?? 'global')) ?? FOOD_REGIONS[0];
 
   const [cropping, setCropping] = useState<Picked | null>(null);
@@ -133,6 +136,13 @@ export function AccountPage() {
           <Text style={T.caption}>A session's burn raises that day's target</Text>
         </View>
         <Switch value={burn} onValueChange={(on) => void toggleBurn(on)} trackColor={{ true: v2.color.ink }} accessibilityLabel="Add workout calories back" />
+      </View>
+      <View style={[styles.switchRow, { borderTopWidth: 0 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={T.rowStrong}>Chat sounds</Text>
+          <Text style={T.caption}>Soft clicks as you type and when Anakin replies</Text>
+        </View>
+        <Switch value={sounds} onValueChange={setSounds} trackColor={{ true: v2.color.ink }} accessibilityLabel="Chat sounds" />
       </View>
 
       <View style={{ marginTop: 26 }}><Eyebrow>About</Eyebrow></View>
