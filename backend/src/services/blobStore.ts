@@ -38,11 +38,30 @@
  */
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { Storage } from '@google-cloud/storage';
 import { cacheGet, cacheSet } from './cacheService.js';
+import { appEnv } from '../config/runtime.js';
 
 const PROJECT = process.env.GCP_PROJECT_ID ?? process.env.GCP_PROJECT;
 const BUCKET = process.env.GCP_MEDIA_BUCKET;
+
+/**
+ * Dev only: images on local disk instead of a bucket. Dev must never write to
+ * prod's bucket (its GCP_MEDIA_BUCKET is empty), which left chat photos and
+ * post images with no store at all. MEDIA_LOCAL_DIR gives dev its own: files
+ * under that folder, served by GET /api/media/local/<key> through signed,
+ * expiring links (routes/localMedia.ts). Never used in production, and never
+ * when a bucket is set.
+ */
+export function localMediaDir(env: NodeJS.ProcessEnv = process.env): string | null {
+  const dir = env.MEDIA_LOCAL_DIR?.trim();
+  if (!dir || env.GCP_MEDIA_BUCKET || appEnv(env) === 'production') return null;
+  return resolve(dir);
+}
+const LOCAL_DIR = localMediaDir();
+if (process.env.MEDIA_LOCAL_DIR && !LOCAL_DIR && appEnv() === 'production') console.warn('[blobStore] MEDIA_LOCAL_DIR is ignored in production');
 
 /**
  * Set only if the bucket is made publicly readable and fronted by a CDN. Left
@@ -88,7 +107,7 @@ function bucket() {
 }
 
 export function blobStoreEnabled(): boolean {
-  return !!BUCKET;
+  return !!BUCKET || !!LOCAL_DIR;
 }
 
 /** Strip a `data:` URI prefix if present and return the raw base64 payload. */
@@ -162,6 +181,41 @@ export function verifyImageKeySig(key: unknown, sig: unknown): boolean {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+/** Signature for a local-media link: the key and its expiry (ms since epoch). */
+export function signLocalMedia(key: string, exp: number): string {
+  return createHmac('sha256', KEY_SIG_SECRET).update(`localmedia:${key}:${exp}`).digest('hex').slice(0, 32);
+}
+
+/**
+ * The file behind a local-media link, or null when the store is off, the key
+ * isn't one this server makes, the link has expired, or the signature is wrong.
+ */
+export function localMediaFile(key: unknown, exp: unknown, sig: unknown, now = Date.now()): { path: string; mimeType: string } | null {
+  if (!LOCAL_DIR || !isValidImageKey(key) || typeof sig !== 'string' || sig.length !== 32) return null;
+  const e = Number(exp);
+  if (!Number.isFinite(e) || e < now) return null;
+  const want = Buffer.from(signLocalMedia(key, e));
+  const got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  const path = join(LOCAL_DIR, key);
+  if (!existsSync(path)) return null;
+  const ext = key.slice(key.lastIndexOf('.') + 1);
+  const mimeType = Object.entries(EXT_BY_MIME).find(([, x]) => x === ext)?.[0] ?? (ext === 'jpeg' ? 'image/jpeg' : 'application/octet-stream');
+  return { path, mimeType };
+}
+
+function localUrl(key: string): string {
+  // Same 7-day life and caching as a signed bucket URL, so clients can cache it.
+  const cacheKey = `blob_url:${key}`;
+  const cached = cacheGet<string>(cacheKey);
+  if (cached) return cached;
+  const exp = Date.now() + SIGNED_URL_TTL_MS;
+  const base = (process.env.PUBLIC_API_URL || process.env.API_PUBLIC_URL || '').replace(/\/+$/, '').replace(/\/api$/, '');
+  const url = `${base}/api/media/local/${key}?exp=${exp}&sig=${signLocalMedia(key, exp)}`;
+  cacheSet(cacheKey, url, SIGNED_URL_CACHE_MS);
+  return url;
+}
+
 /** sha256 of the decoded bytes — the content address. */
 export function contentKey(bytes: Buffer, mimeType: string): string {
   const digest = createHash('sha256').update(bytes).digest('hex');
@@ -188,7 +242,7 @@ export async function objectUrl(key: string): Promise<string | null> {
   if (PUBLIC_BASE) return `${PUBLIC_BASE}/${key}`;
 
   const b = bucket();
-  if (!b) return null;
+  if (!b) return LOCAL_DIR && isValidImageKey(key) ? localUrl(key) : null;
 
   const cacheKey = `blob_url:${key}`;
   const cached = cacheGet<string>(cacheKey);
@@ -227,7 +281,7 @@ export async function putImageBase64(
   mimeTypeHint?: string,
 ): Promise<StoredBlob | null> {
   const b = bucket();
-  if (!b || !input) return null;
+  if ((!b && !LOCAL_DIR) || !input) return null;
 
   try {
     const { base64, mimeType: fromUri } = stripDataUri(input);
@@ -243,6 +297,18 @@ export async function putImageBase64(
     }
 
     const key = contentKey(bytes, mimeType);
+    if (!b) {
+      // Local store (dev): same content addressing; an existing file is the same bytes.
+      const path = join(LOCAL_DIR!, key);
+      const deduped = existsSync(path);
+      if (!deduped) {
+        mkdirSync(dirname(path), { recursive: true });
+        const tmp = `${path}.${process.pid}.tmp`;
+        writeFileSync(tmp, bytes, { mode: 0o600 });
+        renameSync(tmp, path);
+      }
+      return { key, url: localUrl(key), bytes: bytes.length, deduped };
+    }
     const file = b.file(key);
 
     // Content addressing means an existing object is byte-identical, so the
