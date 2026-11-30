@@ -34,7 +34,7 @@ describe('store badges', () => {
     expect(a).toHaveAttribute('target', '_blank');
     expect(a.getAttribute('rel')).toContain('noopener');
     fireEvent.click(a);
-    expect(cta).toHaveBeenCalledWith('apple', 'hero');
+    expect(cta).toHaveBeenCalledWith('App Store', 'hero');
   });
 
   it('Google Play is "Coming soon" and inert while PLAY_STORE_URL is unset', () => {
@@ -95,7 +95,7 @@ describe('navbar (signed out)', () => {
     render(<Navbar />);
     fireEvent.click(screen.getByRole('button', { name: /get the app/i }));
     expect(scrollTo).toHaveBeenCalled();
-    expect(cta).toHaveBeenCalledWith('apple', 'nav');
+    expect(cta).toHaveBeenCalledWith('App Store', 'nav');
     section.remove();
   });
 });
@@ -105,8 +105,10 @@ describe('app-only gate (/login, /register, /signup)', () => {
     const { container } = render(<AppOnlyGate />);
     expect(container.querySelector('form, input[type="password"], input[type="email"]')).toBeNull();
     expect(screen.getByRole('link', { name: /app store/i })).toHaveAttribute('href', STORE);
-    expect(screen.getByRole('link', { name: /see how/i })).toHaveAttribute('href', '/delete-account');
-    expect(document.head.innerHTML + container.innerHTML).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Axiom is in the app now.');
+    expect(screen.getByTestId('back-home')).toHaveAttribute('href', '/');
+    // Delete-account stays reachable without web sign-in (footer).
+    expect(container.querySelector('a[href="/delete-account"]')).not.toBeNull();
   });
 
   it('"Open Axiom" appears only on phones', () => {

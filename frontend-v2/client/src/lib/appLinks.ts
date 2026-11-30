@@ -1,4 +1,5 @@
-// App-only acquisition (spec: improvements/app_led_landing/instructions.md).
+// App-only acquisition (design handoff "Landing App Only v2/v3": README,
+// ENGINEERING_SPEC and SOCIAL_PROOF_SPEC).
 // Every join / sign-up / get-started action on the site leads to the app.
 // One place for the store links, so flipping PLAY_STORE_URL from null to a URL
 // enables the Google Play badge everywhere with no other change.
@@ -18,9 +19,31 @@ export type StorePlacement =
   | "nav" | "hero" | "member_proof" | "cta_section" | "app_only_gate"
   | "blog" | "fix" | "pricing" | "vs" | "tools" | "analysis" | "chat" | "verify_email";
 
-/** Analytics for every store-badge or get-the-app click (R8). */
+/** The analytics label for each store (handoff: "App Store", "Google Play"). */
+export const STORE_LABEL: Record<Store, string> = { apple: "App Store", google: "Google Play" };
+
+/** Analytics for every store-badge or get-the-app click (R8): ctaClicked(label, placement). */
 export function trackStoreClick(store: Store, placement: StorePlacement): void {
-  WebAnalytics.ctaClicked(store, placement);
+  WebAnalytics.ctaClicked(STORE_LABEL[store], placement);
+}
+
+/** Android live yet? Flips the copy below and the Play badge everywhere. */
+export const androidLive = (): boolean => PLAY_STORE_URL != null;
+/** Eyebrow next to the crimson dot (hero, gate, download section). */
+export const platformLine = (): string => (androidLive() ? "Available on iPhone and Android" : "Now on iPhone · Android coming soon");
+/** Step 01 in the download section. */
+export const storeLine = (): string => (androidLive() ? "Free on the App Store and Google Play." : "Free on the App Store. Android is coming soon.");
+
+// ── Instagram (SOCIAL_PROOF_SPEC §4) ───────────────────────────────────────────
+export const SOCIAL = { instagram: "https://www.instagram.com/axiomtrainingapp/", handle: "@axiomtrainingapp" } as const;
+export const ATHLETE_IG = {
+  saeed: "https://www.instagram.com/saeed_abiissa/",
+  youssef: "https://www.instagram.com/themorocandevil/",
+  kavi: "https://www.instagram.com/kavi_l1fts/",
+} as const;
+export type InstagramPlacement = "nav" | "social_proof_band" | "footer" | "athlete_saeed" | "athlete_youssef" | "athlete_kavi";
+export function trackInstagram(placement: InstagramPlacement): void {
+  WebAnalytics.ctaClicked("instagram", placement);
 }
 
 /** iPhone, iPad or Android: where "Open Axiom" can open the installed app. */

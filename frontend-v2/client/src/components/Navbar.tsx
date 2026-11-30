@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { ChevronDown, Menu, Users } from 'lucide-react';
+import { ChevronDown, Instagram, Menu, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BrandLogo } from '@/components/BrandLogo';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
-import { goToDownload, trackStoreClick } from '@/lib/appLinks';
+import { goToDownload, trackStoreClick, trackInstagram, SOCIAL } from '@/lib/appLinks';
 
 interface NavbarProps {
   variant?: 'full' | 'step';
@@ -112,6 +112,12 @@ export function Navbar({ variant = 'full', title, subtitle, stepLabel, rightSlot
       <Button variant="ghost" size="sm" className="rounded-xl w-full justify-start" asChild>
         <Link href="/blog" onClick={closeMobile}>Blog</Link>
       </Button>
+      <Button variant="ghost" size="sm" className="rounded-xl w-full justify-start" asChild>
+        <a href={SOCIAL.instagram} target="_blank" rel="noopener noreferrer" onClick={() => { trackInstagram('nav'); closeMobile(); }}
+          aria-label={`Axiom on Instagram, ${SOCIAL.handle}`}>
+          <Instagram className="mr-2 h-4 w-4" aria-hidden="true" />Instagram
+        </a>
+      </Button>
       <Button size="sm" className="rounded-xl w-full justify-start" onClick={() => { closeMobile(); getTheApp(); }}>
         Get the App ↓
       </Button>
@@ -188,6 +194,11 @@ export function Navbar({ variant = 'full', title, subtitle, stepLabel, rightSlot
               <Button variant="ghost" size="sm" className="rounded-xl" asChild>
                 <Link href="/blog">Blog</Link>
               </Button>
+              <a href={SOCIAL.instagram} target="_blank" rel="noopener noreferrer" onClick={() => trackInstagram('nav')}
+                aria-label={`Axiom on Instagram, ${SOCIAL.handle}`}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-foreground transition-colors hover:bg-zinc-950/[.04]">
+                <Instagram className="h-[18px] w-[18px]" aria-hidden="true" />
+              </a>
               <Button size="sm" className="rounded-xl" onClick={getTheApp}>
                 Get the App ↓
               </Button>

@@ -25,7 +25,7 @@ const tiers = [
     price: "$0",
     period: "forever",
     description: "A limited preview to test Axiom — great for first insights, not full optimization.",
-    cta: "Get the free app",
+    cta: "Download the App",
     ctaVariant: "outline" as const,
     href: null,
     badge: null,
@@ -207,7 +207,7 @@ export default function Pricing() {
                         Current Plan
                       </p>
                     ) : !user ? (
-                      <GetAppLink placement="pricing" label="Get the app to go Pro" className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-600 font-semibold shadow-lg hover:shadow-xl" />
+                      <GetAppLink placement="pricing" label="Download the App" className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-600 font-semibold shadow-lg hover:shadow-xl" />
                     ) : (
                       <Button
                         variant={tier.ctaVariant}

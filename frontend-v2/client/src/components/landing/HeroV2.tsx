@@ -13,6 +13,7 @@
 import { motion } from "framer-motion";
 import { StoreBadges } from "./AppStoreBadge";
 import { AppQR } from "./AppQR";
+import { platformLine } from "@/lib/appLinks";
 
 interface Props {
   /** Existing HeroStatsRow (the 5 stat pills) — rendered below the grid, unchanged from v1. */
@@ -29,7 +30,7 @@ function HeroSocialProofStack() {
   return (
     <div
       className="flex flex-col"
-      style={{ marginTop: 28, gap: 12, maxWidth: 460 }}
+      style={{ marginTop: 28, gap: 12, maxWidth: 460, borderTop: "1px solid #e4e4e7", paddingTop: 24 }}
     >
       {rows.map(([lead, rest]) => (
         <div key={lead} className="flex items-center gap-3 text-sm">
@@ -98,8 +99,8 @@ export function HeroV2({ statsRow }: Props) {
               className="max-w-xl mx-auto md:mx-0 text-center md:text-left"
             >
               <div className="inline-flex items-center gap-2 rounded-full border bg-muted/50 px-4 py-1.5 text-xs font-medium text-muted-foreground">
-                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: "#A51C30" }} />
-                Now on iPhone · Android coming soon
+                <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 999, background: "#A51C30" }} />
+                {platformLine()}
               </div>
               <h1
                 className="font-bold mt-5"
@@ -126,11 +127,12 @@ export function HeroV2({ statsRow }: Props) {
               </p>
 
               {/* App-only acquisition: the store badges are the primary CTA. */}
-              <div className="flex flex-wrap items-center gap-4 justify-center md:justify-start mt-7">
-                <StoreBadges placement="hero" size="lg" className="justify-center md:justify-start" />
-                <AppQR size={84} caption="Scan with your iPhone camera" />
+              {/* Badge column (App Store, then Google Play) with the QR card beside it; wraps under on narrow screens. */}
+              <div className="flex flex-wrap items-stretch justify-center md:justify-start" style={{ gap: 20, marginTop: 28 }}>
+                <StoreBadges placement="hero" size="lg" stack className="items-center md:items-start" />
+                <AppQR size={96} />
               </div>
-              <p className="text-muted-foreground mt-3" style={{ fontSize: 13 }}>
+              <p style={{ marginTop: 16, fontSize: 13, color: "#71717a" }}>
                 Free to download. Sign up and sign in happen in the app.
               </p>
 
