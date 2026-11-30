@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, SITE_URL } from '@/lib/staticPages';
+import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, renderShellPage, SITE_URL } from '@/lib/staticPages';
 import { SiteFooter, LEARN_LINKS } from '@/components/landing/SiteFooter';
 
 const PAGE = `---
@@ -148,5 +148,40 @@ describe('homepage links to the reference pages', () => {
   it('the no-JavaScript homepage links them too', () => {
     const html = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
     for (const l of LEARN_LINKS) expect(html).toContain(`href="${l.href}"`);
+  });
+});
+
+describe('renderShellPage (app routes such as /pricing, for crawlers)', () => {
+  const shell = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
+  const page = parsePage('---\ntitle: "Axiom Pricing: Free & Pro"\ndescription: "Free, or Pro at $12.99 a month."\nslug: /pricing\n---\n# Axiom pricing\n\n| | Free | Pro |\n|---|---|---|\n| Price | $0 | $12.99 |\n', 'pricing.md');
+  const html = renderShellPage(shell, page);
+
+  it("gives the page its own head instead of the homepage's", () => {
+    expect(html).toContain('<title>Axiom Pricing: Free &amp; Pro</title>');
+    expect(html).toContain('<meta name="description" content="Free, or Pro at $12.99 a month." />');
+    expect(html).toContain('<link rel="canonical" href="https://axiomtraining.io/pricing" />');
+    expect(html).toContain('<meta property="og:url" content="https://axiomtraining.io/pricing" />');
+    expect(html).not.toContain('<title>Axiom — AI Strength Coach');
+  });
+
+  it('replaces the homepage fallback text with the page content and keeps the app scripts', () => {
+    const noscript = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
+    expect(noscript).toContain('<h1 id="axiom-pricing">Axiom pricing</h1>');
+    expect(noscript).toContain('<table>');
+    expect(noscript).not.toMatch(/bench press, squat, or deadlift is stuck/);
+    const scripts = (s: string) => (s.match(/<script[^>]*src="[^"]+"/g) ?? []).join('|');
+    expect(scripts(html)).toBe(scripts(shell));
+    expect(html).toContain('<div id="root"></div>');
+  });
+
+  it('refuses a shell it cannot fill rather than shipping the homepage head', () => {
+    expect(() => renderShellPage('<html><head></head><body></body></html>', page)).toThrow(/app shell has no/);
+  });
+
+  it('the real pricing page parses and is an app route', () => {
+    const p = parsePage(readFileSync(resolve(__dirname, '../../../../src/content/app-pages/pricing.md'), 'utf8'), 'pricing.md');
+    expect(p.meta.slug).toBe('/pricing');
+    expect(p.meta.description.length).toBeLessThanOrEqual(160);
+    expect(readFileSync(resolve(__dirname, '../App.tsx'), 'utf8')).toContain('path="/pricing"');
   });
 });

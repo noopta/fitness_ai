@@ -31,6 +31,20 @@ into plain HTML at `/<slug>`: no JavaScript, in the sitemap, linked from the
 homepage footer. Format and rules: `src/content/geo/README.md`. A page that
 can't publish is skipped with a warning, never failing the deploy.
 
+### App pages for crawlers
+
+React routes (`/pricing`, the calculators, the fix and comparison pages) reach
+a crawler that doesn't run JavaScript as the app shell, whose head and
+`<noscript>` text are the homepage's. For a route that should be cited on its
+own, add `src/content/app-pages/<name>.md` (same format, `slug:` an app route).
+The build writes `<route>/index.html`: the shell with that page's title,
+description, canonical and social tags, and its content in the `<noscript>`
+block. Visitors still get the React page (same scripts). `/pricing` is the first.
+
+Short URLs people guess for the reference articles (`/apple-watch`,
+`/best-ai-strength-training`, …) 301 to the real pages in
+`deploy/nginx/axiomtraining.io.conf`.
+
 ## Serving rules
 
 - App routes (`/blog/...`, `/fix/...`, `/login`) return a pre-rendered page if the build wrote one, else the app shell (`index.html`, `no-cache`).
