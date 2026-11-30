@@ -117,8 +117,9 @@ describe('pricing: "Have a referral code?"', () => {
 describe('pricing: signed out (app-only acquisition)', () => {
   it('sends visitors to the App Store, says subscriptions live in the app, and shows no web checkout', () => {
     render(<Pricing />);
-    expect(screen.getByRole('link', { name: /get the app to go pro/i })).toHaveAttribute('href', 'https://apps.apple.com/app/id6761032954');
-    expect(screen.getByRole('link', { name: /get the free app/i })).toHaveAttribute('href', 'https://apps.apple.com/app/id6761032954');
+    const ctas = screen.getAllByRole('link', { name: /download the app/i });
+    expect(ctas).toHaveLength(2);   // Free and Pro (handoff §6)
+    for (const c of ctas) expect(c).toHaveAttribute('href', 'https://apps.apple.com/app/id6761032954');
     expect(screen.getByTestId('subscriptions-in-app').textContent).toMatch(/subscriptions are managed in the app/i);
     expect(screen.queryByTestId('referral-toggle')).toBeNull();
     expect(screen.queryByText(/sign in to upgrade/i)).toBeNull();

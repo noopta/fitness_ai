@@ -274,3 +274,11 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
 }
+
+/* ── Landing social proof: member strip (SOCIAL_PROOF_SPEC §5.3) ─────────────
+   The list is rendered twice; moving by -50% loops it seamlessly. Reduced
+   motion gets a static scrollable row instead (in the component). */
+@keyframes ax-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}

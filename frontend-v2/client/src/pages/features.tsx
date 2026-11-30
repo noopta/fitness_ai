@@ -14,11 +14,11 @@ import { Navbar } from "@/components/Navbar";
 import { WebAnalytics, trackPageTime } from "@/lib/analytics";
 import { SEO } from "@/components/SEO";
 import { HeroV2 } from "@/components/landing/HeroV2";
-import { SocialProofSection } from "@/components/landing/SocialProofSection";
+import { SocialProofV2 } from "@/components/landing/SocialProofV2";
 import { MemberProofSection } from "@/components/landing/MemberProofSection";
 import { StoreBadges } from "@/components/landing/AppStoreBadge";
 import { AppQR } from "@/components/landing/AppQR";
-import { DOWNLOAD_ANCHOR, goToDownload } from "@/lib/appLinks";
+import { DOWNLOAD_ANCHOR, goToDownload, storeLine, SOCIAL } from "@/lib/appLinks";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 
 // ─── Animation helpers ────────────────────────────────────────────────────────
@@ -1395,43 +1395,43 @@ function CTASection() {
     const t = window.setTimeout(() => goToDownload("/"), 60);
     return () => window.clearTimeout(t);
   }, []);
-  const steps = [
-    ["Download Axiom", "Free on the App Store."],
-    ["Create your account in the app", "Sign up and sign in happen there."],
-    ["Run your first diagnostic", "Log a stuck lift and see the weak link in minutes."],
+  // Design handoff "Landing App Only v2", README §4.
+  const steps: Array<[string, string, string]> = [
+    ["01", "Download Axiom", storeLine()],
+    ["02", "Create your account in the app", "Already have one? Sign in there with the same account."],
+    ["03", "Tell Anakin about your lifts", "A short intake, then your first diagnosis and program."],
   ];
   return (
     <section id={DOWNLOAD_ANCHOR} data-testid="download-section" className="py-16 sm:py-24 bg-foreground text-background scroll-mt-[70px]">
-      <div className="container-tight">
+      <div className="mx-auto max-w-[1024px] px-4">
         <FadeUp>
-          <div className="grid gap-10 md:grid-cols-[1.1fr_0.9fr] md:items-center">
-            <div className="text-center md:text-left">
-              <div className="inline-flex items-center gap-2 rounded-full border border-background/20 bg-background/10 px-4 py-1.5 text-xs font-medium text-background/80 mb-6">
-                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: "#A51C30" }} />
-                Now on iPhone · Android coming soon
+          <div className="grid items-center" style={{ gap: 56, gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))" }}>
+            <div>
+              <div className="inline-flex rounded-full border border-background/20 bg-background/10 px-4 py-1.5 text-xs font-medium text-background/80">
+                Free to download
               </div>
-              <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight mb-4 sm:mb-5">
+              <h2 className="font-bold" style={{ margin: "24px 0 20px", fontSize: "clamp(32px, 4.5vw, 48px)", letterSpacing: "-0.03em", lineHeight: 1.08 }}>
                 Train with a purpose.<br />Know exactly why.
               </h2>
-              <p className="text-background/65 max-w-xl mx-auto md:mx-0 text-base sm:text-lg mb-8">
-                Axiom lives on your phone. Download it free, create your account in the app, and run your first diagnostic in minutes.
+              <p style={{ margin: "0 0 32px", maxWidth: 480, fontSize: 17, lineHeight: 1.55, color: "rgba(255,255,255,.7)" }}>
+                Axiom lives in the app. Download it, create your account there, and run your first diagnostic free, no credit card, no commitment.
               </p>
-              <div className="flex flex-wrap items-center gap-4 justify-center md:justify-start">
-                <StoreBadges placement="cta_section" size="lg" inverse className="justify-center md:justify-start" />
-                <AppQR size={84} inverse caption="Scan with your iPhone camera" />
-              </div>
+              <StoreBadges placement="cta_section" size="lg" inverse />
             </div>
-            <ol className="flex flex-col gap-3 max-w-md mx-auto md:mx-0 w-full" aria-label="How to get started">
-              {steps.map(([title, body], i) => (
-                <li key={title} className="flex items-start gap-4 rounded-2xl border border-background/15 bg-background/[0.04] px-5 py-4">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-background text-foreground text-sm font-bold">{i + 1}</span>
-                  <span>
-                    <span className="block font-semibold">{title}</span>
-                    <span className="block text-sm text-background/60">{body}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <div className="flex flex-col" style={{ gap: 20 }}>
+              <ol className="list-none m-0 p-0" aria-label="How to get started">
+                {steps.map(([n, title, body]) => (
+                  <li key={n} className="grid" style={{ gridTemplateColumns: "40px 1fr", gap: 12, padding: "18px 0", borderTop: "1px solid rgba(255,255,255,.14)" }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: "rgba(255,255,255,.5)", fontVariantNumeric: "tabular-nums" }}>{n}</span>
+                    <div>
+                      <div style={{ fontSize: 17, fontWeight: 600 }}>{title}</div>
+                      <div style={{ marginTop: 4, fontSize: 14, lineHeight: 1.5, color: "rgba(255,255,255,.65)" }}>{body}</div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <AppQR inverse size={76} body="Scan with your phone's camera." textWidth={180} />
+            </div>
           </div>
         </FadeUp>
       </div>
@@ -1469,7 +1469,7 @@ const LANDING_JSON_LD = [
     "name": "Axiom",
     "url": "https://axiomtraining.io",
     "logo": "https://axiomtraining.io/axiom-logo.png",
-    "sameAs": ["https://axiomtraining.io"],
+    "sameAs": ["https://axiomtraining.io", SOCIAL.instagram],
     "description": "AI-powered strength training platform that diagnoses why your lifts are stuck and builds targeted programs to fix them.",
     "contactPoint": { "@type": "ContactPoint", "contactType": "customer support", "email": "team@airthreads.ai" }
   },
@@ -1573,8 +1573,8 @@ export default function FeaturesPage() {
       />
       <Navbar />
       <HeroV2 statsRow={<HeroStatsRow />} />
+      <SocialProofV2 />
       <MemberProofSection />
-      <SocialProofSection />
       <AnakinSection />
       <DiagnosticSection />
       <ProgramFlowSection />
