@@ -6,7 +6,7 @@ slug: /pricing
 
 # Axiom pricing: Free and Pro
 
-Axiom has two plans. **Free** costs $0 and needs no credit card. **Pro** costs **$12.99 a month**, month to month, and new subscribers get the **first month free**. You can cancel anytime. Both are in the Axiom app for iPhone; Android is coming soon. Sign-up, sign-in and subscriptions all happen in the app.
+Axiom has two plans. **Free** costs $0 and needs no credit card. **Pro** costs **$12.99 a month**, month to month, and new subscribers get the **first month free**. You can cancel anytime. There is no annual or lifetime plan. Both are in the Axiom app for iPhone; Android is coming soon. Sign-up, sign-in and subscriptions all happen in the app.
 
 ## Plans at a glance
 

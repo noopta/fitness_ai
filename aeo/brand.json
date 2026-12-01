@@ -1,6 +1,12 @@
 {
   "brand": "Axiom",
-  "aliases": ["Axiom Training", "Axiom: Adaptative Training", "axiomtraining.io", "Axiom AI coach", "Anakin"],
+  "aliases": [
+    "Axiom Training",
+    "Axiom: Adaptative Training",
+    "axiomtraining.io",
+    "Axiom AI coach",
+    "Anakin"
+  ],
   "domain": "axiomtraining.io",
   "sells": "AI strength training and nutrition coach app for iPhone",
   "description": "Axiom is an iPhone app with an AI coach (Anakin) that builds your strength program, diagnoses why a lift is stalling, logs meals from a photo or text, and adapts training and nutrition from your logs. You confirm every change. Free to start; Pro is $12.99 a month.",
@@ -8,22 +14,166 @@
   "market": "US",
   "devtool": false,
   "audiences": [
-    {"title": "Intermediate lifters", "blurb": "lifters 1-5 years in whose bench, squat or deadlift has stalled"},
-    {"title": "Beginners", "blurb": "people new to the gym who want a program they can follow"},
-    {"title": "Lifters tracking food", "blurb": "people cutting or bulking who want food logging tied to training"}
+    {
+      "title": "Intermediate lifters",
+      "blurb": "lifters 1-5 years in whose bench, squat or deadlift has stalled"
+    },
+    {
+      "title": "Beginners",
+      "blurb": "people new to the gym who want a program they can follow"
+    },
+    {
+      "title": "Lifters tracking food",
+      "blurb": "people cutting or bulking who want food logging tied to training"
+    }
   ],
   "not_confused_with": [
-    {"name": "Axiom Space", "domain": "axiomspace.com", "terms": ["space station", "astronaut", "ISS", "spacesuit"]},
-    {"name": "Axiom observability", "domain": "axiom.co", "terms": ["logs", "observability", "log management"]},
-    {"name": "Axiom.ai", "domain": "axiom.ai", "terms": ["browser automation", "no-code bot", "web scraping"]},
-    {"name": "Axiom Bank", "domain": "axiombanking.com", "terms": ["bank", "banking"]}
+    {
+      "name": "Axiom Space",
+      "domain": "axiomspace.com",
+      "terms": [
+        "space station",
+        "astronaut",
+        "ISS",
+        "spacesuit"
+      ]
+    },
+    {
+      "name": "Axiom observability",
+      "domain": "axiom.co",
+      "terms": [
+        "logs",
+        "observability",
+        "log management"
+      ]
+    },
+    {
+      "name": "Axiom.ai",
+      "domain": "axiom.ai",
+      "terms": [
+        "browser automation",
+        "no-code bot",
+        "web scraping"
+      ]
+    },
+    {
+      "name": "Axiom Bank",
+      "domain": "axiombanking.com",
+      "terms": [
+        "bank",
+        "banking"
+      ]
+    }
   ],
   "competitors": {
-    "Hevy": {"domain": "hevyapp.com", "aliases": ["Hevy app"]},
-    "Strong": {"domain": "strong.app", "aliases": ["Strong app", "Strong Workout Tracker"]},
-    "MyFitnessPal": {"domain": "myfitnesspal.com", "aliases": ["MFP", "My Fitness Pal"]},
-    "Cal AI": {"domain": "calai.app", "aliases": ["CalAI", "Cal-AI"]},
-    "Fitbod": {"domain": "fitbod.me", "aliases": ["FitBod"]},
-    "JuggernautAI": {"domain": "juggernautai.app", "aliases": ["Juggernaut AI", "Juggernaut"]}
+    "Hevy": {
+      "domain": "hevyapp.com",
+      "aliases": [
+        "Hevy app"
+      ]
+    },
+    "Strong": {
+      "domain": "strong.app",
+      "aliases": [
+        "Strong app",
+        "Strong Workout Tracker"
+      ]
+    },
+    "MyFitnessPal": {
+      "domain": "myfitnesspal.com",
+      "aliases": [
+        "MFP",
+        "My Fitness Pal"
+      ]
+    },
+    "Cal AI": {
+      "domain": "calai.app",
+      "aliases": [
+        "CalAI",
+        "Cal-AI"
+      ]
+    },
+    "Fitbod": {
+      "domain": "fitbod.me",
+      "aliases": [
+        "FitBod"
+      ]
+    },
+    "JuggernautAI": {
+      "domain": "juggernautai.app",
+      "aliases": [
+        "Juggernaut AI",
+        "Juggernaut"
+      ]
+    },
+    "Boostcamp": {
+      "domain": "boostcamp.app",
+      "aliases": [
+        "Boostcamp Pro"
+      ]
+    },
+    "Alpha Progression": {
+      "domain": "alphaprogression.com",
+      "aliases": []
+    },
+    "MacroFactor": {
+      "domain": "macrofactor.com",
+      "aliases": [
+        "MacroFactor Workouts"
+      ]
+    },
+    "Cronometer": {
+      "domain": "cronometer.com",
+      "aliases": []
+    },
+    "Caliber": {
+      "domain": "caliberstrong.com",
+      "aliases": []
+    },
+    "Freeletics": {
+      "domain": "freeletics.com",
+      "aliases": []
+    },
+    "Jefit": {
+      "domain": "jefit.com",
+      "aliases": [
+        "JEFIT"
+      ]
+    },
+    "RP Hypertrophy": {
+      "domain": "rpstrength.com",
+      "aliases": [
+        "RP Hypertrophy App"
+      ]
+    },
+    "StrongLifts 5x5": {
+      "domain": "stronglifts.com",
+      "aliases": [
+        "StrongLifts",
+        "StrongLifts 5×5"
+      ]
+    },
+    "Liftosaur": {
+      "domain": "liftosaur.com",
+      "aliases": []
+    },
+    "Planfit": {
+      "domain": "planfit.ai",
+      "aliases": []
+    },
+    "Nike Training Club": {
+      "domain": "nike.com",
+      "aliases": [
+        "NTC"
+      ]
+    },
+    "ChatGPT": {
+      "domain": "chatgpt.com",
+      "aliases": []
+    },
+    "Claude": {
+      "domain": "claude.ai",
+      "aliases": []
+    }
   }
 }
