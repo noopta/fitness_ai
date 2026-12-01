@@ -10,8 +10,8 @@ The truth below comes from the founder's fact sheet and the live site, checked 2
 ## Collection caveat (read first)
 
 b02 and b04 were **not answered as a clean, anonymous buyer session would be**:
-- b02 cites a local file, `/home/ubuntu/fitness_ai_security/frontend-v2/client/src/pages/pricing.tsx`, and says "since this appears to be your app".
-- b04 says the developer "matches your account" and writes a positioning memo to the founder.
+- b02 cites a local file, a local, unpublished pricing.tsx, and says "since this appears to be your app".
+- b04 says the developer "recognised the developer" and writes a positioning memo to the founder.
 
 So the run had local repo and user context. Judge those two answers only for what they took from public pages (App Store, sensai.fit, peakbff.com). Before quoting the branded results externally, rerun b01–b05 from a clean session with no repo access.
 
