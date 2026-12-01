@@ -66,17 +66,16 @@ export function injectPrerender(shell: string, r: RenderedRoute, route: string, 
     .replace(/[ \t]*<link rel="canonical"[^>]*>\s*\n?/g, "")
     .replace(/[ \t]*<meta property="og:[^"]*"[^>]*>\s*\n?/g, "")
     .replace(/[ \t]*<meta name="twitter:[^"]*"[^>]*>\s*\n?/g, "");
-  if (!home) {
-    // The homepage's JSON-LD (its FAQ and app description) doesn't describe other
-    // pages; keep the organization, and the homepage's crawler fallback text goes.
-    out = out
-      .replace(/[ \t]*<!-- JSON-LD Structured Data -->\s*\n?/, "")
-      .replace(/[ \t]*<script type="application\/ld\+json">[\s\S]*?<\/script>\s*\n?/g, "")
-      .replace(/[ \t]*<!-- Crawler fallback[^>]*-->\s*\n?/, "")
-      .replace(/<noscript>[\s\S]*?<\/noscript>\s*\n?/, "");
-  }
+  // The shell's JSON-LD and <noscript> fallback describe the homepage as it was
+  // written into index.html; the rendered page brings its own (the homepage too).
+  out = out
+    .replace(/[ \t]*<!-- JSON-LD Structured Data -->\s*\n?/, "")
+    .replace(/[ \t]*<script type="application\/ld\+json">[\s\S]*?<\/script>\s*\n?/g, "")
+    .replace(/[ \t]*<!-- Crawler fallback[^>]*-->\s*\n?/, "")
+    .replace(/<noscript>[\s\S]*?<\/noscript>\s*\n?/, "");
   const canonical = /rel="canonical"/.test(r.head) ? "" : `<link rel="canonical" href="${SITE}${home ? "/" : route}" />\n`;
-  const head = `${r.title}\n${r.head}\n${canonical}${home ? "" : ORG_LD + "\n"}`;
+  const org = /"@type":\s*"Organization"/.test(r.head) ? "" : ORG_LD + "\n";
+  const head = `${r.title}\n${r.head}\n${canonical}${org}`;
   out = out.replace("</head>", () => `${head}</head>`);
   return out.replace('<div id="root"></div>', () => `<div id="root">${r.html}</div>`);
 }

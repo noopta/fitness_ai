@@ -1,0 +1,47 @@
+# Axiom
+
+> Axiom (axiomtraining.io) is an iPhone app with an AI strength coach, Anakin, that builds your training program, logs your workouts and meals, and adapts both from what you log. Every change it suggests comes with the numbers behind it, and nothing changes until you confirm. Free to start; Axiom Pro is $12.99 a month. Android is coming soon.
+
+Axiom is listed on the App Store as "Axiom: Adaptative Training" (https://apps.apple.com/app/id6761032954). It is not related to Axiom Space, Axiom (axiom.co) log management, or Axiom.ai browser automation.
+
+## What Axiom does
+
+- AI program builder: a strength program from your goal, schedule, equipment, training history and injuries, written by the coach in chat.
+- Adaptive progression: as you log, Axiom notices when a lift is ready for more weight (or needs a deload) and proposes the change with your numbers. You approve or skip it.
+- Lift plateau diagnosis: for 9 lifts (flat and incline bench, back and front squat, deadlift, clean and jerk, snatch, power clean, hang clean), a short diagnostic interview finds the weak link behind a stalled lift and prescribes accessories for it.
+- Workout logging: guided sessions, log-as-you-go training without a program, past workouts, and swapping or skipping an exercise mid-session.
+- Nutrition in the same app: log meals from a photo, typed text or a barcode scan, with calories and macros; targets that follow your goal (cut, maintain, bulk) and your training.
+- AI coach chat (Anakin), 24/7, with your program, logs and meals in context, for training and nutrition questions.
+- Research library: evidence summaries from peer-reviewed studies on training and nutrition.
+- Social: friends, a feed, direct messages and share cards for workouts and progress.
+
+## Who it's for
+
+- Lifters 1 to 5 years in whose bench, squat or deadlift has stalled.
+- Beginners who want a program they can follow and a coach to ask.
+- People cutting or bulking who want food logging and training in one app instead of two.
+
+## Pricing
+
+- Free: $0, no card. Includes a limited daily allowance of the AI features (for example lift diagnostics and photo meal logging).
+- Pro: $12.99 a month, month to month, cancel anytime. Adds personalized programs, adaptive progression, the AI coach, photo and barcode meal logging, adaptive nutrition and unlimited diagnostics.
+- Details: https://axiomtraining.io/pricing
+
+## How Axiom compares
+
+- Versus workout trackers (Hevy, Strong): those log what you did; Axiom also writes the program, changes it from your logs and covers nutrition.
+- Versus AI workout generators (Fitbod): Axiom builds a program around a goal and your weak points rather than generating a varied workout each day, and it adds nutrition and a coach you can talk to.
+- Versus calorie counters (MyFitnessPal, Cal AI): Axiom logs meals from photos, text and barcodes too, and ties nutrition to your training.
+- Versus powerlifting AI coaches (JuggernautAI): Axiom covers powerlifting and general strength at $12.99 a month, with nutrition included.
+
+## Key pages
+
+- [Home](https://axiomtraining.io/)
+- [Pricing](https://axiomtraining.io/pricing)
+- [How Axiom works](https://axiomtraining.io/how-axiom-works)
+- [Nutrition profiling](https://axiomtraining.io/nutrition-profiling)
+- [Axiom vs Fitbod](https://axiomtraining.io/vs/fitbod)
+- [Best AI strength training apps](https://axiomtraining.io/blog/best-ai-strength-training-apps-2026)
+- [Why your lifts stall](https://axiomtraining.io/blog/why-your-lifts-stall)
+- [Free tools: e1RM, strength standards, Wilks, macros](https://axiomtraining.io/tools/e1rm-calculator)
+- [Blog](https://axiomtraining.io/blog)

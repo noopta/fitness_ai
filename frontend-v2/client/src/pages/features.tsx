@@ -1462,6 +1462,9 @@ function HeroStatsRow() {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+/** The one-sentence self-description: AI engines quote a site's meta description verbatim. */
+const HOME_DESCRIPTION = "Axiom is an AI strength coach app for iPhone: it writes your training program, adapts it as you log, finds why a lift is stuck, and logs meals from a photo. Free to start; Pro is $12.99 a month.";
+
 const LANDING_JSON_LD = [
   {
     "@context": "https://schema.org",
@@ -1470,29 +1473,49 @@ const LANDING_JSON_LD = [
     "url": "https://axiomtraining.io",
     "logo": "https://axiomtraining.io/axiom-logo.png",
     "sameAs": ["https://axiomtraining.io", SOCIAL.instagram],
-    "description": "AI-powered strength training platform that diagnoses why your lifts are stuck and builds targeted programs to fix them.",
+    "description": "Axiom makes an AI strength training and nutrition coach app for iPhone.",
     "contactPoint": { "@type": "ContactPoint", "contactType": "customer support", "email": "team@airthreads.ai" }
   },
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Axiom",
+    "@type": "MobileApplication",
+    "name": "Axiom: Adaptative Training",
+    "alternateName": "Axiom",
     "applicationCategory": "HealthApplication",
     "operatingSystem": "iOS",
-    "description": "AI-powered strength training diagnostic tool that identifies exactly why your bench press, squat, or deadlift is stuck and builds a targeted program.",
+    "description": HOME_DESCRIPTION,
     "url": "https://axiomtraining.io",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD",
-      "description": "Free lift diagnostic, no credit card required"
-    },
-    "featureList": ["Lift diagnostic", "AI coaching", "Nutrition planning", "Strength tracking", "Workout logging"]
+    "downloadUrl": "https://apps.apple.com/app/id6761032954",
+    "offers": [
+      { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD" },
+      { "@type": "Offer", "name": "Axiom Pro", "price": "12.99", "priceCurrency": "USD", "description": "Per month, cancel anytime" }
+    ],
+    "featureList": ["AI program builder", "Adaptive progression you approve", "Workout logging", "Lift plateau diagnosis", "Photo, text and barcode meal logging", "Calorie and macro tracking", "24/7 AI coach chat"]
   },
   {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What is Axiom?",
+        "acceptedAnswer": { "@type": "Answer", "text": HOME_DESCRIPTION }
+      },
+      {
+        "@type": "Question",
+        "name": "How much does Axiom cost?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Axiom is free to download and use with a limited daily allowance of its AI features. Axiom Pro is $12.99 a month, month to month, and adds personalized programs, adaptive progression, the AI coach and full nutrition logging." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does Axiom track calories and macros?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Yes. You can log a meal from a photo, by typing what you ate, or by scanning a barcode, and Axiom tracks calories and macros against targets that follow your goal and your training, in the same app as your workouts." }
+      },
+      {
+        "@type": "Question",
+        "name": "Is Axiom on Android?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Axiom is on iPhone now. Android is coming soon." }
+      },
       {
         "@type": "Question",
         "name": "Why is my bench press stuck?",
@@ -1514,7 +1537,7 @@ const LANDING_JSON_LD = [
         "name": "Is Axiom free to use?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. The full lift diagnostic, including weakness identification and a targeted accessory program, is free with no credit card required. A Pro tier unlocks unlimited diagnostics, AI coaching chat, and advanced analytics."
+          "text": "Yes. Axiom is free to download with no credit card, including a limited daily allowance of lift diagnostics and photo meal logging. Axiom Pro ($12.99 a month) unlocks programs, adaptive progression, the AI coach and unlimited use."
         }
       },
       {
@@ -1567,8 +1590,9 @@ export default function FeaturesPage() {
   return (
     <div className="min-h-screen bg-background">
       <SEO
+        title="AI Strength Training and Nutrition Coach App for iPhone"
         canonical="/"
-        description="Axiom diagnoses exactly why your bench press, squat, or deadlift is stuck, using your working weights and training data. Free lift diagnostic. No credit card required."
+        description={HOME_DESCRIPTION}
         jsonLd={LANDING_JSON_LD}
       />
       <Navbar />

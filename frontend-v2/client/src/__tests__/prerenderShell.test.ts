@@ -46,10 +46,13 @@ describe("injectPrerender", () => {
     expect(scripts(page)).toBe(scripts(shell));
   });
 
-  it("keeps the homepage's JSON-LD and fallback on /", () => {
-    const home = injectPrerender(shell, splitHead(markup), "/");
-    expect(home).toContain('"FAQPage"');
-    expect(home).toContain("<noscript>");
+  it("uses the page's own JSON-LD on / too, and adds the organization only once", () => {
+    const withOrg = markup.replace("</script>", "</script><script type=\"application/ld+json\">{\"@type\":\"Organization\"}</script>");
+    const home = injectPrerender(shell, splitHead(withOrg), "/");
+    expect(home).toContain('{"@type":"FAQPage"}');
+    expect(home).not.toContain("<noscript>");
+    expect(home.match(/"@type":\s*"Organization"/g)).toHaveLength(1);
+    expect(home).toContain('<link rel="canonical" href="https://axiomtraining.io/vs/fitbod"/>');
   });
 
   it("adds a canonical when the page set none", () => {
