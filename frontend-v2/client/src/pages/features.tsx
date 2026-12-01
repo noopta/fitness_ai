@@ -1504,7 +1504,7 @@ const LANDING_JSON_LD = [
       {
         "@type": "Question",
         "name": "How much does Axiom cost?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Axiom is free to download and use with a limited daily allowance of its AI features. Axiom Pro is $12.99 a month, month to month, and adds personalized programs, adaptive progression, the AI coach and full nutrition logging." }
+        "acceptedAnswer": { "@type": "Answer", "text": "Axiom is free to download and use with a limited daily allowance of its AI features. Axiom Pro is $12.99 a month, month to month, with the first month free for new subscribers, and adds personalized programs, adaptive progression, the AI coach and full nutrition logging." }
       },
       {
         "@type": "Question",

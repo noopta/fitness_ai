@@ -1,6 +1,6 @@
 # Axiom
 
-> Axiom (axiomtraining.io) is an iPhone app with an AI strength coach, Anakin, that builds your training program, logs your workouts and meals, and adapts both from what you log. Every change it suggests comes with the numbers behind it, and nothing changes until you confirm. Free to start; Axiom Pro is $12.99 a month. Android is coming soon.
+> Axiom (axiomtraining.io) is an iPhone app with an AI strength coach, Anakin, that builds your training program, logs your workouts and meals, and adapts both from what you log. Every change it suggests comes with the numbers behind it, and nothing changes until you confirm. Free to start; Axiom Pro is $12.99 a month after a free first month. Android is coming soon.
 
 Axiom is listed on the App Store as "Axiom: Adaptative Training" (https://apps.apple.com/app/id6761032954). It is not related to Axiom Space, Axiom (axiom.co) log management, or Axiom.ai browser automation.
 
@@ -24,7 +24,7 @@ Axiom is listed on the App Store as "Axiom: Adaptative Training" (https://apps.a
 ## Pricing
 
 - Free: $0, no card. Includes a limited daily allowance of the AI features (for example lift diagnostics and photo meal logging).
-- Pro: $12.99 a month, month to month, cancel anytime. Adds personalized programs, adaptive progression, the AI coach, photo and barcode meal logging, adaptive nutrition and unlimited diagnostics.
+- Pro: $12.99 a month, month to month, cancel anytime. New subscribers get the first month free. Adds personalized programs, adaptive progression, the AI coach, photo and barcode meal logging, adaptive nutrition and unlimited diagnostics.
 - Details: https://axiomtraining.io/pricing
 
 ## How Axiom compares
