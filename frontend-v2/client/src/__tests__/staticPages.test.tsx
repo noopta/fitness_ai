@@ -164,14 +164,16 @@ describe('renderShellPage (app routes such as /pricing, for crawlers)', () => {
     expect(html).not.toContain('<title>Axiom — AI Strength Coach');
   });
 
-  it('replaces the homepage fallback text with the page content and keeps the app scripts', () => {
-    const noscript = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
-    expect(noscript).toContain('<h1 id="axiom-pricing">Axiom pricing</h1>');
-    expect(noscript).toContain('<table>');
-    expect(noscript).not.toMatch(/bench press, squat, or deadlift is stuck/);
+  it('puts the page content in #root as served, drops the homepage fallback, keeps the app scripts', () => {
+    const root = html.slice(html.indexOf('<div id="root">'), html.indexOf('</main></div>'));
+    expect(root).toContain('<h1 id="axiom-pricing">Axiom pricing</h1>');
+    expect(root).toContain('<table>');
+    expect(html).not.toContain('<noscript>');
+    expect(html).not.toMatch(/bench press, squat, or deadlift is stuck/);
+    expect(html).not.toContain('"FAQPage"');
+    expect(html).toContain('"@type":"WebPage"');
     const scripts = (s: string) => (s.match(/<script[^>]*src="[^"]+"/g) ?? []).join('|');
     expect(scripts(html)).toBe(scripts(shell));
-    expect(html).toContain('<div id="root"></div>');
   });
 
   it('refuses a shell it cannot fill rather than shipping the homepage head', () => {

@@ -203,7 +203,12 @@ export function renderShellPage(shell: string, page: Page, site = SITE_URL): str
     [/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`],
     [/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${t}" />`],
     [/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${d}" />`],
-    [/<noscript>[\s\S]*?<\/noscript>/, `<noscript>\n<main style="font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main>\n</noscript>`],
+    // The page's text goes inside #root, in the HTML as served: crawlers and AI
+    // engines read it, and the app replaces it when it boots. The homepage's
+    // fallback text and FAQ JSON-LD don't describe this page, so they go.
+    [/<div id="root"><\/div>/, `<div id="root"><main style="font-family: Inter, system-ui, sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main></div>`],
+    [/<noscript>[\s\S]*?<\/noscript>\s*/, ''],
+    [/<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: meta.title, description: meta.description, url, publisher: { '@type': 'Organization', name: 'Axiom', url: site } })}</script>`],
   ];
   let out = shell;
   for (const [re, to] of swaps) {

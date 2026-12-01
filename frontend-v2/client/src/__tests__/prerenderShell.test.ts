@@ -1,0 +1,68 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { injectPrerender, splitHead, textOf } from "@/lib/prerenderShell";
+
+const shell = readFileSync(resolve(__dirname, "../../index.html"), "utf8");
+const body = `<main><h1>Axiom vs. Fitbod</h1><p>${"Fitbod generates workouts; Axiom diagnoses why a lift is stuck. ".repeat(6)}</p></main>`;
+// What react-helmet-async 3 + React 19 renderToString produce: head tags inline, first.
+const markup =
+  `<link rel="preload" as="image" href="/axiom-icon.png"/><title>Axiom vs. Fitbod | Axiom</title>` +
+  `<meta name="description" content="Which is better?"/><link rel="canonical" href="https://axiomtraining.io/vs/fitbod"/>` +
+  `<meta property="og:title" content="Axiom vs. Fitbod | Axiom"/>` +
+  body +
+  `<script type="application/ld+json">{"@type":"FAQPage"}</script>`;
+
+describe("splitHead", () => {
+  it("lifts title, meta, canonical and JSON-LD out of the markup and drops preload hints", () => {
+    const r = splitHead(markup);
+    expect(r.title).toBe("<title>Axiom vs. Fitbod | Axiom</title>");
+    expect(r.head).toContain('<meta name="description" content="Which is better?"/>');
+    expect(r.head).toContain('rel="canonical"');
+    expect(r.head).toContain('{"@type":"FAQPage"}');
+    expect(r.head).not.toContain("preload");
+    expect(r.html).toBe(body);
+  });
+});
+
+describe("injectPrerender", () => {
+  const page = injectPrerender(shell, splitHead(markup), "/vs/fitbod");
+
+  it("swaps the homepage head for the route's own", () => {
+    expect(page.match(/<title/g)).toHaveLength(1);
+    expect(page).toContain("<title>Axiom vs. Fitbod | Axiom</title>");
+    expect(page.match(/rel="canonical"/g)).toHaveLength(1);
+    expect(page).toContain('href="https://axiomtraining.io/vs/fitbod"');
+    expect(page).not.toContain("AI Strength Coach &amp; Lift Diagnostic Tool</title>");
+    expect(page.match(/<meta name="description"/g)).toHaveLength(1);
+  });
+
+  it("puts the rendered page in #root, drops the homepage fallback and FAQ, keeps the app scripts", () => {
+    expect(page).toContain(`<div id="root">${body}</div>`);
+    expect(page).not.toContain("<noscript>");
+    expect(page).not.toContain("Why is my bench press not improving?");
+    expect(page).toContain('"@type":"Organization"');
+    const scripts = (s: string) => (s.match(/<script[^>]*src="[^"]+"/g) ?? []).join("|");
+    expect(scripts(page)).toBe(scripts(shell));
+  });
+
+  it("keeps the homepage's JSON-LD and fallback on /", () => {
+    const home = injectPrerender(shell, splitHead(markup), "/");
+    expect(home).toContain('"FAQPage"');
+    expect(home).toContain("<noscript>");
+  });
+
+  it("adds a canonical when the page set none", () => {
+    const r = splitHead(markup.replace(/<link rel="canonical"[^>]*>/, ""));
+    expect(injectPrerender(shell, r, "/fix/squat-stuck")).toContain('<link rel="canonical" href="https://axiomtraining.io/fix/squat-stuck" />');
+  });
+
+  it("refuses pages with no title or almost no text, so a broken render keeps the plain shell", () => {
+    expect(() => injectPrerender(shell, { html: body, title: "", head: "" }, "/x")).toThrow(/no <title>/);
+    expect(() => injectPrerender(shell, { html: "<div>Loading</div>", title: "<title>T</title>", head: "" }, "/x")).toThrow(/characters of text/);
+  });
+
+  it("textOf ignores tags and scripts", () => {
+    expect(textOf("<p>Hi <b>there</b></p><script>var x</script>")).toBe("Hi there");
+  });
+});

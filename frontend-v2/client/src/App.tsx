@@ -384,3 +384,5 @@ function App() {
 }
 
 export default App;
+/** The route table alone, for build-time prerendering (script/prerender-routes.tsx). */
+export { Router as AppRoutes };
