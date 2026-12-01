@@ -25,6 +25,22 @@ export const LEARN_LINKS = [
   { href: '/blog/best-ai-strength-training-apps-2026', label: 'Best AI strength training apps (2026)', testId: 'link-footer-best-apps' },
 ] as const;
 
+/** Comparison and alternatives pages (AEO): linked from every page so crawlers and people find them. */
+export const COMPARE_LINKS = [
+  { href: '/vs/hevy', label: 'Axiom vs Hevy' },
+  { href: '/vs/strong', label: 'Axiom vs Strong' },
+  { href: '/vs/fitbod', label: 'Axiom vs Fitbod' },
+  { href: '/vs/myfitnesspal', label: 'Axiom vs MyFitnessPal' },
+  { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
+  { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },
+  { href: '/fitbod-alternatives', label: 'Fitbod alternatives' },
+  { href: '/hevy-alternatives', label: 'Hevy alternatives' },
+  { href: '/myfitnesspal-alternatives', label: 'MyFitnessPal alternatives' },
+  { href: '/juggernaut-ai-alternatives', label: 'JuggernautAI alternatives' },
+  { href: '/ai-fitness-app-prices-2026', label: 'AI fitness app prices (2026)' },
+  { href: '/workout-and-calorie-tracker-in-one-app', label: 'Workouts and calories in one app' },
+] as const;
+
 export function SiteFooter() {
   return (
     <footer className="border-t bg-background" data-testid="site-footer">
@@ -48,6 +64,12 @@ export function SiteFooter() {
           </a>
         </nav>
       </div>
+      <nav aria-label="Compare" className="container-tight flex flex-wrap gap-x-5 gap-y-2 pb-8 text-sm text-muted-foreground" data-testid="footer-compare">
+        <span className="font-medium text-foreground">Compare</span>
+        {COMPARE_LINKS.map((l) => (
+          <a key={l.href} href={l.href} className="hover:text-foreground">{l.label}</a>
+        ))}
+      </nav>
     </footer>
   );
 }

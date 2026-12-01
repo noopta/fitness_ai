@@ -4,8 +4,8 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, renderShellPage, SITE_URL } from '@/lib/staticPages';
-import { SiteFooter, LEARN_LINKS } from '@/components/landing/SiteFooter';
+import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, renderShellPage, SITE_URL, COMPARE } from '@/lib/staticPages';
+import { SiteFooter, LEARN_LINKS, COMPARE_LINKS } from '@/components/landing/SiteFooter';
 
 const PAGE = `---
 title: "Test \\"page\\" <b>"
@@ -144,6 +144,13 @@ describe('homepage links to the reference pages', () => {
       expect(a.tagName).toBe('A');
       expect(a.getAttribute('href')).toBe(l.href);
     }
+  });
+  it('every page links the comparison pages (app footer and static pages)', () => {
+    render(<SiteFooter />);
+    const nav = screen.getByTestId('footer-compare');
+    for (const l of COMPARE_LINKS) expect(nav.querySelector(`a[href="${l.href}"]`)).not.toBeNull();
+    const html = renderPage(parsePage('# Test page\n\nBody text.', 'test-page.md'));
+    for (const l of COMPARE) expect(html).toContain(`href="${l.href}"`);
   });
   it('the no-JavaScript homepage links them too', () => {
     const html = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
