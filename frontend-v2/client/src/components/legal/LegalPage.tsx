@@ -5,6 +5,8 @@
 // PLACEHOLDERS: values in [SQUARE BRACKETS] are facts the founder/counsel must
 // fill before publishing. They render visibly on purpose so nobody ships them
 // unnoticed.
+import { useLocation } from "wouter";
+import { SEO } from "@/components/SEO";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { Navbar } from "@/components/Navbar";
@@ -50,8 +52,10 @@ export function List({ children }: { children: ReactNode }) {
 }
 
 export function LegalPage({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+  const [path] = useLocation();
   return (
     <div className="page">
+      <SEO title={title} description={`${title} for Axiom, the AI strength training and nutrition coach app.`} canonical={path} />
       <Navbar variant="full" />
       <main className="container-tight py-12 sm:py-16">
         <div className="max-w-3xl mx-auto space-y-6 text-sm text-muted-foreground">

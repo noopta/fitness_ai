@@ -137,6 +137,7 @@ export const COMPARE: NavLink[] = [
   { href: '/vs/myfitnesspal', label: 'Axiom vs MyFitnessPal' },
   { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
   { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },
+  { href: '/vs/boostcamp', label: 'Axiom vs Boostcamp' },
   { href: '/ai-fitness-app-prices-2026', label: 'AI fitness app prices (2026)' },
 ];
 

@@ -1638,6 +1638,11 @@ const LANDING_JSON_LD = [
       },
       {
         "@type": "Question",
+        "name": "Is Axiom the same as Axiom Space, axiom.co or the Axiom Training gym app?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. Axiom (axiomtraining.io) is an AI strength training and nutrition coach app for iPhone. It isn't related to Axiom Space, axiom.co, axiom.ai or the separate Axiom Training gym client app on Google Play." }
+      },
+      {
+        "@type": "Question",
         "name": "Is Axiom on Android?",
         "acceptedAnswer": { "@type": "Answer", "text": "Axiom is on iPhone now. Android is coming soon." }
       },

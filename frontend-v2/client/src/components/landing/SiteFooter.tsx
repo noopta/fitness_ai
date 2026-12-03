@@ -33,6 +33,7 @@ export const COMPARE_LINKS = [
   { href: '/vs/myfitnesspal', label: 'Axiom vs MyFitnessPal' },
   { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
   { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },
+  { href: '/vs/boostcamp', label: 'Axiom vs Boostcamp' },
   { href: '/fitbod-alternatives', label: 'Fitbod alternatives' },
   { href: '/hevy-alternatives', label: 'Hevy alternatives' },
   { href: '/myfitnesspal-alternatives', label: 'MyFitnessPal alternatives' },
