@@ -1,0 +1,1591 @@
+{
+  "brand": "Axiom",
+  "summary": {
+    "answers": 23,
+    "brand_named": "0/23",
+    "own_site_cited": "0/23",
+    "named_first": "0/23",
+    "by_engine": {
+      "claude": {
+        "named": "0/23",
+        "own_site_cited": "0/23",
+        "recommended": "0/23"
+      }
+    },
+    "by_type": {
+      "alternatives": {
+        "named": "0/4",
+        "own_site_cited": "0/4",
+        "recommended": "0/4"
+      },
+      "best": {
+        "named": "0/5",
+        "own_site_cited": "0/5",
+        "recommended": "0/5"
+      },
+      "howto": {
+        "named": "0/4",
+        "own_site_cited": "0/4",
+        "recommended": "0/4"
+      },
+      "persona": {
+        "named": "0/4",
+        "own_site_cited": "0/4",
+        "recommended": "0/4"
+      },
+      "price": {
+        "named": "0/3",
+        "own_site_cited": "0/3",
+        "recommended": "0/3"
+      },
+      "vs": {
+        "named": "0/3",
+        "own_site_cited": "0/3",
+        "recommended": "0/3"
+      }
+    },
+    "by_words": {
+      "buyer": {
+        "named": "0/16",
+        "own_site_cited": "0/16",
+        "recommended": "0/16"
+      },
+      "category": {
+        "named": "0/7",
+        "own_site_cited": "0/7",
+        "recommended": "0/7"
+      }
+    },
+    "times_named_per_brand": {
+      "Hevy": 16,
+      "Fitbod": 11,
+      "Strong": 11,
+      "JuggernautAI": 9,
+      "Alpha Progression": 8,
+      "Boostcamp": 8,
+      "Jefit": 5,
+      "MyFitnessPal": 5,
+      "Caliber": 4,
+      "RP Hypertrophy": 4,
+      "StrongLifts 5x5": 3,
+      "MacroFactor": 3,
+      "Cronometer": 3,
+      "Cal AI": 3,
+      "Freeletics": 2,
+      "Liftosaur": 2,
+      "Planfit": 2,
+      "Nike Training Club": 2,
+      "ChatGPT": 2,
+      "Claude": 1
+    },
+    "top_cited_third_party_domains": [
+      [
+        "sensai.fit",
+        12
+      ],
+      [
+        "garagegymreviews.com",
+        8
+      ],
+      [
+        "barbend.com",
+        7
+      ],
+      [
+        "apps.apple.com",
+        5
+      ],
+      [
+        "peakbff.com",
+        4
+      ],
+      [
+        "ellim.app",
+        3
+      ],
+      [
+        "arvo.guru",
+        3
+      ],
+      [
+        "aitoolsbakery.com",
+        3
+      ],
+      [
+        "fortune.com",
+        2
+      ],
+      [
+        "getfitcraft.com",
+        2
+      ],
+      [
+        "setforset.com",
+        2
+      ],
+      [
+        "aifithub.io",
+        2
+      ],
+      [
+        "liftvault.com",
+        2
+      ],
+      [
+        "feastgood.com",
+        2
+      ],
+      [
+        "strongerbyscience.com",
+        2
+      ]
+    ],
+    "answers_naming_no_tracked_brand": [
+      "claude/p10",
+      "claude/p21",
+      "claude/p23"
+    ],
+    "recommended_names_matching_no_tracked_brand": {
+      "WHOOP": 1,
+      "Oura Advisor": 1,
+      "Google Health Coach": 1,
+      "Zing": 1,
+      "StrengthLog": 1,
+      "Apple Watch Readiness": 1,
+      "Athlytic": 1,
+      "Gentler Streak": 1,
+      "Training Today": 1,
+      "Athletica": 1,
+      "Dr. Muscle": 1,
+      "MyNetDiary": 1,
+      "FatSecret": 1,
+      "Lose It": 1,
+      "Stronger by Science": 1,
+      "SnapCalorie": 1,
+      "IntakeAI": 1,
+      "PlateLens": 1
+    },
+    "recommended_lists_filled": "23/23",
+    "brand_recommended": "0/23",
+    "brand_mentioned_not_recommended": "0/23",
+    "brand_recommended_first": "0/23",
+    "brand_positions_when_recommended": [],
+    "share_of_voice": {
+      "Hevy": "11.7%",
+      "JuggernautAI": "8.5%",
+      "Boostcamp": "8.5%",
+      "Fitbod": "7.4%",
+      "Alpha Progression": "4.3%",
+      "Strong": "4.3%",
+      "MyFitnessPal": "4.3%",
+      "MacroFactor": "3.2%",
+      "Cronometer": "3.2%",
+      "Caliber": "3.2%",
+      "Cal AI": "3.2%",
+      "Freeletics": "2.1%",
+      "Jefit": "2.1%",
+      "RP Hypertrophy": "2.1%",
+      "StrongLifts 5x5": "2.1%",
+      "Liftosaur": "2.1%",
+      "Planfit": "2.1%",
+      "Nike Training Club": "2.1%",
+      "ChatGPT": "2.1%",
+      "Claude": "2.1%",
+      "WHOOP": "1.1%",
+      "Oura Advisor": "1.1%",
+      "Google Health Coach": "1.1%",
+      "Zing": "1.1%",
+      "StrengthLog": "1.1%",
+      "Apple Watch Readiness": "1.1%",
+      "Athlytic": "1.1%",
+      "Gentler Streak": "1.1%",
+      "Training Today": "1.1%",
+      "Athletica": "1.1%",
+      "Dr. Muscle": "1.1%",
+      "MyNetDiary": "1.1%",
+      "FatSecret": "1.1%",
+      "Lose It": "1.1%",
+      "Stronger by Science": "1.1%",
+      "SnapCalorie": "1.1%",
+      "IntakeAI": "1.1%",
+      "PlateLens": "1.1%"
+    },
+    "recommended_no_vendor": [
+      "claude/p21",
+      "claude/p22",
+      "claude/p23"
+    ],
+    "skipped_files": []
+  },
+  "answers": [
+    {
+      "engine": "claude",
+      "id": "b01",
+      "prompt": "what is Axiom the AI strength training app (axiomtraining.io)",
+      "type": "branded",
+      "words": "",
+      "named_in_order": [
+        "Axiom"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "apps.apple.com",
+        "axiomtraining.io"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/gb/app/axiom-ai-personal-trainer/id6761032954",
+        "https://axiomtraining.io/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [
+        "- **AI coach (\"Anakin\")** \u2014 chat-based coaching that draws on your full training history, strength profile, wellness log"
+      ],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b02",
+      "prompt": "how much does the Axiom training app cost",
+      "type": "branded",
+      "words": "",
+      "named_in_order": [
+        "Axiom"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/axiom-ai-personal-trainer/id6761032954"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b03",
+      "prompt": "does Axiom training app log meals from a photo",
+      "type": "branded",
+      "words": "",
+      "named_in_order": [
+        "Axiom"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com",
+        "atomfitnessapp.com",
+        "axiom.ai",
+        "fitia.app",
+        "maxiom.io",
+        "play.google.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/gb/app/axiom-ai-personal-trainer/id6761032954",
+        "https://apps.apple.com/om/app/axiom-adaptative-training/id6761032954",
+        "https://axiom.ai/privacy-and-security/",
+        "https://fitia.app/",
+        "https://play.google.com/store/apps/details?id=com.athleanx.nutrition&hl=en_US",
+        "https://play.google.com/store/apps/details?id=com.trainerize.axiomtraining",
+        "https://www.atomfitnessapp.com/",
+        "https://www.maxiom.io/blogs/ai-meal-logging"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [
+        "If you mean \"feed it an image and it logs the meal,\" Axiom does that for food-delivery receipts/orders.",
+        "One caution: there are several unrelated apps named \"Axiom\" in fitness \u2014 *Axiom Training* and *Axiom Fitness by VillaSpo",
+        "One caution: there are several unrelated apps named \"Axiom\" in fitness \u2014 *Axiom Training* and *Axiom Fitness by VillaSpo",
+        "One caution: there are several unrelated apps named \"Axiom\" in fitness \u2014 *Axiom Training* and *Axiom Fitness by VillaSpo",
+        "One caution: there are several unrelated apps named \"Axiom\" in fitness \u2014 *Axiom Training* and *Axiom Fitness by VillaSpo",
+        "- [axiom.ai Privacy and security](                                      )",
+        "One caution: there are several unrelated apps named \"Axiom\" in fitness \u2014 *Axiom Training* and *Axiom Fitness by VillaSpo"
+      ],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b04",
+      "prompt": "Axiom training app vs Fitbod",
+      "type": "branded",
+      "words": "",
+      "named_in_order": [
+        "Axiom",
+        "Fitbod"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com",
+        "fitbod.me",
+        "garagegymreviews.com",
+        "peakbff.com",
+        "sensai.fit",
+        "strongermobileapp.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/om/app/axiom-ai-personal-trainer/id6761032954",
+        "https://apps.apple.com/us/app/fitbod-gym-fitness-planner/id1041517543",
+        "https://fitbod.me/faqs/",
+        "https://www.garagegymreviews.com/fitbod-review",
+        "https://www.peakbff.com/learn/fitbod-pricing",
+        "https://www.sensai.fit/blog/fitbod-review-2026",
+        "https://www.strongermobileapp.com/compare/fitbod"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b05",
+      "prompt": "is Axiom training app good for breaking a strength plateau",
+      "type": "branded",
+      "words": "",
+      "named_in_order": [
+        "Axiom"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "apps.apple.com",
+        "axiomtraining.io",
+        "link.springer.com",
+        "pmc.ncbi.nlm.nih.gov",
+        "robbwolf.com",
+        "thibarmy.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/axiom-ai-personal-trainer/id6761032954",
+        "https://axiomtraining.io/",
+        "https://link.springer.com/article/10.1007/s40279-016-0615-9",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC5357260",
+        "https://robbwolf.com/2016/05/11/assessing-weaknesses-in-your-lifts/",
+        "https://thibarmy.com/sticking-point-therapy-how-to-blast-through-your-weakest-link/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "p01",
+      "prompt": "best ai personal trainer app",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Fitbod",
+        "Alpha Progression",
+        "JuggernautAI",
+        "Freeletics",
+        "Caliber"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "ellim.app",
+        "fitnessdrum.com",
+        "jefit.com",
+        "ness-health.com",
+        "sensai.fit",
+        "techshark.io"
+      ],
+      "cited_urls": [
+        "https://fitnessdrum.com/alpha-progression-app-review/",
+        "https://fitnessdrum.com/best-weightlifting-apps/",
+        "https://fitnessdrum.com/fitbod-review/",
+        "https://ness-health.com/blog/ai-health-coaches-compared",
+        "https://techshark.io/blog/best-ai-fitness-tools-apps/",
+        "https://www.ellim.app/blog/fitness/best-ai-workout-apps",
+        "https://www.jefit.com/blog/7-best-ai-powered-progressive-overload-workout-trackers-of-2026-for-automated-strength-and-muscle-gains",
+        "https://www.sensai.fit/blog/best-ai-personal-trainer-apps-2026",
+        "https://www.sensai.fit/blog/best-ai-workout-app",
+        "https://www.sensai.fit/blog/google-health-premium-fitbit-ai-coach-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Fitbod",
+        "Alpha Progression",
+        "JuggernautAI",
+        "Freeletics",
+        "WHOOP",
+        "Oura Advisor",
+        "Google Health Coach",
+        "Zing"
+      ],
+      "recommended_as_matched": [
+        "Fitbod",
+        "Alpha Progression",
+        "JuggernautAI",
+        "Freeletics",
+        "WHOOP",
+        "Oura Advisor",
+        "Google Health Coach",
+        "Zing"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p02",
+      "prompt": "best workout tracking app for lifting weights",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Hevy",
+        "Strong",
+        "Boostcamp",
+        "Fitbod",
+        "Jefit"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com",
+        "barbend.com",
+        "cdn.jefit.com",
+        "corahealth.app",
+        "fortune.com",
+        "getfitcraft.com",
+        "griptapp.com",
+        "sensai.fit"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/boostcamp-gym-workout-fitness/id1529354455",
+        "https://barbend.com/best-weightlifting-apps/",
+        "https://cdn.jefit.com/blog/best-workout-tracker-apps-for-bodybuilding-in-2026-top-7-picks",
+        "https://fortune.com/article/best-weightlifting-apps/",
+        "https://getfitcraft.com/compare/best-fitness-apps-reddit",
+        "https://griptapp.com/compare/hevy-review",
+        "https://www.corahealth.app/blog/best-workout-tracker-reddit",
+        "https://www.sensai.fit/blog/strong-app-review-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Hevy",
+        "Strong",
+        "Boostcamp",
+        "Fitbod",
+        "Jefit"
+      ],
+      "recommended_as_matched": [
+        "Hevy",
+        "Strong",
+        "Boostcamp",
+        "Fitbod",
+        "Jefit"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p03",
+      "prompt": "best app for strength training programs",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "Boostcamp",
+        "JuggernautAI",
+        "RP Hypertrophy",
+        "Hevy",
+        "Strong",
+        "StrongLifts 5x5",
+        "Fitbod",
+        "Alpha Progression",
+        "Jefit"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aegirlab.com",
+        "alphaprogression.com",
+        "arvo.guru",
+        "barbend.com",
+        "boostcamp.app",
+        "garagegymreviews.com",
+        "ironledger.app"
+      ],
+      "cited_urls": [
+        "https://alphaprogression.com/en/blog/best-strength-training-apps",
+        "https://arvo.guru/vs/juggernaut-ai",
+        "https://barbend.com/boostcamp-review/",
+        "https://www.aegirlab.com/best-powerlifting-app.html",
+        "https://www.boostcamp.app/is-boostcamp-free",
+        "https://www.garagegymreviews.com/best-weightlifting-app",
+        "https://www.garagegymreviews.com/best-workout-apps",
+        "https://www.garagegymreviews.com/juggernautai-review",
+        "https://www.ironledger.app/blog/best-weight-lifting-apps"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Boostcamp",
+        "JuggernautAI",
+        "RP Hypertrophy",
+        "Hevy",
+        "Strong",
+        "StrongLifts 5x5",
+        "Fitbod"
+      ],
+      "recommended_as_matched": [
+        "Boostcamp",
+        "JuggernautAI",
+        "RP Hypertrophy",
+        "Hevy",
+        "Strong",
+        "StrongLifts 5x5",
+        "Fitbod"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p04",
+      "prompt": "my bench has been stuck at the same weight for months, is there an app that tells me what to change",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Boostcamp",
+        "JuggernautAI",
+        "Hevy",
+        "Strong",
+        "RP Hypertrophy",
+        "Alpha Progression"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com",
+        "barbend.com",
+        "boostcamp.app",
+        "garagegymreviews.com",
+        "sensai.fit",
+        "setforset.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/juggernautai/id1515756471",
+        "https://barbend.com/best-weightlifting-apps/",
+        "https://www.boostcamp.app/powerlifting",
+        "https://www.garagegymreviews.com/boostcamp-review",
+        "https://www.garagegymreviews.com/juggernautai-review",
+        "https://www.sensai.fit/blog/hevy-vs-strong-2026",
+        "https://www.sensai.fit/blog/juggernaut-ai-vs-rp-hypertrophy-vs-alpha-progression-2026",
+        "https://www.setforset.com/blogs/news/autoregulation-tools-for-strength-training"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Boostcamp",
+        "JuggernautAI",
+        "Hevy"
+      ],
+      "recommended_as_matched": [
+        "Boostcamp",
+        "JuggernautAI",
+        "Hevy"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p06",
+      "prompt": "is there one app that does my workouts and my calories so i dont need two apps",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "MyFitnessPal",
+        "MacroFactor",
+        "Cronometer",
+        "Hevy"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aifithub.io",
+        "clinicalnutritionreport.com",
+        "egoapp.fit",
+        "garagegymreviews.com",
+        "macrolog.co",
+        "peakbff.com",
+        "welling.ai"
+      ],
+      "cited_urls": [
+        "https://aifithub.io/articles/best-macro-tracking-apps-macrofactor-vs-cronometer-vs-myfitnesspal-2026/",
+        "https://clinicalnutritionreport.com/rankings/best-calorie-counter-apps-2026/",
+        "https://egoapp.fit/track-calories-and-workouts-together/",
+        "https://macrolog.co/compare/macrofactor-vs-myfitnesspal",
+        "https://www.garagegymreviews.com/best-calorie-counter-apps",
+        "https://www.peakbff.com/blog/en/macrofactor-workouts-vs-hevy",
+        "https://www.welling.ai/articles/best-calorie-tracking-apps-gym-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "MyFitnessPal",
+        "MacroFactor",
+        "Hevy",
+        "Cronometer"
+      ],
+      "recommended_as_matched": [
+        "MyFitnessPal",
+        "MacroFactor",
+        "Hevy",
+        "Cronometer"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p07",
+      "prompt": "best app for a beginner who has no idea what to do at the gym",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [
+        "Fitbod",
+        "Caliber",
+        "StrongLifts 5x5",
+        "Hevy",
+        "Alpha Progression"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "alphaprogression.com",
+        "barbend.com",
+        "fortune.com",
+        "garagegymreviews.com",
+        "sensai.fit"
+      ],
+      "cited_urls": [
+        "https://alphaprogression.com/en/blog/best-beginner-strength-training-apps",
+        "https://barbend.com/best-workout-apps/",
+        "https://fortune.com/article/best-weightlifting-apps/",
+        "https://www.garagegymreviews.com/best-weightlifting-app",
+        "https://www.garagegymreviews.com/best-workout-app-for-beginners",
+        "https://www.sensai.fit/blog/hevy-vs-caliber-2026",
+        "https://www.sensai.fit/blog/hevy-vs-fitbod-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Fitbod",
+        "Caliber",
+        "StrongLifts 5x5"
+      ],
+      "recommended_as_matched": [
+        "Fitbod",
+        "Caliber",
+        "StrongLifts 5x5"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p08",
+      "prompt": "best powerlifting program app for an intermediate lifter",
+      "type": "persona",
+      "words": "category",
+      "named_in_order": [
+        "JuggernautAI",
+        "Boostcamp",
+        "Hevy",
+        "Strong"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com",
+        "arvo.guru",
+        "barbend.com",
+        "boostcamp.app",
+        "garagegymreviews.com",
+        "liftvault.com",
+        "powerliftingtechnique.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/boostcamp-gym-workout-fitness/id1529354455",
+        "https://arvo.guru/vs/juggernaut-ai",
+        "https://barbend.com/best-weightlifting-apps/",
+        "https://liftvault.com/programs/powerlifting/",
+        "https://powerliftingtechnique.com/best-powerlifting-program/",
+        "https://www.boostcamp.app/best/powerlifting",
+        "https://www.boostcamp.app/vs/juggernautai",
+        "https://www.garagegymreviews.com/juggernautai-review"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "JuggernautAI",
+        "Boostcamp",
+        "StrengthLog"
+      ],
+      "recommended_as_matched": [
+        "JuggernautAI",
+        "Boostcamp",
+        "StrengthLog"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p09",
+      "prompt": "app to track macros and lifting together while cutting",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [
+        "MacroFactor",
+        "Hevy",
+        "Cronometer",
+        "MyFitnessPal"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aifithub.io",
+        "arrowfitnessapp.com",
+        "feastgood.com",
+        "garagegymreviews.com",
+        "ghostfit.ai",
+        "macrofactor.com",
+        "markets.financialcontent.com",
+        "nutrola.app"
+      ],
+      "cited_urls": [
+        "https://aifithub.io/articles/best-macro-tracking-apps-macrofactor-vs-cronometer-vs-myfitnesspal-2026/",
+        "https://feastgood.com/macrofactor-nutrition-workouts-review/",
+        "https://ghostfit.ai/blog/app-comparisons/hevy-workout-tracker-2026-is-hevy-free-is-pro-worth-it",
+        "https://macrofactor.com/workouts/price/",
+        "https://markets.financialcontent.com/stocks/article/bizwire-2025-10-27-ladder-launches-nutrition-expanding-the-1-strength-training-app-into-an-all-in-one-destination-for-strength-and-smart-fueling",
+        "https://nutrola.app/en/blog/myfitnesspal-vs-cronometer-vs-macrofactor-2026",
+        "https://www.arrowfitnessapp.com/journal/one-app-for-workouts-and-macros",
+        "https://www.garagegymreviews.com/ladder-app-review"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "MacroFactor",
+        "Hevy",
+        "Cronometer",
+        "MyFitnessPal"
+      ],
+      "recommended_as_matched": [
+        "MacroFactor",
+        "Hevy",
+        "Cronometer",
+        "MyFitnessPal"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p10",
+      "prompt": "workout app that works with apple watch and adjusts to my sleep and recovery",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apple.com",
+        "apps.apple.com",
+        "dcrainmaker.com",
+        "ibikerun.substack.com",
+        "justuseapp.com",
+        "macstories.net",
+        "projectsummit.app",
+        "sensai.fit",
+        "support.apple.com",
+        "techradar.com",
+        "trainerroad.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/athlytic-ai-fitness-coach/id1543571755",
+        "https://ibikerun.substack.com/p/athlytic-app-review-iosapple-watch",
+        "https://justuseapp.com/en/app/1543571755/athlytic-ai-fitness-coach/reviews",
+        "https://projectsummit.app/compare/adaptive-cycling-training-apps",
+        "https://support.apple.com/guide/watch/readiness-flx4gnzby346/watchos",
+        "https://www.apple.com/newsroom/2024/06/watchos-11-brings-powerful-health-and-fitness-insights/",
+        "https://www.dcrainmaker.com/2024/06/apples-new-watchos-11-trainining-load-turn-by-turn-trail-routes-and-more.html",
+        "https://www.macstories.net/stories/watchos-11-the-macstories-review/3/",
+        "https://www.sensai.fit/blog/best-ai-marathon-training-apps-2026",
+        "https://www.techradar.com/computing/websites-apps/this-app-turns-my-apple-watch-into-a-whoop-band",
+        "https://www.trainerroad.com/forum/t/another-ai-training-app-athletica-ai/82882"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [
+        "Apple Watch Readiness",
+        "Athlytic",
+        "Gentler Streak",
+        "Training Today",
+        "Athletica"
+      ],
+      "recommended_as_matched": [
+        "Apple Watch Readiness",
+        "Athlytic",
+        "Gentler Streak",
+        "Training Today",
+        "Athletica"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p11",
+      "prompt": "alternatives to Fitbod",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Fitbod",
+        "Alpha Progression",
+        "Freeletics",
+        "Boostcamp",
+        "JuggernautAI",
+        "Hevy",
+        "Strong",
+        "Jefit"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "alphaprogression.com",
+        "alternativeto.net",
+        "gainslog.com",
+        "getfitcraft.com",
+        "gymnoteplus.com",
+        "jefit.com",
+        "sensai.fit",
+        "thebean.ai"
+      ],
+      "cited_urls": [
+        "https://alphaprogression.com/en/blog/best-ai-strength-training-apps",
+        "https://alternativeto.net/software/fitbod/",
+        "https://getfitcraft.com/compare/best-fitness-apps-reddit",
+        "https://thebean.ai/blog/best-fitbod-alternatives",
+        "https://www.gainslog.com/en/articles/fitbod-alternatives",
+        "https://www.gymnoteplus.com/blog/fitbod-alternatives",
+        "https://www.jefit.com/blog/7-best-ai-powered-progressive-overload-workout-trackers-of-2026-for-automated-strength-and-muscle-gains",
+        "https://www.sensai.fit/blog/best-fitbod-alternatives-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Alpha Progression",
+        "Dr. Muscle",
+        "Freeletics",
+        "Boostcamp",
+        "JuggernautAI",
+        "Hevy",
+        "Strong"
+      ],
+      "recommended_as_matched": [
+        "Alpha Progression",
+        "Dr. Muscle",
+        "Freeletics",
+        "Boostcamp",
+        "JuggernautAI",
+        "Hevy",
+        "Strong"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p12",
+      "prompt": "apps like Hevy but with ai coaching",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Hevy",
+        "Fitbod",
+        "Alpha Progression",
+        "Strong",
+        "Jefit",
+        "JuggernautAI",
+        "RP Hypertrophy",
+        "Boostcamp"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "alphaprogression.com",
+        "athletedata.health",
+        "ellim.app",
+        "hevyapp.com",
+        "jefit.com",
+        "sensai.fit",
+        "trainera.fit",
+        "unite.ai"
+      ],
+      "cited_urls": [
+        "https://alphaprogression.com/en/blog/best-ai-strength-training-apps",
+        "https://trainera.fit/blogs/fitbod-pricing",
+        "https://www.athletedata.health/guides/hevy-ai-coach",
+        "https://www.ellim.app/blog/fitness/best-ai-workout-apps",
+        "https://www.hevyapp.com/features/strength-coach/",
+        "https://www.jefit.com/blog/7-best-ai-powered-progressive-overload-workout-trackers-of-2026-for-automated-strength-and-muscle-gains",
+        "https://www.sensai.fit/blog/juggernaut-ai-vs-rp-hypertrophy-vs-alpha-progression-2026",
+        "https://www.unite.ai/best-ai-workout-tools/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Fitbod",
+        "Alpha Progression",
+        "Jefit",
+        "JuggernautAI",
+        "RP Hypertrophy",
+        "Boostcamp"
+      ],
+      "recommended_as_matched": [
+        "Fitbod",
+        "Alpha Progression",
+        "Jefit",
+        "JuggernautAI",
+        "RP Hypertrophy",
+        "Boostcamp"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p13",
+      "prompt": "MyFitnessPal alternative that is less tedious to log food",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "MacroFactor",
+        "Cal AI",
+        "MyFitnessPal",
+        "Cronometer",
+        "Strong"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "amyfoodjournal.com",
+        "calorie-counters.com",
+        "feastgood.com",
+        "macrofactor.com",
+        "news.myfitnesspal.com",
+        "techcrunch.com"
+      ],
+      "cited_urls": [
+        "https://feastgood.com/macrofactor-nutrition-workouts-review/",
+        "https://macrofactor.com/ai-food-logging/",
+        "https://macrofactor.com/macrofactor-vs-cal-ai/",
+        "https://macrofactor.com/macrofactor-vs-myfitnesspal/",
+        "https://macrofactor.com/mm-may-2026/",
+        "https://news.myfitnesspal.com/myfitnesspal-expands-its-position-as-the-leading-player-in-digital-nutrition-tracking-with-cal-ai-acquisition/",
+        "https://techcrunch.com/2026/03/02/myfitnesspal-has-acquired-cal-ai-the-viral-calorie-app-built-by-teens/",
+        "https://www.amyfoodjournal.com/blog/macrofactor-review",
+        "https://www.calorie-counters.com/best-ai-calorie-tracker-apps/",
+        "https://www.calorie-counters.com/best-myfitnesspal-alternatives/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "MacroFactor",
+        "Cal AI",
+        "Cronometer",
+        "MyNetDiary",
+        "FatSecret",
+        "Lose It"
+      ],
+      "recommended_as_matched": [
+        "MacroFactor",
+        "Cal AI",
+        "Cronometer",
+        "MyNetDiary",
+        "FatSecret",
+        "Lose It"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p14",
+      "prompt": "JuggernautAI alternatives that are cheaper",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "JuggernautAI",
+        "Boostcamp",
+        "Liftosaur",
+        "Hevy",
+        "Alpha Progression",
+        "Fitbod",
+        "RP Hypertrophy"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "alphaprogression.com",
+        "boostcamp.app",
+        "calgarybarbell.com",
+        "garagegymreviews.com",
+        "juggernautai.app",
+        "liftosaur.com",
+        "liftvault.com",
+        "peakbff.com",
+        "rpstrength.com",
+        "strongerbyscience.com"
+      ],
+      "cited_urls": [
+        "https://alphaprogression.com/en/pricing",
+        "https://liftvault.com/programs/strength/stronger-by-science-sbs-program-bundle-by-greg-nuckols/",
+        "https://rpstrength.com/pages/hypertrophy-app",
+        "https://www.boostcamp.app/is-boostcamp-free",
+        "https://www.boostcamp.app/powerlifting",
+        "https://www.calgarybarbell.com/16-week-program",
+        "https://www.garagegymreviews.com/juggernautai-review",
+        "https://www.juggernautai.app/pricing",
+        "https://www.liftosaur.com/",
+        "https://www.peakbff.com/learn/fitbod-pricing",
+        "https://www.strongerbyscience.com/program-bundle/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Stronger by Science",
+        "Boostcamp",
+        "Liftosaur",
+        "Hevy",
+        "Alpha Progression"
+      ],
+      "recommended_as_matched": [
+        "Stronger by Science",
+        "Boostcamp",
+        "Liftosaur",
+        "Hevy",
+        "Alpha Progression"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p15",
+      "prompt": "Hevy vs Strong which is better for progressive overload",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Hevy",
+        "Strong"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aitoolsbakery.com",
+        "hevyapp.com",
+        "mesostrength.com",
+        "pocket-fit.app",
+        "push-pull.app",
+        "repreturn.com",
+        "sensai.fit",
+        "wellness.alibaba.com"
+      ],
+      "cited_urls": [
+        "https://aitoolsbakery.com/blog/hevy-vs-strong-app/",
+        "https://mesostrength.com/blog/best-apps-progressive-overload-training",
+        "https://push-pull.app/blog/push-pull-vs-strong",
+        "https://repreturn.com/hevy-app-review/",
+        "https://repreturn.com/strong-app-review/",
+        "https://wellness.alibaba.com/fitlife/does-hevy-support-progressive-overload-",
+        "https://www.hevyapp.com/compare/strong/",
+        "https://www.pocket-fit.app/blog/progressive-overload-app-strong-hevy-fitbod-pocket-fit",
+        "https://www.sensai.fit/blog/hevy-review-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Hevy",
+        "Strong"
+      ],
+      "recommended_as_matched": [
+        "Hevy",
+        "Strong"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p16",
+      "prompt": "Fitbod vs JuggernautAI for getting stronger",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "JuggernautAI",
+        "Fitbod",
+        "Hevy",
+        "Jefit"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aitoolsbakery.com",
+        "garagegymexperiment.com",
+        "garagegymreviews.com",
+        "gymgod.app",
+        "healthynexercise.com",
+        "jefit.com",
+        "mesostrength.com",
+        "peakbff.com",
+        "sensai.fit"
+      ],
+      "cited_urls": [
+        "https://aitoolsbakery.com/blog/juggernautai-review/",
+        "https://garagegymexperiment.com/2022/04/24/juggernaut-ai-review-from-non-powerlifters/",
+        "https://gymgod.app/blog/fitbod-review",
+        "https://healthynexercise.com/ai-workouts/juggernautai-review/",
+        "https://mesostrength.com/blog/juggernautai-alternatives",
+        "https://www.garagegymreviews.com/fitbod-review",
+        "https://www.garagegymreviews.com/juggernautai-review",
+        "https://www.jefit.com/blog/7-best-ai-powered-progressive-overload-workout-trackers-of-2026-for-automated-strength-and-muscle-gains",
+        "https://www.peakbff.com/learn/fitbod-pricing",
+        "https://www.sensai.fit/blog/fitbod-review-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "JuggernautAI",
+        "Fitbod"
+      ],
+      "recommended_as_matched": [
+        "JuggernautAI",
+        "Fitbod"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p17",
+      "prompt": "Cal AI vs MyFitnessPal for someone who also lifts",
+      "type": "vs",
+      "words": "buyer",
+      "named_in_order": [
+        "MyFitnessPal",
+        "Cal AI",
+        "Hevy",
+        "Strong"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apps.apple.com",
+        "globenewswire.com",
+        "healio.com",
+        "help.hevyapp.com",
+        "medicalxpress.com",
+        "myfitnesspal.com",
+        "support.myfitnesspal.com",
+        "thenextweb.com",
+        "usnews.com"
+      ],
+      "cited_urls": [
+        "https://apps.apple.com/us/app/cal-ai-calorie-tracker/id6480417616",
+        "https://help.hevyapp.com/hc/en-us/articles/34895971528727-How-to-Connect-to-MyFitnessPal-Apple-Health-Health-Connect",
+        "https://medicalxpress.com/news/2026-07-photo-based-calorie-tracking-apps.html",
+        "https://support.myfitnesspal.com/hc/en-us/articles/360032274232-What-kind-of-products-and-apps-work-with-MyFitnessPal",
+        "https://thenextweb.com/news/myfitnesspal-acquires-cal-ai-the-viral-calorie-tracking-app-built-by-teens",
+        "https://www.globenewswire.com/news-release/2026/03/02/3247439/0/en/MyFitnessPal-Acquires-Cal-AI-Expanding-on-its-Position-as-the-Leading-Player-in-Digital-Nutrition-Tracking.html",
+        "https://www.healio.com/news/primary-care/20260804/ai-photobased-calorietracking-tools-underestimate-them-by-33",
+        "https://www.myfitnesspal.com/premium",
+        "https://www.usnews.com/news/health-news/articles/2026-07-27/how-accurate-are-photo-based-calorie-apps-4-are-put-to-the-test"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "MyFitnessPal",
+        "Cal AI"
+      ],
+      "recommended_as_matched": [
+        "MyFitnessPal",
+        "Cal AI"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p18",
+      "prompt": "cheapest ai workout coach app",
+      "type": "price",
+      "words": "buyer",
+      "named_in_order": [
+        "Planfit",
+        "Nike Training Club",
+        "Boostcamp",
+        "Caliber",
+        "Hevy",
+        "Fitbod",
+        "ChatGPT",
+        "Claude"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "arvo.guru",
+        "barbend.com",
+        "boostcamp.app",
+        "digitalhealth.folio3.com",
+        "ellim.app",
+        "fitloop.app",
+        "fitnessaitrends.com",
+        "hyperbody.fit",
+        "loadmuscle.com",
+        "sensai.fit"
+      ],
+      "cited_urls": [
+        "https://arvo.guru/best-ai-workout-apps",
+        "https://barbend.com/boostcamp-review/",
+        "https://digitalhealth.folio3.com/blog/best-ai-fitness-apps-free-and-paid/",
+        "https://fitloop.app/compare/best-ai-workout-apps",
+        "https://fitnessaitrends.com/blog/is-fitbod-still-worth-it-2026/",
+        "https://hyperbody.fit/blog/best-ai-fitness-apps-2026",
+        "https://loadmuscle.com/blog/best-ai-workout-apps-2026",
+        "https://www.boostcamp.app/is-boostcamp-free",
+        "https://www.boostcamp.app/pro",
+        "https://www.ellim.app/blog/fitness/best-ai-workout-apps",
+        "https://www.sensai.fit/blog/best-ai-personal-trainer-apps-2026",
+        "https://www.sensai.fit/blog/fitness-app-pricing-free-tier-comparison",
+        "https://www.sensai.fit/blog/hevy-vs-fitbod-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Planfit",
+        "Nike Training Club",
+        "Boostcamp",
+        "Caliber",
+        "Hevy",
+        "ChatGPT",
+        "Claude"
+      ],
+      "recommended_as_matched": [
+        "Planfit",
+        "Nike Training Club",
+        "Boostcamp",
+        "Caliber",
+        "Hevy",
+        "ChatGPT",
+        "Claude"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p19",
+      "prompt": "is paying for an ai fitness app worth it or should i just use a free tracker",
+      "type": "price",
+      "words": "buyer",
+      "named_in_order": [
+        "Hevy",
+        "Strong",
+        "Fitbod",
+        "JuggernautAI"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "fitnessaitrends.com",
+        "gainframe.app",
+        "nutrimacro.ie",
+        "sensai.fit",
+        "setforset.com"
+      ],
+      "cited_urls": [
+        "https://fitnessaitrends.com/blog/best-ai-personal-trainer-apps-2026/",
+        "https://gainframe.app/blog/hevy-vs-strong/",
+        "https://nutrimacro.ie/blog/best-free-workout-tracker-app",
+        "https://www.sensai.fit/blog/best-ai-workout-app",
+        "https://www.sensai.fit/blog/fitbod-review-2026",
+        "https://www.setforset.com/blogs/news/do-ai-fitness-apps-really-work"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Hevy",
+        "Fitbod",
+        "JuggernautAI"
+      ],
+      "recommended_as_matched": [
+        "Hevy",
+        "Fitbod",
+        "JuggernautAI"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p20",
+      "prompt": "best free strength training app with ai",
+      "type": "price",
+      "words": "category",
+      "named_in_order": [
+        "Alpha Progression",
+        "Planfit",
+        "Fitbod",
+        "Liftosaur",
+        "Caliber",
+        "Nike Training Club",
+        "StrongLifts 5x5",
+        "Hevy"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aitoolsbakery.com",
+        "alphaprogression.com",
+        "digitalhealth.folio3.com",
+        "liftosaur.com",
+        "loadmuscle.com",
+        "peakbff.com",
+        "planfit.ai",
+        "sensai.fit"
+      ],
+      "cited_urls": [
+        "https://aitoolsbakery.com/blog/alpha-progression-review/",
+        "https://aitoolsbakery.com/blog/best-free-workout-apps/",
+        "https://alphaprogression.com/en",
+        "https://alphaprogression.com/en/blog/best-ai-strength-training-apps",
+        "https://digitalhealth.folio3.com/blog/best-ai-fitness-apps-free-and-paid/",
+        "https://loadmuscle.com/blog/best-ai-workout-apps-2026",
+        "https://www.liftosaur.com/",
+        "https://www.peakbff.com/learn/fitbod-pricing",
+        "https://www.planfit.ai/",
+        "https://www.sensai.fit/blog/fitbod-review-2026"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Planfit",
+        "Liftosaur",
+        "Caliber",
+        "Nike Training Club",
+        "Hevy"
+      ],
+      "recommended_as_matched": [
+        "Planfit",
+        "Liftosaur",
+        "Caliber",
+        "Nike Training Club",
+        "Hevy"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p21",
+      "prompt": "how do i break a squat plateau",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "barbend.com",
+        "brandonsmitley.com",
+        "coachmarkcarroll.com",
+        "effectivefitness.org",
+        "just12reps.com",
+        "thestrengthagenda.com",
+        "yourstrengthguide.com"
+      ],
+      "cited_urls": [
+        "https://barbend.com/squat-plateau/",
+        "https://coachmarkcarroll.com/10-tips-to-break-through-a-squat-plateau/",
+        "https://effectivefitness.org/wiki/articles/strength-programming-basics",
+        "https://just12reps.com/deload-week-from-strength-training/",
+        "https://thestrengthagenda.com/blogs/news/break-strength-plateau-lifting-solutions",
+        "https://www.brandonsmitley.com/breaking-plateaus-programming-for-squat-prs/",
+        "https://yourstrengthguide.com/blog/strength-training-plateau-add-volume-vs-weight"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p22",
+      "prompt": "how do i know when to add weight to my lifts",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Strong"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "rirlift.com",
+        "scienceinsights.org",
+        "setgraph.app",
+        "strongstandard.com",
+        "yourstrengthguide.com",
+        "zenastrength.com"
+      ],
+      "cited_urls": [
+        "https://scienceinsights.org/when-to-increase-weight-or-reps-the-2-for-2-rule/",
+        "https://setgraph.app/articles/double-progression-the-smarter-way-to-add-reps-and-weight",
+        "https://strongstandard.com/blog/dynamic-double-progression-how-to-progress-in-the-gym/",
+        "https://www.rirlift.com/guides/progressive-overload/",
+        "https://www.zenastrength.com/blog/reps-or-weight-first",
+        "https://yourstrengthguide.com/blog/double-progression-method-muscle-growth"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p23",
+      "prompt": "how much protein do i need to build muscle while lifting",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "academic.oup.com",
+        "link.springer.com",
+        "pmc.ncbi.nlm.nih.gov",
+        "strongerbyscience.com"
+      ],
+      "cited_urls": [
+        "https://academic.oup.com/nutritionreviews/article/79/1/66/5936522",
+        "https://link.springer.com/article/10.1186/s40798-022-00508-w",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC5867436/",
+        "https://www.strongerbyscience.com/protein-science/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p24",
+      "prompt": "how do i log calories from a photo of my food",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Cal AI",
+        "MyFitnessPal",
+        "ChatGPT"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "blog.myfitnesspal.com",
+        "calorix.ai",
+        "consumertechwire.com",
+        "eurekalert.org",
+        "food-trackers.com",
+        "intakeai.app",
+        "pmc.ncbi.nlm.nih.gov",
+        "sciencedaily.com",
+        "usnews.com"
+      ],
+      "cited_urls": [
+        "https://blog.myfitnesspal.com/meal-scan/",
+        "https://calorix.ai/compare/myfitnesspal-premium-price/",
+        "https://consumertechwire.com/news/myfitnesspal-paywall-expansion-may-2026/",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC13798218",
+        "https://www.eurekalert.org/news-releases/1136415",
+        "https://www.food-trackers.com/best-of/best-photo-food-tracker-app-2026/",
+        "https://www.intakeai.app/learn/best-calorie-counter-app-photo-scanning",
+        "https://www.sciencedaily.com/releases/2026/07/260726015237.htm",
+        "https://www.usnews.com/news/health-news/articles/2026-07-27/how-accurate-are-photo-based-calorie-apps-4-are-put-to-the-test"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "SnapCalorie",
+        "Cal AI",
+        "MyFitnessPal",
+        "IntakeAI",
+        "PlateLens",
+        "ChatGPT",
+        "Claude"
+      ],
+      "recommended_as_matched": [
+        "SnapCalorie",
+        "Cal AI",
+        "MyFitnessPal",
+        "IntakeAI",
+        "PlateLens",
+        "ChatGPT",
+        "Claude"
+      ],
+      "label": "not_named"
+    }
+  ]
+}

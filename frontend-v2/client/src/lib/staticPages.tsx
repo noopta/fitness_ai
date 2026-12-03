@@ -129,6 +129,17 @@ export const NAV: NavLink[] = [
   { href: '/pricing', label: 'Pricing' },
 ];
 
+/** Comparison pages, in every static page's footer (the app's footer has the same list). */
+export const COMPARE: NavLink[] = [
+  { href: '/vs/hevy', label: 'Axiom vs Hevy' },
+  { href: '/vs/strong', label: 'Axiom vs Strong' },
+  { href: '/vs/fitbod', label: 'Axiom vs Fitbod' },
+  { href: '/vs/myfitnesspal', label: 'Axiom vs MyFitnessPal' },
+  { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
+  { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },
+  { href: '/ai-fitness-app-prices-2026', label: 'AI fitness app prices (2026)' },
+];
+
 /** The whole HTML document for one page. */
 export function renderPage(page: Page, site = SITE_URL): string {
   const { meta } = page;
@@ -165,7 +176,7 @@ export function renderPage(page: Page, site = SITE_URL): string {
 <main><div class="wrap">
 ${meta.last_checked ? `<p class="meta">Updated ${esc(meta.last_checked)}</p>\n` : ''}${renderBody(page.body)}
 </div></main>
-<footer class="site"><div class="wrap"><span>© Axiom</span><a href="/">Home</a>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></footer>
+<footer class="site"><div class="wrap"><span>© Axiom</span><a href="/">Home</a>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></div><div class="wrap">${COMPARE.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</div></footer>
 </body>
 </html>
 `;
@@ -203,7 +214,12 @@ export function renderShellPage(shell: string, page: Page, site = SITE_URL): str
     [/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`],
     [/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${t}" />`],
     [/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${d}" />`],
-    [/<noscript>[\s\S]*?<\/noscript>/, `<noscript>\n<main style="font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main>\n</noscript>`],
+    // The page's text goes inside #root, in the HTML as served: crawlers and AI
+    // engines read it, and the app replaces it when it boots. The homepage's
+    // fallback text and FAQ JSON-LD don't describe this page, so they go.
+    [/<div id="root"><\/div>/, `<div id="root"><main style="font-family: Inter, system-ui, sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main></div>`],
+    [/<noscript>[\s\S]*?<\/noscript>\s*/, ''],
+    [/<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: meta.title, description: meta.description, url, publisher: { '@type': 'Organization', name: 'Axiom', url: site } })}</script>`],
   ];
   let out = shell;
   for (const [re, to] of swaps) {

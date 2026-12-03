@@ -4,8 +4,8 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, renderShellPage, SITE_URL } from '@/lib/staticPages';
-import { SiteFooter, LEARN_LINKS } from '@/components/landing/SiteFooter';
+import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, renderShellPage, SITE_URL, COMPARE } from '@/lib/staticPages';
+import { SiteFooter, LEARN_LINKS, COMPARE_LINKS } from '@/components/landing/SiteFooter';
 
 const PAGE = `---
 title: "Test \\"page\\" <b>"
@@ -145,6 +145,13 @@ describe('homepage links to the reference pages', () => {
       expect(a.getAttribute('href')).toBe(l.href);
     }
   });
+  it('every page links the comparison pages (app footer and static pages)', () => {
+    render(<SiteFooter />);
+    const nav = screen.getByTestId('footer-compare');
+    for (const l of COMPARE_LINKS) expect(nav.querySelector(`a[href="${l.href}"]`)).not.toBeNull();
+    const html = renderPage(parsePage('# Test page\n\nBody text.', 'test-page.md'));
+    for (const l of COMPARE) expect(html).toContain(`href="${l.href}"`);
+  });
   it('the no-JavaScript homepage links them too', () => {
     const html = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
     for (const l of LEARN_LINKS) expect(html).toContain(`href="${l.href}"`);
@@ -164,14 +171,16 @@ describe('renderShellPage (app routes such as /pricing, for crawlers)', () => {
     expect(html).not.toContain('<title>Axiom — AI Strength Coach');
   });
 
-  it('replaces the homepage fallback text with the page content and keeps the app scripts', () => {
-    const noscript = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
-    expect(noscript).toContain('<h1 id="axiom-pricing">Axiom pricing</h1>');
-    expect(noscript).toContain('<table>');
-    expect(noscript).not.toMatch(/bench press, squat, or deadlift is stuck/);
+  it('puts the page content in #root as served, drops the homepage fallback, keeps the app scripts', () => {
+    const root = html.slice(html.indexOf('<div id="root">'), html.indexOf('</main></div>'));
+    expect(root).toContain('<h1 id="axiom-pricing">Axiom pricing</h1>');
+    expect(root).toContain('<table>');
+    expect(html).not.toContain('<noscript>');
+    expect(html).not.toMatch(/bench press, squat, or deadlift is stuck/);
+    expect(html).not.toContain('"FAQPage"');
+    expect(html).toContain('"@type":"WebPage"');
     const scripts = (s: string) => (s.match(/<script[^>]*src="[^"]+"/g) ?? []).join('|');
     expect(scripts(html)).toBe(scripts(shell));
-    expect(html).toContain('<div id="root"></div>');
   });
 
   it('refuses a shell it cannot fill rather than shipping the homepage head', () => {

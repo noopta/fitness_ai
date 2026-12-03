@@ -29,7 +29,15 @@ export interface VsPageConfig {
   whenToChooseAxiom: string[];
   whenToChooseCompetitor: string[];
   faq: { q: string; a: string }[];
+  /** Plain-text facts, same rows for both apps (price, free tier, platforms…). AI engines quote rows like these. */
+  facts?: { label: string; axiom: string; competitor: string }[];
+  /** Where each claim about the competitor comes from. */
+  sources?: { label: string; url: string }[];
+  /** When the facts were last checked, YYYY-MM-DD. */
+  updated?: string;
 }
+
+const monthYear = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 function StatusIcon({ status }: { status: FeatureStatus }) {
   if (status === 'yes') return <Check size={16} className="text-green-600" />;
@@ -45,6 +53,8 @@ export function VsPage({ config }: { config: VsPageConfig }) {
       "headline": config.title,
       "description": config.metaDescription,
       "url": `https://axiomtraining.io/vs/${config.slug}`,
+      ...(config.updated ? { "dateModified": config.updated } : {}),
+      "author": { "@type": "Organization", "name": "Axiom" },
       "publisher": { "@type": "Organization", "name": "Axiom", "url": "https://axiomtraining.io" }
     },
     {
@@ -84,6 +94,11 @@ export function VsPage({ config }: { config: VsPageConfig }) {
               Axiom vs. {config.competitorName}
             </h1>
             <p className="text-muted-foreground text-base max-w-xl mx-auto">{config.intro}</p>
+            {config.updated && (
+              <p className="text-xs text-muted-foreground mt-3">
+                Last checked {monthYear(config.updated)}. Written by the Axiom team; we link our sources for every claim about {config.competitorName}.
+              </p>
+            )}
           </div>
 
           {/* Verdict card */}
@@ -91,6 +106,31 @@ export function VsPage({ config }: { config: VsPageConfig }) {
             <p className="text-xs font-semibold text-muted-foreground mb-1 uppercase tracking-wide">Bottom line</p>
             <p className="text-sm text-foreground leading-relaxed">{config.verdict}</p>
           </Card>
+
+          {/* Facts at a glance (text, so it can be quoted) */}
+          {config.facts?.length ? (
+            <div className="overflow-x-auto mb-10">
+              <h2 className="text-xl font-bold text-foreground mb-3">At a glance</h2>
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr className="bg-muted">
+                    <th className="text-left px-4 py-3 font-semibold text-foreground"> </th>
+                    <th className="text-left px-4 py-3 font-semibold text-foreground">Axiom</th>
+                    <th className="text-left px-4 py-3 font-semibold text-foreground">{config.competitorName}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {config.facts.map((f, idx) => (
+                    <tr key={idx} className={idx % 2 === 0 ? 'bg-background' : 'bg-muted/30'}>
+                      <th scope="row" className="text-left px-4 py-3 font-medium text-foreground align-top">{f.label}</th>
+                      <td className="px-4 py-3 text-muted-foreground align-top">{f.axiom}</td>
+                      <td className="px-4 py-3 text-muted-foreground align-top">{f.competitor}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
 
           {/* Feature comparison table */}
           <div className="overflow-x-auto mb-10">
@@ -172,9 +212,9 @@ export function VsPage({ config }: { config: VsPageConfig }) {
 
           {/* CTA */}
           <div className="rounded-2xl bg-foreground text-background p-6 text-center mb-10">
-            <h2 className="text-lg font-bold mb-2">Try Axiom free — no credit card</h2>
+            <h2 className="text-lg font-bold mb-2">Try Axiom free on iPhone</h2>
             <p className="text-sm text-background/70 mb-4 max-w-sm mx-auto">
-              Get a full lift diagnostic and targeted program in 5 minutes. Free forever.
+              Free to download, no credit card. Axiom Pro is $12.99 a month for programs, the AI coach and full nutrition logging.
             </p>
             <GetAppLink placement="vs" label="Get the free app" className="bg-background text-foreground hover:bg-background/90 font-semibold" />
           </div>
@@ -191,6 +231,17 @@ export function VsPage({ config }: { config: VsPageConfig }) {
               ))}
             </div>
           </section>
+
+          {config.sources?.length ? (
+            <section className="mt-10">
+              <h2 className="text-xl font-bold text-foreground mb-3">Sources</h2>
+              <ul className="space-y-1 text-sm list-disc pl-5">
+                {config.sources.map((src, i) => (
+                  <li key={i}><a href={src.url} rel="noopener" className="underline underline-offset-2 text-muted-foreground hover:text-foreground">{src.label}</a></li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </div>
       </div>
     </>

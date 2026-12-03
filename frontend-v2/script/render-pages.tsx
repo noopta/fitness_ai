@@ -43,7 +43,8 @@ for (const p of pages) {
 // serves that file first, so crawlers get the page's own head and text and
 // visitors still get the app. The slug must be one of App.tsx's static routes.
 const appDir = resolve(repo, 'src', 'content', 'app-pages');
-const shell = readFileSync(join(out, 'index.html'), 'utf8');
+// The plain shell: index.html is the prerendered homepage once prerender-routes.tsx has run.
+const shell = readFileSync(join(out, existsSync(join(out, 'app-shell.html')) ? 'app-shell.html' : 'index.html'), 'utf8');
 let appPages = 0;
 if (existsSync(appDir)) {
   for (const f of readdirSync(appDir).filter(isPageFile).sort()) {
