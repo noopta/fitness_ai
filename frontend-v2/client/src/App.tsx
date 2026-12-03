@@ -123,6 +123,7 @@ import VsStrong from "./pages/vs/strong";
 import VsMyFitnessPal from "./pages/vs/myfitnesspal";
 import VsCalAi from "./pages/vs/cal-ai";
 import VsJuggernautAi from "./pages/vs/juggernaut-ai";
+import VsBoostcamp from "./pages/vs/boostcamp";
 
 // Error boundary — catches render crashes and shows a recovery UI instead of
 // a blank screen. Particularly important for catching hook-order errors and
@@ -367,6 +368,7 @@ function Router() {
       <Route path="/vs/myfitnesspal" component={VsMyFitnessPal} />
       <Route path="/vs/cal-ai" component={VsCalAi} />
       <Route path="/vs/juggernaut-ai" component={VsJuggernautAi} />
+      <Route path="/vs/boostcamp" component={VsBoostcamp} />
 
       <Route component={NotFound} />
     </Switch>

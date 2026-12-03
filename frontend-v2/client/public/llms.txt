@@ -47,6 +47,8 @@ Axiom is listed on the App Store as "Axiom: Adaptative Training" (https://apps.a
 - [Axiom vs MyFitnessPal](https://axiomtraining.io/vs/myfitnesspal)
 - [Axiom vs Cal AI](https://axiomtraining.io/vs/cal-ai)
 - [Axiom vs JuggernautAI](https://axiomtraining.io/vs/juggernaut-ai)
+- [Axiom vs Boostcamp](https://axiomtraining.io/vs/boostcamp)
+- [Boostcamp alternatives](https://axiomtraining.io/boostcamp-alternatives)
 - [Fitbod alternatives](https://axiomtraining.io/fitbod-alternatives)
 - [Hevy alternatives](https://axiomtraining.io/hevy-alternatives)
 - [Strong alternatives](https://axiomtraining.io/strong-alternatives)
