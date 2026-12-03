@@ -73,7 +73,7 @@ Full list in `aeo/accuracy.md`. Every wrong claim that has a cited source traces
 | Claude said | Truth | Source | Status |
 |---|---|---|---|
 | "Web, iOS and Android" | iPhone; Android coming soon | homepage JSON-LD `operatingSystem` | **Fixed on this branch** |
-| "Apple Watch and Fitbit feed training adjustments" | wearables are allowlist-only | App Store description; /blog/apple-watch-fitbit-integration | **Your call** (see fix 11) |
+| "Apple Watch and Fitbit feed training adjustments" | was allowlist-only on 1 Dec | App Store description; /blog/apple-watch-fitbit-integration | **Now true:** wearables on for everyone 3 Dec |
 | "Doesn't log meals from a photo of your plate" (sent the buyer to 4 competitors) | photo, text and barcode logging | App Store description never mentions it | App Store copy (fix 9) |
 | "First diagnostic free" vs "2 a day" | limited daily AI use; Pro has the first month free | App Store description | App Store copy (fix 9) |
 | "$9.99" | $12.99/month | uncited | watch for it |
@@ -119,7 +119,7 @@ Skipped: not a developer tool.
 | 8 | Pitch GarageGymReviews (cited in 8 answers) and BarBend (7) for their best-app lists; Fortune calorie apps | §10 | p01–p03, p08, p12 | You: drafts in fixes §3 |
 | 9 | App Store listing: fix "Adaptative"; mention photo meal logging; remove Watch/Fitbit; current free offer; price with period; get ratings (1 today); company as seller | §9 | branded, all | You: fixes §2 |
 | 10 | Bing Webmaster Tools and Search Console: submit the sitemap, request indexing for the new pages | §10 (not indexed) | all | You: fixes §5 |
-| 11 | Apple Watch/Fitbit article (/blog/apple-watch-fitbit-integration) claims sync that is allowlist-only | §9 | b01, b04, p10 | **Decide:** reword to "coming soon", or enable wearables |
+| 11 | Apple Watch/Fitbit article claimed sync that was allowlist-only | §9 | b01, b04, p10 | **Resolved 3 Dec:** wearables on for everyone (Fitbit still limited by Google OAuth Testing mode) |
 | 12 | Boostcamp is the most-recommended app we don't compare against (8 answers): add Axiom vs Boostcamp + Boostcamp alternatives | §6 | p02–p04, p08, p11, p12, p14, p18 | Next |
 
 ## 14. Limits

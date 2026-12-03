@@ -7,7 +7,7 @@ A = {
    price="Free; Pro $12.99/mo, first month free", free="Yes (limited daily AI use)", plat="iPhone (Android coming soon)",
    prog="Yes, adapts as you log; you approve changes", food="Yes: photo, text, barcode", coach="Yes, 24/7",
    good=["Builds the program from your goal, schedule, equipment and injuries, then proposes progressions and deloads from your logs", "Calories and macros logged from a photo, text or barcode, with targets that follow your training", "A coach you can ask anything, with your workouts and meals in context", "Diagnoses the weak link behind a stalled bench, squat or deadlift"],
-   bad=["iPhone only for now; no Apple Watch app", "No annual or lifetime plan", "Newer and smaller than the big names here"],
+   bad=["iPhone only for now; no Apple Watch app (it syncs Apple Health and Fitbit data)", "No annual or lifetime plan", "Newer and smaller than the big names here"],
    src=[("Axiom pricing","https://axiomtraining.io/pricing")], url="https://axiomtraining.io"),
  "Fitbod": dict(best="algorithm-generated, varied gym workouts", price="$15.99/mo or $95.99/yr", free="No (7-day trial)", plat="iPhone, Apple Watch, Android, Mac",
    prog="Yes, picks exercises, sets and weights", food="No", coach="No (trainers by email)",

@@ -24,7 +24,7 @@ Expect most pitches to be ignored or answered with a paid-placement offer. Do th
 2. **Seller shows a personal name.** Enrolling as an organization (needs a D-U-N-S number) makes the seller "Axiom Training Inc." (or your legal entity). This reads as more trustworthy to people and to engines quoting the listing.
 3. **1 rating.** Ratings count is the single fact every list and engine quotes. Turn on the in-app rating prompt after a PR or a completed program; ask the members quoted on the landing page to rate.
 4. **Description is out of date and says things that aren't generally true:**
-   - "Apple Watch and Fitbit sync": wearables are still allowlisted (WEARABLES_ENABLED is off). Remove until it's live for everyone.
+   - "Apple Watch and Fitbit sync" is now true (wearables on for everyone since 3 Dec); keep it, say "via Apple Health".
    - "first diagnostic free, no credit card": replace with the current offer: free to download, Pro $12.99/month with the first month free.
    - Show the Pro price with its period ("$12.99/month").
    - **Say you can log a meal from a photo.** The current description never mentions it, so when Claude was asked "does the Axiom training app log meals from a photo" (b03) it said no and sent the buyer to four competitors.

@@ -42,7 +42,7 @@ What it does well:
 
 Where it falls short:
 
-- iPhone only for now; no Apple Watch app
+- iPhone only for now; no Apple Watch app (it syncs Apple Health and Fitbit data)
 - No annual or lifetime plan
 - Newer and smaller than the big names here
 
