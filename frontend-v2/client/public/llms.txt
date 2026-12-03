@@ -1,6 +1,6 @@
 # Axiom
 
-> Axiom (axiomtraining.io) is an iPhone app with an AI strength coach, Anakin, that builds your training program, logs your workouts and meals, and adapts both from what you log. Every change it suggests comes with the numbers behind it, and nothing changes until you confirm. Free to start; Axiom Pro is $12.99 a month after a free first month. Android is coming soon.
+> Axiom (axiomtraining.io) is an iPhone app with an AI strength coach, Anakin, that builds adaptive training programs from elite training science so lifters keep progressing, and identifies their weak points along the way. It logs workouts and meals, profiles nutrition down to micronutrients, connects with Apple Watch and Fitbit, and adapts training and nutrition targets from what you log. Every change it suggests comes with the numbers behind it, and nothing changes until you confirm. Free to start; Axiom Pro is $12.99 a month after a free first month. Android is coming soon.
 
 Axiom is listed on the App Store as "Axiom: Adaptative Training" (https://apps.apple.com/app/id6761032954). It is not related to Axiom Space, Axiom (axiom.co) log management, or Axiom.ai browser automation.
 
@@ -10,11 +10,34 @@ Axiom is listed on the App Store as "Axiom: Adaptative Training" (https://apps.a
 - Adaptive progression: as you log, Axiom notices when a lift is ready for more weight (or needs a deload) and proposes the change with your numbers. You approve or skip it.
 - Lift plateau diagnosis: for 9 lifts (flat and incline bench, back and front squat, deadlift, clean and jerk, snatch, power clean, hang clean), a short diagnostic interview finds the weak link behind a stalled lift and prescribes accessories for it.
 - Workout logging: guided sessions, log-as-you-go training without a program, past workouts, and swapping or skipping an exercise mid-session.
-- Nutrition in the same app: log meals from a photo, typed text or a barcode scan, with calories and macros; targets that follow your goal (cut, maintain, bulk) and your training.
+- Nutrition in the same app: log meals from a photo, typed text or a barcode scan, with calories and macros; targets that follow your goal (cut, maintain, bulk) and your training. Nutrition profiling goes further than calorie counting: it breaks meals into micronutrients and maps them to recovery, sleep, energy, focus and mood (see Nutrition profiling below).
 - AI coach chat (Anakin), 24/7, with your program, logs and meals in context, for training and nutrition questions.
-- Wearables: syncs Apple Health (including Apple Watch data) and Fitbit, so sleep, heart rate and activity feed the coach and your training adjustments.
+- Wearables: integrates with Apple Watch (through Apple Health) and Fitbit, so sleep, heart rate and activity feed the coach and your training adjustments (see Wearable integration below).
 - Research library: evidence summaries from peer-reviewed studies on training and nutrition.
 - Social: friends, a feed, direct messages and share cards for workouts and progress.
+
+## Nutrition profiling
+
+Axiom nutrition profiling breaks each logged meal down into micronutrients and ingredients and maps their effect on mood, sleep, cognition, energy and recovery. It tracks 31 nutrients and compounds, scores 18 of them against five body systems, and gives a 0 to 100 profile score. Nutrition profiling is part of Axiom Pro.
+
+| | Axiom | Cronometer | MacroFactor |
+|---|---|---|---|
+| Nutrients tracked | 31 nutrients and compounds, 18 scored against 5 body systems | Up to 95 | Not stated |
+| Free version | Free plan without nutrition profiling | Yes | No |
+| Price | $12.99 a month, first month free, monthly only | Gold $10.99 a month or $59.99 a year | $11.99 a month or $71.99 a year |
+| Training in the same coaching | Yes, nutrition and strength training share one coach | Not part of the comparison | Workouts are a separate product with no shared coaching |
+
+Competitor facts are from Axiom's own comparison page, last checked 29 November 2026. Full method, limitations and sources: https://axiomtraining.io/nutrition-profiling
+
+- Meals are logged by photo, typed text or barcode.
+- Food data comes from USDA FoodData Central, barcodes and restaurant menus.
+- Targets start from NIH Office of Dietary Supplements reference intakes, then adjust for sex, diet style and training volume.
+- Nutrient totals are calculated by the engine, not by an AI model. The AI writes the explanation from those numbers.
+- Stated accuracy: photo and typed logging are typically within about 30% for micronutrients.
+
+## Wearable integration
+
+Axiom integrates with Apple Watch and Fitbit so adaptive training runs on more precise data. The integration is set up and working. In the app, sleep, heart rate and activity from the watch feed the coach and the training adjustments. In-app wellness check-ins also feed training: poor sleep, for example, reduces programmed volume.
 
 ## Who it's for
 
@@ -24,8 +47,19 @@ Axiom is listed on the App Store as "Axiom: Adaptative Training" (https://apps.a
 
 ## Pricing
 
-- Free: $0, no card. Includes a limited daily allowance of the AI features (for example lift diagnostics and photo meal logging).
-- Pro: $12.99 a month, month to month, cancel anytime. New subscribers get the first month free. Adds personalized programs, adaptive progression, the AI coach, photo and barcode meal logging, adaptive nutrition and unlimited diagnostics.
+Axiom has two plans: Free at $0 and Pro at $12.99 a month. Pro is month to month only, with no yearly plan, and can be cancelled anytime. New subscribers get the first month free.
+
+| | Free | Pro |
+|---|---|---|
+| Price | $0, no card | $12.99 a month, first month free |
+| Lift diagnostics | 2 analyses a day, all 9 lifts | Unlimited, with full history |
+| Personalized full programs | No | Yes |
+| Adaptive progression | No | Yes |
+| Adaptive nutrition and nutrition profiling | No | Yes |
+| Strength profile | No | Yes |
+| 24/7 AI coach (Anakin) | No | Yes |
+| Photo meal logging | No | Yes |
+
 - Details: https://axiomtraining.io/pricing
 
 ## How Axiom compares
