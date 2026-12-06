@@ -80,18 +80,42 @@ export function time12h(value: unknown, tz: string): string | null {
  * means the name carries no unit and any format is allowed.
  */
 export function formatsFor(field: string): SlotFormat[] | null {
-  const leaf = (field.split('.').pop() ?? '').replace(/\[\d+\]$/, '').toLowerCase();
-  if (/(^|_)kcal$/.test(leaf)) return ['kcal', 'int', 'number'];
+  const raw = (field.split('.').pop() ?? '').replace(/\[\d+\]$/, '');
+  // The registry's read tools use camelCase (proteinG, weightKg, restingHr); the engine's own records use snake_case.
+  const leaf = raw.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+  if (/(^|_)(kcal|calories)$/.test(leaf)) return ['kcal', 'int', 'number'];
   if (/_mg$/.test(leaf)) return ['mg', 'int', 'number'];
   if (/_g$/.test(leaf)) return ['grams', 'int', 'number'];
-  if (/(_min|minutes|durationmin)$/.test(leaf)) return ['duration_min', 'int', 'number'];
+  if (/(_kg|_lb|_lbs)$/.test(leaf)) return ['weight', 'number'];
+  if (/(_min|_min_ago|(^|_)minutes|minutes_ago|duration_min)$/.test(leaf)) return ['duration_min', 'int', 'number'];
   if (/(_hours|_hrs)$/.test(leaf)) return ['hours', 'number'];
-  if (/(days_ago|_days)$/.test(leaf)) return ['days', 'int', 'number'];
-  if (/(days_per_week|_last_7|_last_14d|_count)$/.test(leaf) || /^sessions_/.test(leaf)) return ['int', 'number'];
+  if (/(days_ago|_days|^days)$/.test(leaf)) return ['days', 'int', 'number'];
+  if (/(days_per_week|_last_7|_last_14d|_count|_today|(^|_)meals|(^|_)hour)$/.test(leaf) || /^sessions_/.test(leaf)) return ['int', 'number'];
   if (/(_hr|_ms|_bpm)$/.test(leaf)) return ['int', 'number'];
   if (/_at$/.test(leaf)) return ['time_local_12h', 'date_local'];
   if (/(^|_)m$/.test(leaf) || /_meters$/.test(leaf)) return ['distance', 'int', 'number'];
   if (/(title|name|label)$/.test(leaf)) return ['text'];
+  return null;
+}
+
+const UNIT_WORDS: [RegExp, SlotFormat][] = [
+  [/^(min|mins|minutes?)$/i, 'duration_min'], [/^(h|hr|hrs|hours?)$/i, 'hours'], [/^(days?)$/i, 'days'],
+  [/^(g|grams?)$/i, 'grams'], [/^(mg)$/i, 'mg'], [/^(kcal|cal|calories?)$/i, 'kcal'], [/^(km|mi|miles?|meters?|metres?)$/i, 'distance'], [/^(kg|lbs?|pounds?)$/i, 'weight'],
+];
+
+/**
+ * Pure: a slot printed as a plain number and followed by a unit word in the
+ * template ("{{n}} min ago") must have that word agree with the field's unit.
+ * Returns the offending word, or null.
+ */
+export function unitWordProblem(template: string, name: string, field: string, format: SlotFormat): string | null {
+  if (format !== 'int' && format !== 'number') return null;
+  const unit = formatsFor(field)?.[0];
+  if (!unit || unit === 'int' || unit === 'text') return null;
+  for (const m of template.matchAll(new RegExp(`\\{\\{\\s*${name}\\s*\\}\\}[\\s-]*([a-zA-Z]+)`, 'g'))) {
+    const hit = UNIT_WORDS.find(([re]) => re.test(m[1]));
+    if (hit && hit[1] !== unit) return m[1];
+  }
   return null;
 }
 
@@ -206,6 +230,8 @@ export function renderTemplate(t: Template, ledger: FactLedger, ctx: RenderCtx):
     if (!r.ok) return { ok: false, reason: `${r.error}:${name}` };
     const allowed = formatsFor(s.field);
     if (allowed && !allowed.includes(s.format)) return { ok: false, reason: `unit_mismatch:${name}: ${s.field} must use format ${allowed.join(' or ')}` };
+    const word = unitWordProblem(template, name, s.field, s.format);
+    if (word) return { ok: false, reason: `unit_mismatch:${name}: ${s.field} is not in "${word}"; use format ${allowed?.[0]} and drop the unit word` };
     const text = formatValue(r.value, s.format, ctx);
     if (text == null) return { ok: false, reason: `format_mismatch:${name}` };
     values[name] = text + caveatFor(record, s.field);

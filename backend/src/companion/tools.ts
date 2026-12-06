@@ -217,6 +217,6 @@ export function parseProposal(input: Record<string, unknown>): { ok: true; propo
     topic, area: input.area as NudgeProposal['area'], kind: input.kind as NudgeProposal['kind'], threadId,
     basis: input.basis as NudgeProposal['basis'], message: { template, slots }, primaryReply,
     // A request, not copy: anything but an empty or "no" value asks for the fixed lock-screen line.
-    pushLine: /^(no|none|false|n\/a)?$/i.test(str(input.push_line, 160)) ? null : str(input.push_line, 160), validForMin: valid, why: str(input.why, 400),
+    pushLine: /^(no\b.*|nope|none|false|0|n\/a)?$/i.test(str(input.push_line, 160)) ? null : str(input.push_line, 160), validForMin: valid, why: str(input.why, 400),
   } };
 }

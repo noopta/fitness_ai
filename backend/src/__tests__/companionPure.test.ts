@@ -6,6 +6,7 @@ import { engineAnywhere, engineModeFor, envModeFor, resolveMode } from '../compa
 import { freshTriggers, mergeTriggers, STALE_AFTER_MIN } from '../companion/events.js';
 import { degradeFor, prefilter, type PrefilterInput } from '../companion/prefilter.js';
 import { FactLedger, findRecord, readPath } from '../companion/ledger.js';
+import { unitWordProblem } from '../companion/slots.js';
 import { formatsFor, formatValue, renderTemplate, time12h } from '../companion/slots.js';
 import { finalGate, PUSH_LINE, type FinalGateInput } from '../companion/finalGate.js';
 import { isTerminal, parseProposal, proactiveToolDefs, tapeExecutor, TapeMiss, trustedReads, TRUSTED_READS } from '../companion/tools.js';
@@ -498,5 +499,48 @@ describe('a field\'s unit decides how it may be printed', () => {
     expect(l.all()).toHaveLength(0);
     await expect(tapeExecutor(tape)('read_today', {}, {} as any)).rejects.toThrow('loopback blocked');
     await expect(tapeExecutor(tape)('read_week', {}, {} as any)).rejects.toBeInstanceOf(TapeMiss);
+  });
+  it('a field path with an empty segment is malformed, so a trailing dot cannot dodge the unit rule or drop a caveat', () => {
+    const l = ledgerWith({ training: { last_session: { days_ago: 3 } } });
+    for (const f of ['training.last_session.days_ago.', 'training..last_session.days_ago', '.training.last_session.days_ago', 'training.last_session.days_ago .']) {
+      expect(readPath({ training: { last_session: { days_ago: 3 } } }, f), f).toEqual({ ok: false, error: 'bad_field' });
+      expect(renderTemplate(tpl(f, 'duration_min'), l, ctx).ok, f).toBe(false);
+    }
+    expect(readPath({ a: [{ b: 2 }] }, 'a[0].b')).toEqual({ ok: true, value: 2 });
+  });
+  it('a plain number followed by a unit word must agree with the field', () => {
+    const l = ledgerWith({ training: { last_session: { days_ago: 3 } }, fuel: { remaining: { protein_g: 70 } } });
+    const t = (template: string, field: string) => renderTemplate({ template, slots: { n: { receiptId: 'p0', field, format: 'int' as any } } }, l, ctx);
+    expect(t('Your last session was {{n}} min ago. Train today?', 'training.last_session.days_ago')).toMatchObject({ ok: false, reason: expect.stringMatching(/^unit_mismatch:n/) });
+    expect(t('Your last session was {{n}} hours ago. Train today?', 'training.last_session.days_ago').ok).toBe(false);
+    expect(t('You have {{n}} kcal of protein left. Dinner?', 'fuel.remaining.protein_g').ok).toBe(false);
+    expect(t('Your last session was {{n}} days ago. Train today?', 'training.last_session.days_ago')).toMatchObject({ ok: true, text: 'Your last session was 3 days ago. Train today?' });
+    expect(t('You have {{n}} g of protein left. Dinner?', 'fuel.remaining.protein_g').ok).toBe(true);
+    expect(unitWordProblem('{{n}} sessions so far?', 'n', 'training.sessions_last_14d', 'int')).toBeNull();
+  });
+  it('knows the units in the read tools\' camelCase names and the picture\'s other counters', () => {
+    expect(formatsFor('proteinG')).toContain('grams');
+    expect(formatsFor('weightKg')).toEqual(['weight', 'number']);
+    expect(formatsFor('activeKcal')).toContain('kcal');
+    expect(formatsFor('calories')).toContain('kcal');
+    expect(formatsFor('restingHr')).toEqual(['int', 'number']);
+    expect(formatsFor('hrvMs')).toEqual(['int', 'number']);
+    expect(formatsFor('durationMin')).toContain('duration_min');
+    expect(formatsFor('minutes_ago')).toContain('duration_min');
+    expect(formatsFor('last_transition_min_ago')).toContain('duration_min');
+    expect(formatsFor('days')).toContain('days');
+    expect(formatsFor('fuel.eaten.meals')).toEqual(['int', 'number']);
+  });
+  it('the tape keeps failed calls in the order they happened', () => {
+    const l = new FactLedger();
+    const at = new Date('2026-12-08T22:30:00Z');
+    l.addError('search_places', { q: 'a' }, 'timeout');
+    l.add('search_places', { q: 'a' }, { ok: true }, at);
+    l.addError('read_today', {}, 'blocked');
+    expect(l.tape().map((t) => `${t.toolName}:${t.error ? 'fail' : 'ok'}`)).toEqual(['search_places:fail', 'search_places:ok', 'read_today:fail']);
+  });
+  it('a push is asked for only by a clear yes', () => {
+    const base = nudge().input;
+    for (const no of ['no', 'No.', 'nope', '0', 'none', '']) expect((parseProposal({ ...base, push_line: no }) as any).proposal.pushLine, no).toBeNull();
   });
 });

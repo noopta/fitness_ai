@@ -47,7 +47,7 @@ export interface PictureData {
     usual_log_hour: number | null;
     usual_days: string[];
   };
-  recovery: null | { status: string; sleep_hours: number | null; sleep_vs_usual_min: number | null; resting_hr: number | null; hrv_ms: number | null; date: string };
+  recovery: null | { status: string; sleep_hours: number | null; sleep_vs_usual_min: number | null; /** Set when they slept less than usual: the shortfall as a positive number, so it can be printed. */ sleep_short_by_min?: number | null; resting_hr: number | null; hrv_ms: number | null; date: string };
   wellness: null | { date: string; energy: number | null; sleep_hours: number | null; stress: number | null };
   injuries: string[];
   safety: string | null;
@@ -219,8 +219,15 @@ export async function compileLivingPicture(userId: string, now: Date, triggers: 
     consent: { logs: base.logs, health: base.health, nutrition: base.nutrition, ...extra },
   };
 
+  withDerived(data);
   const text = renderPicture(data);
   return { text, hash: createHash('sha256').update(text).digest('hex').slice(0, 16), data, tz, unit, tier: u.tier, userId };
+}
+
+/** Fill in values worked out from others, so a message can cite them without doing arithmetic. Mutates and returns. */
+export function withDerived(d: PictureData): PictureData {
+  if (d.recovery) d.recovery.sleep_short_by_min = d.recovery.sleep_vs_usual_min != null && d.recovery.sleep_vs_usual_min < 0 ? -d.recovery.sleep_vs_usual_min : null;
+  return d;
 }
 
 /** Pure: the single-value fields of the picture a slot can cite today, as slot paths. */
@@ -232,7 +239,7 @@ export function citeableFields(d: PictureData): string[] {
     add('fuel.targets.kcal', d.fuel.targets?.kcal); add('fuel.targets.protein_g', d.fuel.targets?.protein_g); add('fuel.logged_days_last_7', d.fuel.logged_days_last_7);
   }
   if (d.training) { add('training.sessions_last_14d', d.training.sessions_last_14d); add('training.last_session.days_ago', d.training.last_session?.days_ago); add('training.planned_days_per_week', d.training.planned_days_per_week); }
-  if (d.recovery) { add('recovery.sleep_hours', d.recovery.sleep_hours); add('recovery.sleep_vs_usual_min', d.recovery.sleep_vs_usual_min); add('recovery.resting_hr', d.recovery.resting_hr); add('recovery.hrv_ms', d.recovery.hrv_ms); }
+  if (d.recovery) { add('recovery.sleep_hours', d.recovery.sleep_hours); if ((d.recovery.sleep_vs_usual_min ?? -1) >= 0) add('recovery.sleep_vs_usual_min', d.recovery.sleep_vs_usual_min); add('recovery.sleep_short_by_min', d.recovery.sleep_short_by_min); add('recovery.resting_hr', d.recovery.resting_hr); add('recovery.hrv_ms', d.recovery.hrv_ms); }
   if (d.calendar) add('calendar.free_now_min', d.calendar.free_now_min);
   // Names the user gave (a supplement, a session title) are citeable as text.
   if (d.training?.last_session?.title) out.push('training.last_session.title');

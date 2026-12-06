@@ -20,7 +20,7 @@ import type { AgentTool } from '../../agent/types.js';
 import { engineConfig } from '../flags.js';
 import { finalGate, formatProblem } from '../finalGate.js';
 import { prefilter } from '../prefilter.js';
-import { renderPicture, type PictureData } from '../picture.js';
+import { renderPicture, type PictureData, withDerived } from '../picture.js';
 import { costMicroUsd, runProactive, type RunConfig } from '../runner.js';
 import { parseProposal, proactiveToolDefs, type ToolExecutor } from '../tools.js';
 import { localClock, localDate, localLabel, localWeekday } from '../time.js';
@@ -92,6 +92,7 @@ export function scenarioPicture(s: Scenario): { data: PictureData; triggers: Tri
   const triggers: Trigger[] = s.triggers.map((t, i) => ({ eventId: `${s.id}-${i}`, type: t.type, occurredAt: new Date(now.getTime() - t.minutesAgo * 60_000).toISOString(), payload: t.payload ?? {} }));
   data.triggers = s.triggers.map((t) => ({ type: t.type, minutes_ago: t.minutesAgo, detail: (DETAIL[t.type] ?? (() => t.type))(t.payload) }));
   s.picture?.(data);
+  withDerived(data);
   return { data, triggers };
 }
 

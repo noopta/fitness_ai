@@ -84,7 +84,7 @@ async function purgeDerivedCopies(userId: string, types: string[], since: Date |
   }
   await prisma.scheduledJob.updateMany({ where: { userId, type: 'proactive_eval', status: { notIn: ['pending', 'running'] } }, data: { payloadJson: '{}' } });
   if (!since) return { jobs, runs: 0 };
-  const runs = (await prisma.proactiveShadowRun.updateMany({ where: { userId, createdAt: { gte: since } }, data: { triggerJson: '{}', pictureText: '', snapshotJson: '{}', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null, pushText: null } })).count;
+  const runs = (await prisma.proactiveShadowRun.updateMany({ where: { userId, createdAt: { gte: since } }, data: { triggerJson: '{}', pictureText: '', pictureHash: '', snapshotJson: '{}', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null, pushText: null } })).count;
   return { jobs, runs };
 }
 

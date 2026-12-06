@@ -705,6 +705,21 @@ describe('signals and consent', () => {
     expect(sink.sent).toHaveLength(0);
   });
 
+  it('shadow rows get the same treatment, and the coach\'s own switches count: health turned off mid-run leaves a blank row', async () => {
+    const u = await mkUser('shadow');
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    const model = scriptedClient([nudge({ topic: 'recovery check', area: 'recovery' })]);
+    const client = { messages: { create: async (a: any) => {
+      await prisma.user.update({ where: { id: u.id }, data: { coachProfile: JSON.stringify({ nutritionTargets: { calories: 2600, proteinG: 180 }, consent: { health: false } }) } });
+      return (model.client as any).messages.create(a);
+    } } };
+    engine.setEngineDepsForTests({ client: client as any, registry: [] });
+    const r = await engine.evaluateWake(u.id, fresh(clock), clock);
+    expect(r).toMatchObject({ outcome: 'dropped', reason: 'consent_off' });
+    expect(await prisma.proactiveShadowRun.findUnique({ where: { id: r.runId } })).toMatchObject({ gateDecision: 'rejected', gateReason: 'consent_off', pictureText: '', pictureHash: '', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null });
+  });
+
   it('saving the same "on" twice does not move the start of what a later "off" blanks', async () => {
     const u = await mkUser('shadow');
     await seedHistory(u.id);

@@ -30,6 +30,7 @@ import { monthCostMicroUsd, pruneShadowRuns, recordRun, wakesToday } from './sha
 import { localClock, localDate, localLabel, resolveTz, systemClock, type Clock } from './time.js';
 import type { PlacesProvider } from './places/provider.js';
 import { consentedTriggers, readCompanionConsent } from './consent.js';
+import { readConsent } from '../agent/consent.js';
 
 export interface EngineDeps {
   client?: Pick<Anthropic, 'messages'>;
@@ -100,10 +101,15 @@ const UNRECORDED = new Set(['engine_off', 'free_tier', 'only_replies']);
 /** One run per user at a time in this process: two at once could both pass the cap and both send. */
 const evaluating = new Set<string>();
 
+/** A switch went off between the last check and the write: the row is already blanked and nothing may be sent. */
+class ConsentWithdrawn extends Error { constructor(public runId: string) { super('consent_off'); } }
+
 export async function evaluateWake(userId: string, triggers: Trigger[], clock: Clock = systemClock, opts: { deferred?: boolean } = {}): Promise<EvalResult> {
   if (evaluating.has(userId)) return { outcome: 'deferred', reason: 'engine_busy', deferMs: 2 * 60_000 };
   evaluating.add(userId);
-  try { return await evaluate(userId, triggers, clock, opts); } finally { evaluating.delete(userId); }
+  try { return await evaluate(userId, triggers, clock, opts); }
+  catch (err) { if (err instanceof ConsentWithdrawn) return { outcome: 'dropped', reason: 'consent_off', runId: err.runId }; throw err; }
+  finally { evaluating.delete(userId); }
 }
 
 async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts: { deferred?: boolean }): Promise<EvalResult> {
@@ -115,6 +121,7 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   // A switch turned off after the event was queued: the event is not used.
   // Read before filtering: a switch that goes off between the two is then caught by the later comparison.
   const consentAtStart = await readCompanionConsent(userId);
+  const agentConsentAtStart = await readConsent(userId);
   const hadTriggers = triggers.length;
   triggers = await consentedTriggers(userId, triggers);
   if (hadTriggers && !triggers.length) return { outcome: 'dropped', reason: 'consent_off' };
@@ -159,31 +166,40 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
     validate: (input, ledger) => formatProblem(input, ledger, { unit: picture.unit, tz: picture.tz }),
   });
   // A switch turned off while the model was thinking: this run saw data it may no longer use. Nothing is recorded or sent.
-  /** True when every switch this run relied on is still on: none of the user's switches went off, and every trigger is still allowed. */
+  /** True when every switch this run relied on is still on: none of the user's switches went off (the engine's and the coach's), and every trigger is still allowed. */
   const consentHolds = async () => {
-    const c = await readCompanionConsent(userId);
+    const [c, a] = await Promise.all([readCompanionConsent(userId), readConsent(userId)]);
     if ((Object.keys(consentAtStart) as (keyof typeof consentAtStart)[]).some((k) => consentAtStart[k] && !c[k])) return false;
+    if ((Object.keys(agentConsentAtStart) as (keyof typeof agentConsentAtStart)[]).some((k) => agentConsentAtStart[k] && !a[k])) return false;
     return (await consentedTriggers(userId, pf.triggers)).length === pf.triggers.length;
   };
-  if (!(await consentHolds())) {
-    // The model call still happened: count it (cost, daily cap) in a row that holds none of what it saw.
-    const runId = await recordRun({ userId, mode, triggers: [], pictureText: '', pictureHash: '', run, redact: true, gateDecision: 'rejected', gateReason: 'consent_off' });
-    return { outcome: 'dropped', reason: 'consent_off', runId };
-  }
+  /** The row that stands for a run whose switch went off: the cost and the outcome, nothing it saw or wrote. */
+  const redacted = () => recordRun({ userId, mode, triggers: [], pictureText: '', pictureHash: '', run, redact: true, gateDecision: 'rejected', gateReason: 'consent_off' });
+  if (!(await consentHolds())) return { outcome: 'dropped', reason: 'consent_off', runId: await redacted() };
+  /**
+   * Write the run, then look at the switches once more. Written first so there is no gap between the last
+   * check and the write: a switch that went off meanwhile blanks the row just written, and nothing is sent.
+   */
+  const record = async (i: Parameters<typeof recordRun>[0]): Promise<string> => {
+    const id = await recordRun(i);
+    if (await consentHolds()) return id;
+    await prisma.proactiveShadowRun.update({ where: { id }, data: { triggerJson: '{}', pictureText: '', pictureHash: '', snapshotJson: '{}', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null, pushText: null, gateDecision: 'rejected', gateReason: 'consent_off' } });
+    throw new ConsentWithdrawn(id);
+  };
   const base = { userId, mode, triggers: pf.triggers, pictureText: picture.text, pictureHash: picture.hash, run, localTime: picture.data.now.local, snapshot } as const;
 
   if (run.decision === 'error' || run.decision === 'diverged') {
-    const runId = await recordRun({ ...base, gateDecision: 'error', gateReason: run.error ?? run.decision });
+    const runId = await record({ ...base, gateDecision: 'error', gateReason: run.error ?? run.decision });
     return { outcome: 'error', reason: run.error, runId };
   }
   if (run.decision === 'silent') {
-    const runId = await recordRun({ ...base, gateDecision: 'silent', gateReason: run.silent?.category ?? null });
+    const runId = await record({ ...base, gateDecision: 'silent', gateReason: run.silent?.category ?? null });
     return { outcome: 'silent', reason: run.silent?.category, runId };
   }
 
   const parsed = parseProposal(run.proposalInput ?? {});
   if (!parsed.ok) {
-    const runId = await recordRun({ ...base, gateDecision: 'rejected', gateReason: `proposal:${parsed.reason}` });
+    const runId = await record({ ...base, gateDecision: 'rejected', gateReason: `proposal:${parsed.reason}` });
     return { outcome: 'rejected', reason: `proposal:${parsed.reason}`, runId };
   }
   const proposal = parsed.proposal;
@@ -194,7 +210,7 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   if (proposal.threadId) {
     const t = await prisma.agentThread.findFirst({ where: { id: proposal.threadId, userId }, select: { ignoredCount: true, mutedUntil: true, status: true } });
     if (!t) {
-      const runId = await recordRun({ ...base, gateDecision: 'rejected', gateReason: 'proposal:unknown_thread' });
+      const runId = await record({ ...base, gateDecision: 'rejected', gateReason: 'proposal:unknown_thread' });
       return { outcome: 'rejected', reason: 'proposal:unknown_thread', runId };
     }
     thread = { ignoredCount: t.ignoredCount, mutedUntil: t.mutedUntil?.toISOString() ?? null, status: t.status };
@@ -211,7 +227,7 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
 
   if (!g.allow) {
     const aborted = g.reason === 'aborted_user_active';
-    const runId = await recordRun({ ...base, gateDecision: aborted ? 'aborted_user_active' : 'rejected', gateReason: g.reason, renderedText: g.text ?? null });
+    const runId = await record({ ...base, gateDecision: aborted ? 'aborted_user_active' : 'rejected', gateReason: g.reason, renderedText: g.text ?? null });
     if (g.closeThread && proposal.threadId && mode === 'live') {
       const { updateThread, appendHistory } = await import('../proactive/threads.js');
       await updateThread(userId, proposal.threadId, { status: 'closed' }).catch(() => {});
@@ -221,16 +237,11 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   }
 
   if (mode === 'shadow') {
-    const runId = await recordRun({ ...base, gateDecision: 'would_send', gateReason: g.pushReason, renderedText: g.text, pushText: g.pushText });
+    const runId = await record({ ...base, gateDecision: 'would_send', gateReason: g.pushReason, renderedText: g.text, pushText: g.pushText });
     return { outcome: 'would_send', runId, text: g.text };
   }
 
-  // Last look before anything leaves: the gate itself took time.
-  if (!(await consentHolds())) {
-    const runId = await recordRun({ userId, mode, triggers: [], pictureText: '', pictureHash: '', run, redact: true, gateDecision: 'rejected', gateReason: 'consent_off' });
-    return { outcome: 'dropped', reason: 'consent_off', runId };
-  }
-  const runId = await recordRun({ ...base, gateDecision: 'sent', gateReason: g.pushReason, renderedText: g.text, pushText: g.pushText });
+  const runId = await record({ ...base, gateDecision: 'sent', gateReason: g.pushReason, renderedText: g.text, pushText: g.pushText });
   const sink = deps.sink ?? liveSink;
   const d = await sink.deliver({ userId, proposal, text: g.text, pushText: g.pushText, receipts: g.receipts, runId, now: gateNow });
   if (!d.posted) {

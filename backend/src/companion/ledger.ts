@@ -18,10 +18,10 @@ export class FactLedger {
   private order: string[] = [];
   private counter = 0;
   /** Calls that failed. Kept for the tape only: they have no receipt and cannot be cited. */
-  private failed: TapeEntry[] = [];
+  private failed: { after: number; entry: TapeEntry }[] = [];
 
   addError(toolName: string, args: Record<string, unknown>, message: string): void {
-    this.failed.push({ toolName, args, responseJson: JSON.stringify(message.slice(0, 200)), receiptId: '', error: true });
+    this.failed.push({ after: this.order.length, entry: { toolName, args, responseJson: JSON.stringify(message.slice(0, 200)), receiptId: '', error: true } });
   }
 
   /** Record a tool result; returns its receipt id ("r1", "r2", …). */
@@ -37,7 +37,15 @@ export class FactLedger {
   all(): LedgerEntry[] { return this.order.map((id) => this.entries.get(id)!); }
 
   /** The tape stored with a shadow run and replayed later. */
-  tape(): TapeEntry[] { return [...this.all().map((e) => ({ toolName: e.toolName, args: e.args, responseJson: JSON.stringify(e.result ?? null), receiptId: e.receiptId })), ...this.failed]; }
+  tape(): TapeEntry[] {
+    const out: TapeEntry[] = [];
+    const ok = this.all();
+    for (let i = 0; i <= ok.length; i++) {
+      for (const f of this.failed) if (f.after === i) out.push(f.entry);
+      if (i < ok.length) out.push({ toolName: ok[i].toolName, args: ok[i].args, responseJson: JSON.stringify(ok[i].result ?? null), receiptId: ok[i].receiptId });
+    }
+    return out;
+  }
 }
 
 /** An array whose items are joined option records. */
@@ -64,7 +72,9 @@ export type Resolved = { ok: true; value: unknown } | { ok: false; error: string
  */
 export function readPath(root: unknown, field: string): Resolved {
   if (typeof field !== 'string' || !field.trim() || field.length > 120) return { ok: false, error: 'bad_field' };
-  const parts = field.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
+  const parts = field.trim().replace(/\[(\d+)\]/g, '.$1').split('.');
+  // "a.b." or "a..b" would read the same value under a different name, and the name is what the unit rule and the caveats key on.
+  if (parts.some((x) => !x) || /\s/.test(field.trim())) return { ok: false, error: 'bad_field' };
   let cur: unknown = root;
   for (const p of parts) {
     if (cur == null || typeof cur !== 'object') return { ok: false, error: `no_field:${field}` };
