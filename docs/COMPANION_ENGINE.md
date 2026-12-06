@@ -173,7 +173,7 @@ Also tightened: the workflow gives the API key only to the steps that call the m
 
 Known and not fixed:
 
-- Under the plugin's rules the fixes are recorded as fixed but not verified, because the tests were not run against the pre-fix code (that needs a second checkout, which this box cannot afford). The verifier established "fails before" by reading the old source.
+- The regression tests were run against the pre-fix code in a throwaway checkout: 23 of the final tests fail there (the security ones on behaviour, such as a revoked crossing still in a job or a link passing through a quoted name) and all pass on this branch. That run was done by the author of the fixes; the independent reviews are the three verifier passes, and the last round of small fixes was not re-reviewed. The plugin's closure record therefore still says fixed, not verified.
 - Text of messages already sent stays in the chat and in `ProactiveEvent` after a switch is turned off. The run log's copy is blanked.
 - Millisecond-wide races remain: an event arriving in the same instant as the purge; a switch turned off and on again within one run; a switch going off between the final check and the push leaving. Each run is written first and checked after, so a row written in such a gap is blanked.
 - Saved places stay visible to the model after location is turned off, and are still used as the starting point for place search. Only the tracking stops. If "off" should also hide them, that is a product decision.
