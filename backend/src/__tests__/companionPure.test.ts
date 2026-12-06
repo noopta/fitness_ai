@@ -588,6 +588,8 @@ describe('a field\'s unit decides how it may be printed', () => {
     expect(z('Your bench max is around {{n}} now. Test it?', 'current1RMkg', 'weight')).toMatchObject({ ok: true, text: 'Your bench max is around 226 lb now. Test it?' });
     expect(z('You are {{n}} kg from last month. On track?', 'deltaKg', 'number')).toMatchObject({ ok: true, text: 'You are -2.5 kg from last month. On track?' });
     expect(z('You are {{n}} lb from last month. On track?', 'deltaKg', 'number').ok).toBe(false);
+    expect(z('Bench is up {{n}} this month. Keep going?', 'deltaKg', 'number').ok).toBe(false);
+    for (const t9 of ['Resting heart rate was {{n}} last minutes. Ok?', 'Resting heart rate was {{n}} all hours. Ok?', 'Resting heart rate was {{n}} all weeks. Ok?']) expect(z(t9, 'recovery.resting_hr'), t9).toMatchObject({ ok: false });
     // A possessive or quoted unit word is still a unit word.
     for (const [t5, f5] of [["It's {{n}} minutes' walk. Go?", 'place.distance_m'], ["That is {{n}} weeks' rest. Train?", 'training.last_session.days_ago'], ["It is {{n}} km's away. Go?", 'place.distance_m'], ["You got {{n}} 'hours' of sleep. Nap?", 'place.closes_in_min']] as const) expect(w(t5, f5).ok, t5).toBe(false);
     // Day counts and rates read naturally.

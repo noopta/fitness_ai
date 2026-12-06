@@ -111,7 +111,7 @@ export function formatsFor(field: string): SlotFormat[] | null {
   if (/(^|_)(g|grams|protein|carbs|carbohydrates|fat|fiber|fibre|sugar)$/.test(leaf)) return ['grams', 'int', 'number'];
   // The weight format converts from kilograms, so a value already in pounds may only be printed as it is.
   // A change in weight can be zero or negative, which the weight format (a body or bar weight) refuses: print it as a number followed by "kg".
-  if (/(delta|change|diff)/.test(leaf) && /(^|_)kg$/.test(leaf)) return ['number', 'int'];
+  if (/(^|_)(delta|change|diff)(_|$)/.test(leaf) && /(^|_)kg$/.test(leaf)) return ['number', 'int'];
   // "current1RMkg" splits as "current1_rmkg".
   if (/(^|_|rm)kg$/.test(leaf)) return ['weight', 'number'];
   if (/(^|_)(lb|lbs)$/.test(leaf)) return ['number', 'int'];
@@ -190,6 +190,8 @@ export function unitWordProblem(template: string, name: string, field: string, f
   if (unit !== 'pct' && new RegExp(`${slot}\\s*(%|per\\s?cent\\b)`, 'i').test(folded)) return '%';
   if (unit !== 'money' && new RegExp(`[$\\u00a3\\u20ac\\u00a5]\\s?${slot}|${slot}\\s?[$\\u00a3\\u20ac\\u00a5]`).test(folded)) return '$';
   const leaf = leafOf(field);
+  // A change in weight is a plain number in kilograms: it must say so, right after the number.
+  if (unit === 'kg' && !new RegExp(`${slot}\\s?kg\\b`, 'i').test(folded)) return 'a missing "kg" after the number';
   // A possessive or quoted unit is still that unit ("minutes' walk", "km's"); a contraction is its own word ("that's" is not "s").
   const bare = (w: string) => w.replace(/^'+/, '').replace(/'s?$/, '');
   const hitOf = (w: string | undefined) => (w ? UNIT_WORDS.find(([re]) => re.test(bare(w))) : undefined);
@@ -209,7 +211,8 @@ export function unitWordProblem(template: string, name: string, field: string, f
       const period = second[1] in RANK;
       // A rate over a period: "{{n}} per week", "{{n}} a day", "{{n}} hours a night". For a value that is itself a time,
       // only over a longer period, and "a"/"an" only with night ("{{min}} an hour" and "{{days}} a week ago" are wrong).
-      if (period && /^(per|each|every|this|last|all|next)$/i.test(m[1]) && (!(unit! in RANK) || RANK[second[1]] > RANK[unit!])) continue;
+      if (/^(last|all|next)$/i.test(m[1]) && ['night', 'week', 'month', 'year'].includes(second[1]) && /^(nights?|weeks?|months?|years?)$/i.test(bare(m[2]!)) && !/s$/i.test(bare(m[2]!)) && !(unit! in RANK)) continue;
+      if (period && /^(per|each|every|this)$/i.test(m[1]) && (!(unit! in RANK) || RANK[second[1]] > RANK[unit!])) continue;
       if (period && /^(a|an)$/i.test(m[1]) && (!(unit! in RANK) || second[1] === 'night')) continue;
       // "a {{n}}-day week", "{{n}} sessions a week" written as "sessions/week".
       if (unit === 'count' && ['week', 'month', 'year'].includes(second[1]) && (first?.[1] === 'day' || /^(sessions?|workouts?|times?|days?)$/i.test(m[1]))) continue;
