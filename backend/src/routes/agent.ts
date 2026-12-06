@@ -98,6 +98,7 @@ async function photosForTurn(userId: string, ids: string[] | undefined): Promise
 }
 function afterTurn(userId: string) {
   import('../proactive/threads.js').then((m) => m.extractThreadsLater(userId)).catch(() => {});
+  import('../companion/clocked.js').then((m) => m.extractSuppliesLater(userId)).catch(() => {});
   updateAthleteProfileAfterTurn(userId);
 }
 
