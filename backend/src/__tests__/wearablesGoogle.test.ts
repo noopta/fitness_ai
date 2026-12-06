@@ -69,9 +69,11 @@ describe('OAuth state and stored tokens', () => {
   });
 
   it('tokens are encrypted at rest and round-trip', () => {
-    const t = { access_token: 'at', refresh_token: 'rt', expires_at: 123 };
+    // Long, distinctive plaintexts: a 2-letter token turns up inside random ciphertext by chance (~1 run in 40).
+    const t = { access_token: 'access-token-plaintext-1234', refresh_token: 'refresh-token-plaintext-5678', expires_at: 123 };
     const sealed = sealTokens(t);
-    expect(sealed).not.toContain('rt');
+    expect(sealed).not.toContain('access-token-plaintext');
+    expect(sealed).not.toContain('refresh-token-plaintext');
     expect(openTokens(sealed)).toEqual(t);
     expect(openTokens('garbage')).toBeNull();
   });

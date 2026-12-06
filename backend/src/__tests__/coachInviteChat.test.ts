@@ -226,6 +226,10 @@ describe('invite notice', () => {
 
 describe('Not now and the email lock', () => {
   it('Not now keeps the invite open and says where to find it', async () => {
+    // The invite expires on a fixed date (so the card's text is fixed); pin "now" before it.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+    try {
     const inv = await invite({ email: 'dan@example.com', expiresAt: new Date('2026-12-04T12:00:00Z') });
     const view = (await ci.describeInvite(inv.token, { id: id.dan, email: 'dan@example.com' }))!;
     const card = await store.saveCard(id.dan, ci.coachInviteCard(view, 'Europe/London'));
@@ -239,6 +243,9 @@ describe('Not now and the email lock', () => {
     const mine = await request(app).get(`${api}/coaching`).set('Authorization', as.dan);
     expect(mine.body.pending.map((p: any) => p.token)).toContain(inv.token);
     expect(mine.body.coaching).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects an email-locked invite for a different account, on the web and on the card', async () => {
