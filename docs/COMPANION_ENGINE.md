@@ -158,7 +158,7 @@ All three runs were then replayed from their own tapes: 2 replayed cleanly with 
 
 In this run the agent's loopback is blocked, so the registry read tools fail and the model works from the compiled picture and the place and calendar tools. Those reads have not been exercised against a live API by the engine.
 
-Replay over real recorded runs has no result yet: there are none until shadow mode is on.
+Replay over real recorded runs, first result (2026-12-06): the two founder accounts went into shadow that morning. By 21:00 UTC production had recorded 2 runs, both from the 7:00 local time boundary, both silent (`nothing_useful`), about $0.03 each, nothing delivered. Replayed from their tapes against prompt `g` and the code in `fix/companion-verify-round5`: 2 of 2 clean, 0 diverged, 0 errors, silence rate unchanged (100% both ways), replay cost $0.06. Two silent runs say the pipeline works end to end on real data and that replay is deterministic for them; they say nothing yet about the quality of sent messages. Run `npm run proactive:replay -- --since 14d` again once there are would-send runs.
 
 ## Security review
 
