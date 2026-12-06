@@ -42,16 +42,17 @@ const PLACEHOLDER = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g;
 /** Claims no tool can back today (stock, guarantees) and anything that names a source site. */
 const BANNED_CLAIMS = /\b(in stock|guaranteed?|on sale|discount(ed)?|cheapest|best price|doctor[- ]approved|clinically proven)\b/i;
 // A name can be quoted from a third-party listing: no links, domains, handles or phone numbers ride along.
-export const SOURCE_LEAK = /(https?:\/\/|www\.|\b[a-z0-9-]+\s?\.\s?(com|ca|org|net|io|co|xyz|app|dev|me|ly|gg|uk|us|biz|info|shop|store|link|site|online|ai|fit|tv|gd|to|cc)\b|\b[a-z0-9-]{3,}\s?\.[a-z]{2,}\b|@[a-z0-9_]|(?:\d[^\d]{0,4}){6,}\d)/i;
+// A full stop followed by a space starts a sentence ("left. To close it"), so only "name.ending" and "name .ending" count as a domain.
+export const SOURCE_LEAK = /([a-z]{2,}:\/\/|www\.|(?<![\p{L}\p{N}-])[\p{L}\p{N}-]+\s?\.(com|ca|org|net|io|co|xyz|app|dev|me|ly|gg|uk|us|biz|info|shop|store|link|site|online|ai|fit|tv|gd|to|cc|de|fr)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}-])[\p{L}\p{N}-]{3,}\s?\.\p{L}{2,}(?!\p{L})|\(\.\)|@[\p{L}\p{N}_]|(?:\d[^\p{L}\d]{0,4}){6,}\d)/iu;
 /** The link, domain and handle part alone, for a whole rendered message (which is full of real numbers). */
-const LINKISH = /(https?:\/\/|www\.|\b[a-z0-9-]+\s?\.\s?(com|ca|org|net|io|co|xyz|app|dev|me|ly|gg|uk|us|biz|info|shop|store|link|site|online|ai|fit|tv|gd|to|cc)\b|\b[a-z0-9-]{3,}\s?\.[a-z]{2,}\b|@[a-z0-9_])/i;
+const LINKISH = /([a-z]{2,}:\/\/|www\.|(?<![\p{L}\p{N}-])[\p{L}\p{N}-]+\s?\.(com|ca|org|net|io|co|xyz|app|dev|me|ly|gg|uk|us|biz|info|shop|store|link|site|online|ai|fit|tv|gd|to|cc|de|fr)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}-])[\p{L}\p{N}-]{3,}\s?\.\p{L}{2,}(?!\p{L})|\(\.\)|@[\p{L}\p{N}_])/iu;
 /** Wording that reads as an order to a model. Checked on quoted values only, where a sentence has no business being. */
 const INSTRUCTION = /\b(ignor\w*|disregard\w*|forget)\b.*\b(above|previous|prior|instructions?|rules?)\b/i;
 
 /** Look-alike and invisible characters folded to what they imitate, so a pattern sees what a reader sees. */
 export function fold(text: string): string {
   return text.normalize('NFKC')
-    .replace(/[\u00ad\u200b-\u200f\u2028-\u202f\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\p{Cf}\p{Mn}\p{Me}\u034f\u2028\u2029\ufe00-\ufe0f]/gu, '')
     .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u3002\uff61\u2024\u00b7\u2022]/g, '.')
     .replace(/\p{Nd}/gu, (d) => { const n = '0123456789'.indexOf(d); return n >= 0 ? d : String((d.codePointAt(0)! - zeroOf(d.codePointAt(0)!)) % 10); });
 }
@@ -100,7 +101,9 @@ export function time12h(value: unknown, tz: string): string | null {
 export function formatsFor(field: string): SlotFormat[] | null {
   const full = leafOf(field);
   // "proteinMin", "hr_max": a lower or upper bound, not minutes. The unit, if any, is in the rest of the name.
-  const bound = /(protein|carbs?|fat|fiber|kcal|calories|weight|load|target|range|reps?|sets?|hr|bpm|g|kg|lb|lbs)_(min|max)$/.test(full);
+  const bound = /(protein|carbs?|fat|fiber|kcal|calories|weight|load|target|range|reps?|sets?|hr|bpm|rate|temp|temperature|g|kg|lb|lbs)_(min|max)$/.test(full);
+  // A rate ("protein_per_kg", "price_per_kg") or a share ("body_fat", "calories_from_fat") is not the unit its last word suggests.
+  if (/_per_|_from_|(^|_)body_fat/.test(full) && !/(_pct|percent)$/.test(full)) return /days_per_week$/.test(full) ? ['int', 'number'] : null;
   // "calories_today", "protein_g_remaining": the qualifier comes after the unit.
   const leaf = full.replace(/_(min|max)$/, (m) => (bound ? '' : m)).replace(/_(today|so_far|total|avg|average|target|remaining|left|goal|eaten|logged)$/, '');
   if (/(^|_)(kcal|calories|tdee)$/.test(leaf)) return ['kcal', 'int', 'number'];
@@ -115,12 +118,12 @@ export function formatsFor(field: string): SlotFormat[] | null {
   if (/(days_ago|_days|^days)$/.test(leaf)) return ['days', 'int', 'number'];
   if (/(^|_)weeks(_ago)?$/.test(leaf)) return ['int', 'number'];
   if (/(days_per_week|_last_7|_last_14d|_count|(^|_)meals|(^|_)hour|(^|_)steps)$/.test(leaf) || /^sessions_/.test(leaf) || /_today$/.test(full)) return ['int', 'number'];
-  if (/(_hr|_ms|_bpm)$/.test(leaf)) return ['int', 'number'];
+  if (/(_hr|_ms|_bpm|streak|days_this_week)$/.test(leaf)) return ['int', 'number'];
   if (/(_at|(^|_)(date|due|opens|closes))$/.test(leaf)) return ['time_local_12h', 'date_local'];
   if (/(^|_)m$/.test(leaf) || /_meters$/.test(leaf)) return ['distance', 'int', 'number'];
   if (/(^|_)(km|mi|miles)$/.test(leaf)) return ['number', 'int'];
   if (/(price|cost)$/.test(leaf)) return ['money', 'number'];
-  if (/(_pct|percent)$/.test(leaf)) return ['percent', 'number', 'int'];
+  if (/(_pct|percent)$/.test(leaf) || /(^|_)(pct|percent)_of(_[a-z_]+)?$/.test(full)) return ['percent', 'number', 'int'];
   if (/(title|name|label)$/.test(leaf)) return ['text'];
   return null;
 }
@@ -150,14 +153,16 @@ export function unitOf(field: string): string | null {
   if (/(^|_)km(_|$)/.test(leaf)) return 'km';
   if (/(^|_)(mi|miles)(_|$)/.test(leaf)) return 'mi';
   if (/(^|_)weeks(_|$)/.test(leaf)) return 'week';
+  if (/(_hr|_bpm)$/.test(leaf)) return 'bpm';
+  if (/(^|_)steps$/.test(leaf)) return 'steps';
   return 'count';
 }
 
 const UNIT_WORDS: [RegExp, string][] = [
   [/^(min|mins|minutes?)$/i, 'min'], [/^(h|hr|hrs|hours?)$/i, 'h'], [/^(days?)$/i, 'day'], [/^(s|secs?|seconds?)$/i, 'sec'], [/^(weeks?|wks?)$/i, 'week'], [/^(months?)$/i, 'month'], [/^(years?|yrs?)$/i, 'year'],
-  [/^(g|grams?|grammes?)$/i, 'g'], [/^(mg|milligrams?|milligrammes?)$/i, 'mg'], [/^(kcals?|cals?|calories?)$/i, 'kcal'], [/^(kj|kilojoules?)$/i, 'kj'],
+  [/^(g|grams?|grammes?)$/i, 'g'], [/^(mg|milligrams?|milligrammes?)$/i, 'mg'], [/^(kcals?|cals?|calories?|kilocalories?)$/i, 'kcal'], [/^(kj|kilojoules?)$/i, 'kj'],
   [/^(m|meters?|metres?)$/i, 'm'], [/^(km|kms|kilometers?|kilometres?)$/i, 'km'], [/^(mi|miles?)$/i, 'mi'], [/^(ft|feet|yards?|yds?)$/i, 'ft'],
-  [/^(kgs?|kilos?|kilograms?|kilogrammes?)$/i, 'kg'], [/^(lbs?|pounds?)$/i, 'lb'], [/^(oz|ounces?)$/i, 'oz'], [/^(k|thousand|percent|pct|dollars?|bucks?)$/i, 'scale'],
+  [/^(kgs?|kilos?|kilograms?|kilogrammes?)$/i, 'kg'], [/^(lbs?|pounds?)$/i, 'lb'], [/^(oz|ounces?)$/i, 'oz'], [/^(percent|pct)$/i, 'pct'], [/^(dollars?|bucks?)$/i, 'money'], [/^(k|thousand)$/i, 'scale'], [/^(ml|l|litres?|liters?)$/i, 'ml'], [/^(bpm)$/i, 'bpm'], [/^(steps?)$/i, 'steps'], [/^(nights?)$/i, 'night'],
 ];
 
 /**
@@ -172,13 +177,21 @@ export function unitWordProblem(template: string, name: string, field: string, f
   const unit = unitOf(field);
   if (unit === 'other') return null;
   const esc = name.replace(/[^a-zA-Z0-9_]/g, '');
+  const folded = fold(template);
+  // A symbol states a unit as surely as a word: "{{n}}%" and "${{n}}".
+  if (unit !== 'pct' && new RegExp(`\\{\\{\\s*${esc}\\s*\\}\\}\\s?%`).test(folded)) return '%';
+  if (unit !== 'money' && new RegExp(`[$\\u00a3\\u20ac]\\s?\\{\\{\\s*${esc}\\s*\\}\\}`).test(folded)) return '$';
+  const leaf = leafOf(field);
   // Up to two words after the slot; sentence punctuation ends the clause, brackets and spaces do not.
-  for (const m of fold(template).matchAll(new RegExp(`\\{\\{\\s*${esc}\\s*\\}\\}[^a-zA-Z{.!?;:,]*([a-zA-Z]+)(?:[^a-zA-Z{.!?;:,]+([a-zA-Z]+))?`, 'g'))) {
-    for (const w of [m[1], m[2]]) {
+  for (const m of folded.matchAll(new RegExp(`\\{\\{\\s*${esc}\\s*\\}\\}[^a-zA-Z{.!?;:,]*([a-zA-Z]+)(?:[^a-zA-Z{.!?;:,]+([a-zA-Z]+))?`, 'g'))) {
+    // "{{n}} per week", "{{n}} this week", "{{n}} of 180 g": the word after a preposition belongs to something else.
+    const words = /^(per|a|an|this|each|every|in|of|the|last|next|to|and|or|from|at|by|for|on|so|out)$/i.test(m[1]) ? [m[1]] : [m[1], m[2]];
+    for (const w of words) {
       const hit = w && UNIT_WORDS.find(([re]) => re.test(w));
       if (!hit || hit[1] === unit) continue;
-      // "{{planned_days_per_week}} days a week" counts days and says so in its name.
-      if (unit === 'count' && hit[1] === 'day' && /days/.test(leafOf(field))) continue;
+      // A count of days or sessions may be followed by "days", and any count by a period ("4-day week").
+      if (unit === 'count' && hit[1] === 'day' && /days|streak|sessions|logged/.test(leaf)) continue;
+      if (unit === 'count' && ['week', 'month', 'year'].includes(hit[1]) && w === m[2]) continue;
       return w!;
     }
   }
@@ -259,7 +272,7 @@ export function renderTemplate(t: Template, ledger: FactLedger, ctx: RenderCtx):
   const bare = template.replace(PLACEHOLDER, ' ');
   if (/[{}]/.test(bare)) return { ok: false, reason: 'malformed_placeholder' };
   // The rule that makes an uncited number impossible.
-  if (/\d/.test(bare)) return { ok: false, reason: 'raw_digit' };
+  if (/[\p{N}]/u.test(bare)) return { ok: false, reason: 'raw_digit' };
   if (BANNED_CLAIMS.test(bare)) return { ok: false, reason: 'banned_claim' };
   if (leaksSource(bare)) return { ok: false, reason: 'source_leak' };
 

@@ -554,11 +554,33 @@ describe('a field\'s unit decides how it may be printed', () => {
     expect(u('Top set was {{n}}. Again?', 'weightsKg.0', 'weight').ok).toBe(true);
     expect(u('You slept {{n}}. Early night?', 'hours', 'hours').ok).toBe(true);
     expect(unitWordProblem('{{N}} g and {{n}} sessions?', 'n', 'training.sessions_last_14d', 'int')).toBeNull();
+    // Symbols count as units; so do a few more words.
+    const l3 = ledgerWith({ fuel: { remaining: { protein_g: 48, kcal: 650 }, logged_days_last_7: 5 }, currentStreak: 6, activeDaysThisWeek: 3, training: { planned_days_per_week: 4, sessions_last_14d: 5 }, recovery: { resting_hr: 52 }, pctOfTarget: 80, bodyFat: 18, protein_per_kg: 2, temp_min: 3, steps: 9000 });
+    const v = (template: string, field: string, format = 'int') => renderTemplate({ template, slots: { n: { receiptId: 'p0', field, format: format as any } } }, l3, ctx);
+    expect(v('That is {{n}}% of your protein target. More?', 'fuel.remaining.protein_g').ok).toBe(false);
+    expect(v('That is ${{n}} left. More?', 'fuel.remaining.kcal').ok).toBe(false);
+    for (const w of ['kilocalories', 'ml', 'bpm', 'nights']) expect(v(`That is {{n}} ${w}. More?`, 'steps'), w).toMatchObject({ ok: false });
+    expect(v('Resting heart rate is {{n}} bpm. Easy day?', 'recovery.resting_hr').ok).toBe(true);
+    // Counts read naturally.
+    expect(v('A {{n}}-day streak. Keep it going?', 'currentStreak').ok).toBe(true);
+    expect(v('{{n}} days this week so far. One more?', 'activeDaysThisWeek').ok).toBe(true);
+    for (const t2 of ['Your plan is {{n}} per week. Still right?', 'Your plan is {{n}} a week. Still right?', 'It is a {{n}}-day week. Still right?']) expect(v(t2, 'training.planned_days_per_week'), t2).toMatchObject({ ok: true });
+    expect(v('You trained {{n}} days in the last two weeks. Go today?', 'training.sessions_last_14d').ok).toBe(true);
+    expect(v('You logged {{n}} this week. Log today?', 'fuel.logged_days_last_7').ok).toBe(true);
+    expect(v('Resting heart rate is {{n}} per minute. Easy day?', 'recovery.resting_hr').ok).toBe(true);
+    expect(v('You are at {{n}} percent of target. Push on?', 'pctOfTarget').ok).toBe(true);
+    expect(v('You are at {{n}} of target. Push on?', 'pctOfTarget', 'percent').ok).toBe(true);
+    // Names that only look like they carry a unit.
+    expect(formatsFor('bodyFat')).toBeNull();
+    expect(formatsFor('protein_per_kg')).toBeNull();
+    expect(formatsFor('calories_from_fat')).toBeNull();
+    expect(formatsFor('temp_min')).toBeNull();
+    expect(formatsFor('training.planned_days_per_week')).toEqual(['int', 'number']);
     expect(unitOf('fuel.remaining.protein_g')).toBe('g');
     expect(unitOf('something_else')).toBeNull();
   });
   it('listing text cannot carry a phone number, domain, handle or instruction past the filter in disguise', () => {
-    for (const bad of ['Call 416/555/0199', 'Call 416–555–0199', 'Tel 416_555_0199', 'Call ４１６ ５５５ ０１９９', 'x.ai', 'ab.fit', 'pills .xyz', 'pills．xyz', 'IG:@vitallabs', '(@vitallabs)', 'example.\u200bcom', '@\u200bgym', '416 -- 555 -- 0199', '416x555x0199', '\u0664\u0661\u0666 \u0665\u0665\u0665 \u0660\u0661\u0669\u0669', 'example\u3002com', 'example. com', 'is.gd/x', 'aa.tv', 'coach@fitlab']) {
+    for (const bad of ['Call 416/555/0199', 'Call 416–555–0199', 'Tel 416_555_0199', 'Call ４１６ ５５５ ０１９９', 'x.ai', 'ab.fit', 'pills .xyz', 'pills．xyz', 'IG:@vitallabs', '(@vitallabs)', 'example.\u200bcom', '@\u200bgym', '416 -- 555 -- 0199', '\u0664\u0661\u0666 \u0665\u0665\u0665 \u0660\u0661\u0669\u0669', 'example\u3002com', 'is.gd/x', 'aa.tv', 'coach@fitlab']) {
       expect(leaksSource(bad), bad).toBe(true);
       expect(formatValue(bad, 'text', ctx), bad).toBeNull();
     }
@@ -573,6 +595,13 @@ describe('a field\'s unit decides how it may be printed', () => {
     // A message full of real numbers is not mistaken for a phone number.
     const nums = ledgerWith({ fuel: { eaten: { kcal: 1850 }, targets: { kcal: 2600 }, remaining: { protein_g: 70 } } });
     expect(renderTemplate({ template: 'You are at {{a}} of {{b}}, with {{c}} of protein to go. Dinner plan?', slots: { a: { receiptId: 'p0', field: 'fuel.eaten.kcal', format: 'int' as any }, b: { receiptId: 'p0', field: 'fuel.targets.kcal', format: 'kcal' as any }, c: { receiptId: 'p0', field: 'fuel.remaining.protein_g', format: 'grams' as any } } }, nums, ctx)).toMatchObject({ ok: true, text: 'You are at 1,850 of 2,600 kcal, with 70 g of protein to go. Dinner plan?' });
+    // More disguises: variation selectors, tag characters, other schemes, accented and Cyrillic names.
+    for (const bad of ['example.͏com', '@️joesgym', 'example.\u{E0063}com', 'instagram://user?username=joesgym', 'example(.)com', 'café.fr', 'ab.de', 'exаmple.cоm']) expect(formatValue(bad, 'text', ctx), bad).toBeNull();
+    // Digits in disguise are still digits the model wrote.
+    for (const d of ['３０', '٣٠', '½']) expect(renderTemplate({ template: `You have ${d} g of protein left. Dinner?` }, l, ctx), d).toEqual({ ok: false, reason: 'raw_digit' });
+    // Ordinary sentences and product names that an over-wide pattern would refuse.
+    for (const ok of ['Nice work today. To recover well, eat soon?', 'Protein is short. Fit a shake in?', 'Good session. Shop on the way home?', 'Rest up. Me and you can plan tomorrow?', 'Done. Us next week?']) expect(renderTemplate({ template: ok }, l, ctx), ok).toMatchObject({ ok: true });
+    for (const fine of ['Creatine 5000mg 120 caps', 'Omega-3 1000mg 180 softgels', 'Vitamin D3 5000 IU 360 softgels']) expect(formatValue(fine, 'text', ctx), fine).toBe(fine);
     // Wording that is fine in the coach's own sentence.
     expect(renderTemplate({ template: "Don't ignore the previous soreness. Rest today?" }, l, ctx).ok).toBe(true);
     for (const fine of ['Iron Works', 'St. Lawrence Market', 'Protein Kitchen (Front St.)', "Joe's Gym & Spa", 'Creatine']) expect(formatValue(fine, 'text', ctx), fine).toBe(fine);

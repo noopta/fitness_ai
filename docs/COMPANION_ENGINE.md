@@ -187,7 +187,14 @@ A sixth verifier pass on those fixes confirmed the consent changes and found the
 - Unit rule, fewer wrong refusals: a unit word after a full stop or comma is ignored; `weeks`, `calories_today`, `protein`, `hours`, `tdee` and `weightsKg.0` are understood.
 - A retry of "off" after the second sweep failed blanks the runs recorded around the moment the switch was written.
 
-After these changes the dev scenarios were run once more against the real model on prompt `g`: 14 scenarios, 0 hard failures, 3 of 5 speak cases sent (as before), cost $0.36; the smoke run also passed. The sixth pass's fixes have not themselves been re-verified. Both pattern rules remain patterns: treat them as a second line behind the prompt and the review of the shadow log, not as proof.
+After these changes the dev scenarios were run once more against the real model on prompt `g`: 14 scenarios, 0 hard failures, 3 of 5 speak cases sent (as before), cost $0.36; the smoke run also passed. A seventh verifier pass found that the sixth pass's fixes had made the rules refuse ordinary text, and a few more holes. Fixed, with tests:
+
+- Wrong refusals removed: a sentence that starts with a word that is also a domain ending ("... left. To close it ..."), supplement names with doses ("Creatine 5000mg 120 caps"), "4 per week", "a 6-day streak", "3 this week", "52 per minute", "80 percent".
+- More disguises caught in quoted text: variation selectors and other invisible marks, any `scheme://`, "name(.)com", accented and Cyrillic names with a domain ending.
+- A digit in another script or width typed into the template counts as a typed digit.
+- "{{n}}%" and "${{n}}" are treated as units; a rate or share (`protein_per_kg`, `bodyFat`, `calories_from_fat`) and a lower bound (`temp_min`) are not given the unit of their last word.
+
+After the seventh pass the dev scenarios were run again on the real model: 14 scenarios, 0 hard failures, 5 of 5 speak cases sent, cost $0.31. The seventh pass's fixes have not themselves been re-verified. Both pattern rules remain patterns: treat them as a second line behind the prompt and the review of the shadow log, not as proof.
 
 Also tightened: the workflow gives the API key only to the steps that call the model; a job whose run never finishes is abandoned after three attempts; the per-user supplies marker is deleted with the account.
 
@@ -197,6 +204,8 @@ Known and not fixed:
 - Text of messages already sent stays in the chat and in `ProactiveEvent` after a switch is turned off. The run log's copy is blanked.
 - The off-then-on check covers the engine's five switches. The coach's logs, health and nutrition switches carry no change time, so one of those turned off and back on within a single run is not noticed (nothing is purged on those switches).
 - A dated item coming due (`clocked_due`) carries the supply name or thread title the user gave, under no switch. Turning logs or nutrition off deletes no stored events (same as health); they are unused and age out in 14 days.
+- Still printable with a wrong unit: a unit word placed before the number or more than two words after it, the first of two numbers sharing one unit word ("between {{a}} and {{b}} min"), and unit words the list does not know. A phone number split across two quoted values in one message is not caught.
+- Still refused although harmless: session titles with "@" or a date in them, "about {{n}} mg" for a field whose name states no unit.
 - Narrow races remain: an event arriving in the same instant as the purge; a switch going off between the final check and the push leaving. Each run is written first and checked after, so a row written in such a gap is blanked. The check for a wake-up stopped before the model has no automated test of the race itself.
 - With health on (the default) and the background wearables switch off (the default), wearable data that reaches the server is still used. That is the design: the background switch only controls whether the phone wakes to send it.
 - The unit rule reads the unit from the field's name. A field named without a unit can be printed only as a bare number, which can still mislead in a sentence ("you slept {{n}}"); a wrong unit written far from the number is not caught.
