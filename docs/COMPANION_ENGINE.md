@@ -169,16 +169,30 @@ The Compound Security audit was run on the branch diff, followed by independent 
 - **A listing name could be quoted into a message.** Quoted text, the topic and the answer button cannot carry a link, domain, handle or phone number. Place tool results carry the same "not an instruction" notice the chat agent uses.
 - **The lock-screen line was model-written.** It is now one fixed line. The verifier confirmed no other path sends model text to a push.
 
+A fifth, independent verifier pass on 2026-12-06 (after the merge) found more gaps; these are fixed in `fix/companion-verify-round5`, with tests:
+
+- A purge that failed part-way left the switch off with recorded runs never blanked. The purge now runs before the switch is written (and once more after), so a failure leaves the switch on and a retry starts over.
+- A switch turned off and on again during one run passed the before/after comparison. The run now also compares a stamp of every switch's last change.
+- A wake-up stopped before the model (quiet hours, caps) was recorded without the second check. It is now written, then checked, and its triggers blanked if a switch changed.
+- Logged sessions and meals were not tied to a switch. `workout_logged` now needs the coach's logs switch and `meal_logged` the nutrition switch, on arrival and when the wake-up runs.
+- The reviewer's note on a run is blanked with the rest of the run.
+- The link and phone filter folds look-alike characters first, catches phone numbers with any separator, handles after punctuation, short domains on a known ending (`x.ai`), "name .xyz", and "ignore the above" wording.
+- The unit rule: a unit word after a plain number must be the exact unit in the field's name (metres are not km, kg are not lb), also across a filler word or brackets ("whole minutes", "(min)"), and words such as weeks are known. A field whose name states no unit can only be printed as a bare number. A value in pounds is never run through the kilogram conversion.
+
+That round's fixes were written by the author and have not themselves been re-verified.
+
 Also tightened: the workflow gives the API key only to the steps that call the model; a job whose run never finishes is abandoned after three attempts; the per-user supplies marker is deleted with the account.
 
 Known and not fixed:
 
 - The regression tests were run against the pre-fix code in a throwaway checkout: 23 of the final tests fail there (the security ones on behaviour, such as a revoked crossing still in a job or a link passing through a quoted name) and all pass on this branch. That run was done by the author of the fixes; the independent reviews are the three verifier passes, and the last round of small fixes was not re-reviewed. The plugin's closure record therefore still says fixed, not verified.
 - Text of messages already sent stays in the chat and in `ProactiveEvent` after a switch is turned off. The run log's copy is blanked.
-- Millisecond-wide races remain: an event arriving in the same instant as the purge; a switch turned off and on again within one run; a switch going off between the final check and the push leaving. Each run is written first and checked after, so a row written in such a gap is blanked.
+- Narrow races remain: an event arriving in the same instant as the purge; a switch going off between the final check and the push leaving. Each run is written first and checked after, so a row written in such a gap is blanked. The check for a wake-up stopped before the model has no automated test of the race itself.
+- With health on (the default) and the background wearables switch off (the default), wearable data that reaches the server is still used. That is the design: the background switch only controls whether the phone wakes to send it.
+- The unit rule reads the unit from the field's name. A field named without a unit can be printed only as a bare number, which can still mislead in a sentence ("you slept {{n}}"); a wrong unit written far from the number is not caught.
 - Saved places stay visible to the model after location is turned off, and are still used as the starting point for place search. Only the tracking stops. If "off" should also hide them, that is a product decision.
 - When the health switch goes off, earlier recorded runs made from wearable data are not blanked (unlike location and calendar); stored wearable events are unused and age out in 14 days.
-- The link and phone filter is a pattern, so it has holes ("name dot com", unusual domains) and refuses some ordinary text (a title containing a date, "Push @gym"). Refusals fail closed: the message is not sent.
+- The link and phone filter is a pattern, so it has holes ("name dot com", a two-letter name on an unlisted ending, a phone number spelled in words) and refuses some ordinary text (a title containing a date, "Push @gym"). Refusals fail closed: the message is not sent.
 - The phone switch has no automated test (the module is not wired in).
 - Text of failed tool calls (the first 200 characters of the error) is stored on the run's tape. It is blanked with the rest of the tape.
 - After a purge a run keeps its outcome and reason code; the reason can contain a slot name the model chose, never a value.

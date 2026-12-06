@@ -17,7 +17,7 @@ import { prisma } from '../db.js';
 import { enqueueJob, cancelJobs, pendingJob } from './jobs.js';
 import { engineAnywhere, engineConfig, engineModeFor } from './flags.js';
 import { systemClock, type Clock } from './time.js';
-import { EVENT_CONSENT, readCompanionConsent } from './consent.js';
+import { EVENT_AGENT_CONSENT, EVENT_CONSENT, readCompanionConsent } from './consent.js';
 import { readConsent } from '../agent/consent.js';
 
 export type EventType = 'meal_logged' | 'workout_logged' | 'workout_ended' | 'wearable_sync' | 'place_transition' | 'calendar_sync' | 'time_boundary' | 'clocked_due';
@@ -62,7 +62,8 @@ export async function emitEvent(i: EmitInput, clock: Clock = systemClock): Promi
   // Location and calendar events need their switch; wearable events need the existing health switch.
   const need = EVENT_CONSENT[i.type];
   if (need && !(await readCompanionConsent(i.userId))[need]) return null;
-  if ((i.type === 'workout_ended' || i.type === 'wearable_sync') && !(await readConsent(i.userId)).health) return null;
+  const agentNeed = EVENT_AGENT_CONSENT[i.type];
+  if (agentNeed && !(await readConsent(i.userId))[agentNeed]) return null;
   const now = clock.now();
   const occurredAt = i.occurredAt ?? now;
   let ev;
