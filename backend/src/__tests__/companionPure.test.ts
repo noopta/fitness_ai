@@ -1,0 +1,451 @@
+// Companion engine, Layer 1: the pure rules. No database, no model, no network.
+
+import { describe, it, expect } from 'vitest';
+import { fixedClock, localClock, localDate, localDayStartUtc, resolveTz } from '../companion/time.js';
+import { engineAnywhere, engineModeFor, envModeFor, resolveMode } from '../companion/flags.js';
+import { freshTriggers, mergeTriggers, STALE_AFTER_MIN } from '../companion/events.js';
+import { degradeFor, prefilter, type PrefilterInput } from '../companion/prefilter.js';
+import { FactLedger, findRecord, readPath } from '../companion/ledger.js';
+import { formatValue, renderTemplate, time12h } from '../companion/slots.js';
+import { finalGate, type FinalGateInput } from '../companion/finalGate.js';
+import { isTerminal, parseProposal, proactiveToolDefs, tapeExecutor, TapeMiss, trustedReads, TRUSTED_READS } from '../companion/tools.js';
+import { calibrate, estimateRunout, parseSupplyExtraction, supplyDays, SUPPLY_HINT, wakeTimeFor } from '../companion/clocked.js';
+import { cleanWindows, signalTimeOk } from '../companion/signals.js';
+import { estimateTravel, fixtureProvider, haversineM } from '../companion/places/provider.js';
+import { mapGooglePlace, googleProvider } from '../companion/places/google.js';
+import { pickItems } from '../companion/options.js';
+import { rollbackTripped, isBoundaryHour } from '../companion/engine.js';
+import { injuriesFrom, renderPicture, type PictureData } from '../companion/picture.js';
+import { consentFromRows } from '../companion/consent.js';
+import { costMicroUsd } from '../companion/runner.js';
+import { DEFAULT_PROACTIVE_PREFS } from '../proactive/prefs.js';
+import { gateCandidate } from '../proactive/gate.js';
+import { UNTRUSTED_TOOLS } from '../agent/untrusted.js';
+import { assertIsolatedDatabase, trigger } from '../companion/testing/harness.js';
+
+const T = (iso: string) => new Date(iso);
+const CFG = { dailyWakeCap: 5, chatQuietMs: 300_000, monthlyCostCeilingCents: 0 };
+
+function picture(over: Partial<PictureData> = {}): PictureData {
+  return {
+    now: { local: 'Sat 5 Dec, 5:05 pm', date: '2026-12-05', weekday: 'Saturday', hour: 17, tz: 'America/Toronto' },
+    user: { firstName: 'Sam', unit: 'imperial', tier: 'pro' },
+    goal: { primary: 'build muscle', budget: null }, diet: { restrictions: [], allergies: null },
+    fuel: { targets: { kcal: 2600, protein_g: 180, carbs_g: null, fat_g: null }, eaten: { kcal: 1400, protein_g: 92, carbs_g: 150, fat_g: 50, meals: 2 }, remaining: { kcal: 1200, protein_g: 88 }, last_meal_local: 'Sat 5 Dec, 1:10 pm', logged_days_last_7: 6 },
+    training: { sessions_last_14d: 7, last_session: { date: '2026-12-05', title: 'Push', days_ago: 0 }, logged_today: true, planned_days_per_week: 4, usual_log_hour: 17, usual_days: ['Monday', 'Wednesday'] },
+    recovery: null, wellness: null, injuries: [], safety: null, safety_status: null,
+    places: [], current_place: null, calendar: null, due: [], threads: [],
+    reach_outs: { sent_today: 0, last_14d: 0, acted: 0, ignored: 0, muted: 0, recent: [] }, triggers: [],
+    consent: { logs: true, health: true, nutrition: true, location_geofence: false, calendar_read: false, wearables_background: false, sensitive_medical_cycle: false, proactive_food_nudges: true },
+    ...over,
+  };
+}
+
+describe('time: one clock, the user\'s zone', () => {
+  it('reads the local hour and date in the user\'s zone, not UTC', () => {
+    const at = T('2026-12-06T02:30:00Z'); // 9:30 pm Saturday in Toronto
+    expect(localClock('America/Toronto', at).hour).toBe(21);
+    expect(localDate('America/Toronto', at)).toBe('2026-12-05');
+    expect(localDate('Asia/Tokyo', at)).toBe('2026-12-06');
+  });
+  it('falls back to one default zone for a missing or unknown zone', () => {
+    expect(resolveTz(null)).toBe('America/New_York');
+    expect(resolveTz('Not/AZone')).toBe('America/New_York');
+  });
+  it('finds the UTC instant a local day starts, across a DST change', () => {
+    expect(localDayStartUtc('America/Toronto', '2026-12-05').toISOString()).toBe('2026-12-05T05:00:00.000Z');
+    expect(localDayStartUtc('America/Toronto', '2026-07-01').toISOString()).toBe('2026-07-01T04:00:00.000Z');
+    expect(localDayStartUtc('Asia/Tokyo', '2026-12-05').toISOString()).toBe('2026-12-04T15:00:00.000Z');
+  });
+  it('a fixed clock moves only when told to', () => {
+    const c = fixedClock('2026-12-05T12:00:00Z');
+    c.advance(60_000);
+    expect(c.now().toISOString()).toBe('2026-12-05T12:01:00.000Z');
+  });
+});
+
+describe('flags: off, shadow, live', () => {
+  it('is off unless turned on, and the live list wins over the shadow list', () => {
+    expect(envModeFor('u1', 'a@b.com', {})).toBe('off');
+    expect(envModeFor('u1', 'a@b.com', { COMPANION_ENGINE: 'shadow' })).toBe('shadow');
+    expect(envModeFor('u1', 'a@b.com', { COMPANION_SHADOW_USERS: 'a@b.com', COMPANION_LIVE_USERS: 'u1' })).toBe('live');
+    expect(engineAnywhere({})).toBe(false);
+    expect(engineAnywhere({ COMPANION_SHADOW_USERS: 'x' })).toBe(true);
+  });
+  it('a stored override can lower the mode but never raise it', () => {
+    expect(resolveMode('live', 'shadow')).toBe('shadow');
+    expect(resolveMode('shadow', 'off')).toBe('off');
+    expect(engineModeFor({ id: 'u1', prefsJson: JSON.stringify({ companion: { mode: 'live' } }) }, { COMPANION_ENGINE: 'shadow' })).toBe('shadow');
+    expect(engineModeFor({ id: 'u1', prefsJson: JSON.stringify({ companion: { mode: 'shadow' } }) }, { COMPANION_ENGINE: 'live' })).toBe('shadow');
+  });
+});
+
+describe('events: coalescing and staleness', () => {
+  const now = T('2026-12-05T22:00:00Z');
+  it('an exit removes the pending arrival at the same place (a drive-by wakes nothing)', () => {
+    const entered = trigger('place_transition', new Date(now.getTime() - 60_000), { placeId: 'p1', transition: 'entered' });
+    const exited = trigger('place_transition', now, { placeId: 'p1', transition: 'exited' });
+    expect(mergeTriggers([entered], exited)).toEqual([]);
+  });
+  it('an exit from another place does not cancel an arrival', () => {
+    const entered = trigger('place_transition', now, { placeId: 'gym', transition: 'entered' });
+    const exited = trigger('place_transition', now, { placeId: 'home', transition: 'exited' });
+    expect(mergeTriggers([entered], exited)).toHaveLength(2);
+  });
+  it('drops triggers past their window', () => {
+    const old = trigger('workout_ended', new Date(now.getTime() - (STALE_AFTER_MIN.workout_ended + 1) * 60_000));
+    const fresh = trigger('meal_logged', new Date(now.getTime() - 5 * 60_000));
+    expect(freshTriggers([old, fresh], now).map((t) => t.type)).toEqual(['meal_logged']);
+  });
+});
+
+describe('pre-filter: decided without a model', () => {
+  const now = T('2026-12-05T22:00:00Z'); // 5 pm Toronto
+  const base = (over: Partial<PrefilterInput> = {}): PrefilterInput => ({
+    mode: 'shadow', tier: 'pro', prefs: DEFAULT_PROACTIVE_PREFS, localHour: 17, now, triggers: [trigger('meal_logged', new Date(now.getTime() - 60_000))],
+    wakesToday: 0, chatRunning: false, lastUserMessageAt: null, monthCostMicroUsd: 0, config: CFG, ...over,
+  });
+  it('runs a fresh trigger for a pro user', () => { expect(prefilter(base()).action).toBe('run'); });
+  it('drops for engine off, free tier and "only reply when I write"', () => {
+    expect(prefilter(base({ mode: 'off' }))).toEqual({ action: 'drop', reason: 'engine_off' });
+    expect(prefilter(base({ tier: 'free' }))).toEqual({ action: 'drop', reason: 'free_tier' });
+    expect(prefilter(base({ prefs: { ...DEFAULT_PROACTIVE_PREFS, allCheckins: false } }))).toEqual({ action: 'drop', reason: 'only_replies' });
+  });
+  it('drops a stale watch workout', () => {
+    expect(prefilter(base({ triggers: [trigger('workout_ended', new Date(now.getTime() - 50 * 60_000))] }))).toEqual({ action: 'drop', reason: 'stale' });
+  });
+  it('drops in quiet hours, by the local hour', () => {
+    expect(prefilter(base({ localHour: 23 }))).toEqual({ action: 'drop', reason: 'quiet_hours' });
+    expect(prefilter(base({ localHour: 6 }))).toEqual({ action: 'drop', reason: 'quiet_hours' });
+    expect(prefilter(base({ localHour: 7 })).action).toBe('run');
+  });
+  it('defers once while the user is chatting, then drops', () => {
+    expect(prefilter(base({ chatRunning: true })).action).toBe('defer');
+    expect(prefilter(base({ lastUserMessageAt: new Date(now.getTime() - 60_000) })).action).toBe('defer');
+    expect(prefilter(base({ chatRunning: true, deferred: true }))).toEqual({ action: 'drop', reason: 'user_active' });
+  });
+  it('holds the daily wake cap', () => { expect(prefilter(base({ wakesToday: 5 }))).toEqual({ action: 'drop', reason: 'daily_wake_cap' }); });
+  it('degrades by spend: focused, economy, then nothing', () => {
+    expect(degradeFor(0, 0)).toBe('full');
+    expect(degradeFor(700_000, 100)).toBe('focused');
+    expect(degradeFor(900_000, 100)).toBe('economy');
+    expect(degradeFor(1_000_000, 100)).toBe('safety_only');
+    const low = [trigger('wearable_sync', new Date(now.getTime() - 60_000))];
+    expect(prefilter(base({ triggers: low, monthCostMicroUsd: 750_000, config: { ...CFG, monthlyCostCeilingCents: 100 } }))).toEqual({ action: 'drop', reason: 'cost_focused' });
+    expect(prefilter(base({ monthCostMicroUsd: 1_000_000, config: { ...CFG, monthlyCostCeilingCents: 100 } }))).toEqual({ action: 'drop', reason: 'cost_ceiling' });
+  });
+});
+
+describe('fact ledger and typed slots', () => {
+  const options = { ok: true, records: [
+    { recordId: 'o1', place_name: 'Grill House', travel_min: 6, closes_at: '20:00', item_name: 'Chicken bowl', item_protein_g: 46, item_kcal: 610, menu_verified: true, caveats: { travel_min: 'rough estimate' } },
+    { recordId: 'o2', place_name: 'Noodle Bar', travel_min: 9, closes_at: '22:30', item_name: 'Beef ramen', item_protein_g: 31, item_kcal: 780, menu_verified: true, caveats: {} },
+  ] };
+  const ledger = () => { const l = new FactLedger(); l.add('living_picture', {}, picture(), T('2026-12-05T22:00:00Z'), 'p0'); l.add('find_options', {}, options, T('2026-12-05T22:00:00Z')); return l; };
+  const ctx = { unit: 'imperial' as const, tz: 'America/Toronto' };
+  const slot = (receiptId: string, recordId: string | undefined, field: string, format: any, group?: string) => ({ receiptId, ...(recordId ? { recordId } : {}), field, format, ...(group ? { group } : {}) });
+
+  it('finds records by id and refuses positional paths into record lists', () => {
+    expect(findRecord(options, 'o2')?.place_name).toBe('Noodle Bar');
+    expect(findRecord(options, 'o9')).toBeNull();
+    expect(readPath(options, 'records.0.place_name').ok).toBe(false);
+    expect(readPath(picture(), 'fuel.remaining.protein_g')).toEqual({ ok: true, value: 88 });
+    expect(readPath(picture(), '__proto__.x').ok).toBe(false);
+  });
+  it('renders same-record slots and formats them in code', () => {
+    const r = renderTemplate({ template: '{{place}} is {{mins}} away and open until {{close}}. The {{item}} has {{protein}} of protein. Want it?', slots: {
+      place: slot('r1', 'o1', 'place_name', 'text'), mins: slot('r1', 'o1', 'travel_min', 'duration_min'), close: slot('r1', 'o1', 'closes_at', 'time_local_12h'),
+      item: slot('r1', 'o1', 'item_name', 'text'), protein: slot('r1', 'o1', 'item_protein_g', 'grams'),
+    } }, ledger(), ctx);
+    expect(r).toMatchObject({ ok: true });
+    if (r.ok) expect(r.text).toBe('Grill House is 6 min (rough estimate) away and open until 8 pm. The Chicken bowl has 46 g of protein. Want it?');
+  });
+  it('formats times and weights deterministically', () => {
+    expect(time12h('20:00', 'America/Toronto')).toBe('8 pm');
+    expect(time12h('2026-12-06T01:30:00Z', 'America/Toronto')).toBe('8:30 pm');
+    expect(formatValue(100, 'weight', { unit: 'metric', tz: 'UTC' })).toBe('100 kg');
+    expect(formatValue(100, 'weight', { unit: 'imperial', tz: 'UTC' })).toBe('220 lb');
+    expect(formatValue('abc', 'grams', ctx)).toBeNull();
+  });
+  it('rejects one option built from two records', () => {
+    const r = renderTemplate({ template: '{{place}} has {{protein}} of protein. Want it?', slots: { place: slot('r1', 'o1', 'place_name', 'text'), protein: slot('r1', 'o2', 'item_protein_g', 'grams') } }, ledger(), ctx);
+    expect(r).toEqual({ ok: false, reason: 'mixed_records:main' });
+  });
+  it('allows two options when each has its own group', () => {
+    const r = renderTemplate({ template: '{{a}} or {{b}}?', slots: { a: slot('r1', 'o1', 'place_name', 'text', 'first'), b: slot('r1', 'o2', 'place_name', 'text', 'second') } }, ledger(), ctx);
+    expect(r.ok).toBe(true);
+  });
+  it('rejects a raw digit, a missing receipt, an unbound slot, a banned claim and a source site', () => {
+    const l = ledger();
+    expect(renderTemplate({ template: 'You have 88 g left. Want an idea?' }, l, ctx)).toEqual({ ok: false, reason: 'raw_digit' });
+    expect(renderTemplate({ template: '{{x}} left?', slots: { x: slot('r7', undefined, 'a', 'int') } }, l, ctx)).toEqual({ ok: false, reason: 'no_receipt:r7' });
+    expect(renderTemplate({ template: '{{x}} left?' }, l, ctx)).toEqual({ ok: false, reason: 'unbound_slot:x' });
+    expect(renderTemplate({ template: 'It is in stock nearby. Want it?' }, l, ctx)).toEqual({ ok: false, reason: 'banned_claim' });
+    expect(renderTemplate({ template: 'Numbers are from chain.com. Want it?' }, l, ctx)).toEqual({ ok: false, reason: 'source_leak' });
+    expect(renderTemplate({ template: '{{x}}?', slots: { x: slot('r1', 'o1', 'place_name', 'grams') } }, l, ctx)).toEqual({ ok: false, reason: 'format_mismatch:x' });
+  });
+  it('the tape holds every tool result and replays it; a call not on the tape is a miss', async () => {
+    const l = ledger();
+    const tape = l.tape().filter((t) => t.receiptId !== 'p0');
+    const exec = tapeExecutor(tape);
+    const deps = { userId: 'u', now: new Date(), tz: 'UTC', unit: 'metric' as const };
+    expect(await exec('find_options', {}, deps)).toEqual(options);
+    await expect(exec('find_options', { near_place_id: 'other' }, deps)).rejects.toBeInstanceOf(TapeMiss);
+    await expect(exec('search_places', {}, deps)).rejects.toBeInstanceOf(TapeMiss);
+  });
+});
+
+describe('the proactive toolset', () => {
+  const fake = (name: string, kind: any, untrusted = false) => ({ name, kind, untrusted, description: name, input_schema: { type: 'object', properties: {} }, execute: async () => ({}) }) as any;
+  it('offers only allowlisted reads: nothing social, nothing from the web, nothing that writes', () => {
+    const registry = [fake('read_today', 'read'), fake('read_feed', 'read'), fake('read_messages', 'read'), fake('read_groups', 'read'), fake('search_web', 'read'), fake('query_research', 'read'), fake('log_meal', 'log'), fake('propose_program_edit', 'propose'), fake('read_recovery', 'read')];
+    const names = proactiveToolDefs(registry).map((t) => t.name);
+    expect(names).toEqual(['read_recovery', 'read_today', 'find_options', 'search_places', 'get_travel_time', 'get_calendar_windows', 'stay_silent', 'propose_nudge']);
+  });
+  it('no allowlisted name is on the untrusted list, and a tool flagged untrusted is refused even if listed', () => {
+    for (const n of TRUSTED_READS) expect(UNTRUSTED_TOOLS.has(n)).toBe(false);
+    expect(trustedReads([fake('read_today', 'read', true)])).toEqual([]);
+    expect(trustedReads([fake('read_today', 'set')])).toEqual([]);
+  });
+  it('knows its two endings', () => { expect(isTerminal('stay_silent')).toBe(true); expect(isTerminal('propose_nudge')).toBe(true); expect(isTerminal('read_today')).toBe(false); });
+  it('parses a proposal and refuses a malformed one', () => {
+    const good = { topic: 'Protein gap', area: 'fuel', kind: 'checkin', basis: 'stated', template: 'x {{a}}?', slots: [{ name: 'a', receipt: 'p0', field: 'fuel.remaining.protein_g', format: 'grams' }], primary_reply: 'Yes, show me', valid_for_min: 60, why: 'w' };
+    const p = parseProposal(good);
+    expect(p.ok).toBe(true);
+    if (p.ok) { expect(p.proposal.topic).toBe('protein gap'); expect(p.proposal.message.slots!.a).toEqual({ receiptId: 'p0', field: 'fuel.remaining.protein_g', format: 'grams' }); }
+    expect(parseProposal({ ...good, kind: 'safety' })).toEqual({ ok: false, reason: 'bad_kind' });
+    expect(parseProposal({ ...good, kind: 'followup' })).toEqual({ ok: false, reason: 'followup_without_thread' });
+    expect(parseProposal({ ...good, primary_reply: 'Get 40 g now' })).toEqual({ ok: false, reason: 'bad_primary_reply' });
+    expect(parseProposal({ ...good, valid_for_min: 2 })).toEqual({ ok: false, reason: 'bad_valid_for_min' });
+    expect(parseProposal({ ...good, slots: [{ name: 'a', receipt: 'p0', field: 'x', format: 'emoji' }] })).toEqual({ ok: false, reason: 'bad_slot:a' });
+  });
+});
+
+describe('final gate: code decides', () => {
+  const now = T('2026-12-05T22:05:00Z');
+  const proposal = (over: Record<string, unknown> = {}) => {
+    const p = parseProposal({ topic: 'protein gap', area: 'fuel', kind: 'checkin', basis: 'stated', template: 'You have {{left}} of protein left today. Want a dinner idea?', slots: [{ name: 'left', receipt: 'p0', field: 'fuel.remaining.protein_g', format: 'grams' }], primary_reply: 'Yes, show me', valid_for_min: 120, why: 'w', ...over });
+    if (!p.ok) throw new Error(p.reason);
+    return p.proposal;
+  };
+  const input = (over: Partial<FinalGateInput> = {}): FinalGateInput => {
+    const pic = over.picture ?? picture();
+    const ledger = over.ledger ?? (() => { const l = new FactLedger(); l.add('living_picture', {}, pic, now, 'p0'); return l; })();
+    return { proposal: proposal(), ledger, picture: pic, prefs: DEFAULT_PROACTIVE_PREFS, tier: 'pro', recent: [], sessions: 20, mealDays: 20, thread: null, now, localHour: 17, runStartedAt: new Date(now.getTime() - 20_000), chatRunning: false, userWroteSinceStart: false, hasPushToken: true, ...over };
+  };
+  const ev = (over: Record<string, unknown> = {}) => ({ kind: 'checkin', topic: 'sleep', channel: 'chat', createdAt: new Date(now.getTime() - 3 * 3_600_000).toISOString(), outcome: null, ...over }) as any;
+
+  it('sends a traced, well-formed question', () => {
+    const g = finalGate(input());
+    expect(g).toMatchObject({ allow: true, text: 'You have 88 g of protein left today. Want a dinner idea?', pushText: null });
+    if (g.allow) expect(g.receipts).toEqual([{ verb: 'Checked', text: 'today so far' }]);
+  });
+  it('is thrown away when the user is active', () => {
+    expect(finalGate(input({ chatRunning: true }))).toEqual({ allow: false, reason: 'aborted_user_active' });
+    expect(finalGate(input({ userWroteSinceStart: true }))).toEqual({ allow: false, reason: 'aborted_user_active' });
+  });
+  it('rejects an untraceable number, a statement, hype and body or medical wording', () => {
+    expect(finalGate(input({ proposal: proposal({ template: 'You have 88 g left. Want an idea?', slots: [] }) }))).toMatchObject({ allow: false, reason: 'slot:raw_digit' });
+    expect(finalGate(input({ proposal: proposal({ template: 'You have {{left}} of protein left today.' }) }))).toMatchObject({ allow: false, reason: 'not_a_question' });
+    expect(finalGate(input({ proposal: proposal({ template: 'Crush it! {{left}} to go?' }) }))).toMatchObject({ allow: false, reason: 'tone' });
+    expect(finalGate(input({ proposal: proposal({ template: 'Burn off lunch with {{left}} more?' }) }))).toMatchObject({ allow: false, reason: 'body_or_medical_wording' });
+  });
+  it('holds everything under an urgent or see-a-clinician flag', () => {
+    expect(finalGate(input({ picture: picture({ safety_status: 'urgent' }) }))).toMatchObject({ allow: false, reason: 'safety_hold' });
+    expect(finalGate(input({ picture: picture({ safety_status: 'clinician' }) }))).toMatchObject({ allow: false, reason: 'safety_hold' });
+    expect(finalGate(input({ picture: picture({ safety_status: 'cleared' }) })).allow).toBe(true);
+  });
+  it('never sends a food message to someone who turned food suggestions off, whatever area the model claims', () => {
+    const off = picture({ consent: { ...picture().consent, proactive_food_nudges: false } });
+    expect(finalGate(input({ picture: off }))).toMatchObject({ allow: false, reason: 'food_nudges_off' });
+    expect(finalGate(input({ picture: off, proposal: proposal({ area: 'other' }) }))).toMatchObject({ allow: false, reason: 'food_nudges_off' });
+  });
+  it('rejects when the window closed while it was thinking', () => {
+    expect(finalGate(input({ runStartedAt: new Date(now.getTime() - 11 * 60_000), proposal: proposal({ valid_for_min: 10 }) }))).toMatchObject({ allow: false, reason: 'window_closed' });
+  });
+  it('rejects an option that will have closed before they get there, and nutrition from an unverified menu', () => {
+    const mk = (rec: Record<string, unknown>) => { const l = new FactLedger(); l.add('living_picture', {}, picture(), now, 'p0'); l.add('find_options', {}, { records: [{ recordId: 'o1', place_name: 'Grill House', travel_min: 20, item_protein_g: 40, menu_verified: true, caveats: {}, ...rec }] }, now); return l; };
+    const p = proposal({ area: 'fuel', template: '{{place}} has {{protein}} of protein. Want it?', slots: [{ name: 'place', receipt: 'r1', record: 'o1', field: 'place_name', format: 'text' }, { name: 'protein', receipt: 'r1', record: 'o1', field: 'item_protein_g', format: 'grams' }] });
+    expect(finalGate(input({ proposal: p, ledger: mk({ closes_at: new Date(now.getTime() + 10 * 60_000).toISOString() }) }))).toMatchObject({ allow: false, reason: 'window_closed' });
+    expect(finalGate(input({ proposal: p, ledger: mk({ open_now: false }) }))).toMatchObject({ allow: false, reason: 'window_closed' });
+    expect(finalGate(input({ proposal: p, ledger: mk({ menu_verified: false }) }))).toMatchObject({ allow: false, reason: 'slot:unverified_menu' });
+    expect(finalGate(input({ proposal: p, ledger: mk({ closes_at: new Date(now.getTime() + 90 * 60_000).toISOString() }) })).allow).toBe(true);
+  });
+  it('counts the morning read\'s reach-outs and its own against one cap', () => {
+    const v1 = [ev({ topic: 'a' }), ev({ topic: 'b' }), ev({ topic: 'c' })];
+    expect(finalGate(input({ recent: v1 }))).toMatchObject({ allow: false, reason: 'daily_cap' });
+    expect(finalGate(input({ recent: v1.slice(0, 2) })).allow).toBe(true);
+  });
+  it('raises a topic once a day and respects mutes and quiet hours', () => {
+    expect(finalGate(input({ recent: [ev({ topic: 'Protein  gap' })] }))).toMatchObject({ allow: false, reason: 'recently_raised' });
+    expect(finalGate(input({ prefs: { ...DEFAULT_PROACTIVE_PREFS, mutedTopics: [{ topic: 'protein gap', until: null, mutedAt: '' }] } }))).toMatchObject({ allow: false, reason: 'topic_muted' });
+    expect(finalGate(input({ localHour: 23 }))).toMatchObject({ allow: false, reason: 'quiet_hours' });
+  });
+  it('a local evening reach-out counts toward its own local day, not the next UTC day', () => {
+    // 8 pm Toronto on the 4th is 01:00 UTC on the 5th. It must not count toward the 5th's cap.
+    const lastNight = [ev({ topic: 'a', createdAt: '2026-12-05T01:00:00Z' }), ev({ topic: 'b', createdAt: '2026-12-05T01:10:00Z' }), ev({ topic: 'c', createdAt: '2026-12-05T01:20:00Z' })];
+    expect(finalGate(input({ recent: lastNight })).allow).toBe(true);
+  });
+  it('lock screen: health, food and number words never reach a push; the message still goes to chat', () => {
+    const base = { valid_for_min: 60 };
+    const ok = finalGate(input({ proposal: proposal({ ...base, push_line: 'Quick one before your evening gets going.' }) }));
+    expect(ok).toMatchObject({ allow: true, pushText: 'Quick one before your evening gets going.' });
+    for (const line of ['You are 88 g short on protein', 'About your knee pain', 'Your weight cut is behind', 'Dinner idea near you', 'Sleep was short last night']) {
+      const g = finalGate(input({ proposal: proposal({ ...base, push_line: line }) }));
+      expect(g).toMatchObject({ allow: true, pushText: null, pushReason: 'copy failed the lock-screen rule' });
+    }
+    expect(finalGate(input({ hasPushToken: false, proposal: proposal({ ...base, push_line: 'Quick one before tonight.' }) }))).toMatchObject({ allow: true, pushText: null });
+    expect(finalGate(input({ proposal: proposal({ valid_for_min: 600, push_line: 'Quick one before tonight.' }) }))).toMatchObject({ allow: true, pushText: null, pushReason: 'not time-sensitive' });
+  });
+});
+
+describe('safety is fixed rules, outside the model', () => {
+  const now = T('2026-12-05T22:05:00Z');
+  const full = Array.from({ length: 12 }, (_, i) => ({ kind: 'checkin', topic: `t${i}`, channel: 'chat', createdAt: new Date(now.getTime() - (i + 1) * 3_600_000).toISOString(), outcome: 'ignored' }));
+  const gi = { topic: 'red flag', prefs: DEFAULT_PROACTIVE_PREFS, tier: 'pro', localHour: 17, localDate: '2026-12-05', tz: 'America/Toronto', recent: full, sessions: 0, mealDays: 0 };
+  it('a safety reach-out skips the cap, back-off, mutes and sparse-data rules that stop everything else', () => {
+    expect(gateCandidate({ ...gi, kind: 'checkin' }, now).allow).toBe(false);
+    expect(gateCandidate({ ...gi, kind: 'safety' }, now)).toEqual({ allow: true, reason: 'safety' });
+    expect(gateCandidate({ ...gi, kind: 'safety', prefs: { ...DEFAULT_PROACTIVE_PREFS, allCheckins: false, mutedTopics: [{ topic: 'red flag', until: null, mutedAt: '' }] } }, now).allow).toBe(true);
+  });
+  it('quiet hours hold a safety reach-out unless it is acute', () => {
+    expect(gateCandidate({ ...gi, kind: 'safety', localHour: 2 }, now).allow).toBe(false);
+    expect(gateCandidate({ ...gi, kind: 'safety', localHour: 2, acute: true }, now).allow).toBe(true);
+  });
+});
+
+describe('clocked memory', () => {
+  const bought = T('2026-12-01T15:00:00Z');
+  const s = { containerSize: 60, dailyDose: 1, purchasedAt: bought, rateMultiplier: 1, estimatedRunoutAt: T('2027-01-30T15:00:00Z'), status: 'active' };
+  it('estimates run-out from size, dose and what their answers have shown', () => {
+    expect(supplyDays(s)).toBe(60);
+    expect(estimateRunout(s)!.toISOString()).toBe('2027-01-30T15:00:00.000Z');
+    expect(estimateRunout({ ...s, rateMultiplier: 2 })!.toISOString()).toBe('2026-12-31T15:00:00.000Z');
+    expect(estimateRunout({ ...s, dailyDose: null })).toBeNull();
+  });
+  it('asks five days before, at ten in the morning local, never in the past', () => {
+    const now = T('2026-12-05T22:00:00Z');
+    expect(wakeTimeFor(T('2027-01-30T15:00:00Z'), 'America/Toronto', now).toISOString()).toBe('2027-01-25T15:00:00.000Z');
+    expect(wakeTimeFor(T('2026-12-06T15:00:00Z'), 'America/Toronto', now).toISOString()).toBe('2026-12-06T15:00:00.000Z');
+  });
+  it('an answer corrects the estimate the same way every time', () => {
+    const now = T('2027-01-25T15:00:00Z');
+    const plenty = calibrate(s, 'plenty', now);
+    expect(plenty.rateMultiplier).toBe(0.8);
+    expect(plenty.estimatedRunoutAt!.toISOString()).toBe('2027-02-14T15:00:00.000Z');
+    expect(plenty.reschedule).toBe(true);
+    const out = calibrate(s, 'out', T('2026-12-31T15:00:00Z'));
+    expect(out.rateMultiplier).toBe(2);
+    expect(out.reschedule).toBe(false);
+    const restocked = calibrate({ ...s, rateMultiplier: 2 }, 'restocked', now);
+    expect(restocked.purchasedAt).toEqual(now);
+    expect(restocked.estimatedRunoutAt!.toISOString()).toBe('2027-02-24T15:00:00.000Z');
+    expect(calibrate(s, 'stopped', now)).toMatchObject({ status: 'stopped', reschedule: false });
+    expect(calibrate(s, 'low', now).estimatedRunoutAt!.getTime()).toBeLessThanOrEqual(now.getTime() + 5 * 86_400_000);
+  });
+  it('only reads messages that could be about supplies, and drops malformed rows', () => {
+    expect(SUPPLY_HINT.test('just bought a new tub of creatine')).toBe(true);
+    expect(SUPPLY_HINT.test('how was my squat today')).toBe(false);
+    const p = parseSupplyExtraction('noise {"supplies":[{"name":"creatine","containerSize":60,"dailyDose":1,"sourceQuote":"bought a tub"},{"name":"","sourceQuote":"x"},{"name":"whey","containerSize":-4,"sourceQuote":"q"}],"updates":[{"id":"c1","answer":"low","sourceQuote":"almost out"},{"id":"c2","answer":"exploded","sourceQuote":"x"}]}');
+    expect(p.supplies.map((x) => [x.name, x.containerSize])).toEqual([['creatine', 60], ['whey', null]]);
+    expect(p.updates).toEqual([{ id: 'c1', answer: 'low', sourceQuote: 'almost out' }]);
+    expect(parseSupplyExtraction('not json')).toEqual({ supplies: [], updates: [] });
+  });
+});
+
+describe('signals from the phone', () => {
+  const now = T('2026-12-05T22:00:00Z');
+  it('accepts a recent crossing and refuses a late or future one', () => {
+    expect(signalTimeOk(new Date(now.getTime() - 5 * 60_000), now, 30)).toBe('ok');
+    expect(signalTimeOk(new Date(now.getTime() - 31 * 60_000), now, 30)).toBe('stale');
+    expect(signalTimeOk(new Date(now.getTime() + 10 * 60_000), now, 30)).toBe('future');
+  });
+  it('keeps well-formed calendar windows inside the horizon and nothing else', () => {
+    const w = cleanWindows([
+      { start: '2026-12-06T14:00:00Z', end: '2026-12-06T15:00:00Z', status: 'busy', label: 'work' },
+      { start: '2026-12-06T16:00:00Z', end: '2026-12-06T15:00:00Z', status: 'busy' },
+      { start: '2026-12-01T14:00:00Z', end: '2026-12-01T15:00:00Z', status: 'busy' },
+      { start: '2026-12-30T14:00:00Z', end: '2026-12-30T15:00:00Z', status: 'busy' },
+      { start: '2026-12-06T18:00:00Z', end: '2026-12-06T19:00:00Z', status: 'busy', label: 'Dentist: root canal' as any },
+      { start: '2026-12-06T10:00:00Z', end: '2026-12-06T11:00:00Z', status: 'maybe' as any },
+    ], now);
+    expect(w).toHaveLength(2);
+    expect(w[0]).toMatchObject({ status: 'busy', coarseLabel: 'work' });
+    expect(w[1].coarseLabel).toBeNull();
+  });
+});
+
+describe('places', () => {
+  const home = { lat: 43.5448, lng: -80.2482 };
+  const near = { lat: 43.5460, lng: -80.2500 };
+  it('measures distance and estimates travel when nothing can route', () => {
+    const m = haversineM(home, near);
+    expect(m).toBeGreaterThan(150); expect(m).toBeLessThan(250);
+    const walk = estimateTravel(home, near, 'walk');
+    expect(walk.method).toBe('estimated');
+    expect(walk.minutes).toBeGreaterThanOrEqual(2); expect(walk.minutes).toBeLessThanOrEqual(5);
+    expect(estimateTravel(home, near, 'drive').minutes).toBeGreaterThanOrEqual(3);
+  });
+  it('the fixture provider filters by radius, category and query, nearest first', async () => {
+    const mk = (name: string, lat: number, lng: number, categories = ['restaurant']) => ({ providerId: name, name, address: null, lat, lng, categories, openNow: true, closesAt: null });
+    const p = fixtureProvider([mk('Far Grill', 43.60, -80.25), mk('Near Grill', 43.5460, -80.2500), mk('Near Gym', 43.5450, -80.2490, ['gym'])]);
+    const r = await p.search({ near: home, radiusM: 2000, category: 'restaurant', limit: 5, at: new Date() });
+    expect(r.map((x) => x.name)).toEqual(['Near Grill']);
+    expect((await p.search({ near: home, radiusM: 2000, query: 'gym', limit: 5, at: new Date() })).map((x) => x.name)).toEqual(['Near Gym']);
+  });
+  it('maps the Google response shape and sends coordinates only to the provider', async () => {
+    expect(mapGooglePlace({ id: 'x', displayName: { text: 'Grill House' }, location: { latitude: 1, longitude: 2 }, types: ['restaurant'], currentOpeningHours: { openNow: true, nextCloseTime: '2026-12-06T02:00:00Z' } })).toMatchObject({ name: 'Grill House', openNow: true, closesAt: '2026-12-06T02:00:00.000Z' });
+    expect(mapGooglePlace({ displayName: { text: 'No position' } })).toBeNull();
+    const seen: any[] = [];
+    const f = (async (url: string, init: any) => { seen.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return { ok: true, json: async () => (url.includes('routes') ? { routes: [{ duration: '540s', distanceMeters: 3100 }] } : { places: [{ id: 'x', displayName: { text: 'Grill House' }, location: { latitude: 43.546, longitude: -80.25 } }] }) }; }) as any;
+    const g = googleProvider('k', f);
+    expect((await g.search({ near: home, radiusM: 1500, category: 'restaurant', limit: 5, at: new Date() }))[0].name).toBe('Grill House');
+    expect(await g.travel(home, near, 'drive', new Date())).toEqual({ minutes: 9, meters: 3100, method: 'routed' });
+    expect(seen[0].url).toContain('places:searchNearby');
+    expect(seen[0].headers['X-Goog-FieldMask']).toContain('places.displayName');
+  });
+  it('picks the menu sizes that meet the ask, best protein for the calories first', () => {
+    const items = [
+      { id: 'a', name: 'Fries', sizes: [{ size: 'm', calories: 400, proteinG: 4, carbsG: 50, fatG: 20 }] },
+      { id: 'b', name: 'Chicken bowl', sizes: [{ size: 'reg', calories: 610, proteinG: 46, carbsG: 60, fatG: 15 }, { size: 'lg', calories: 900, proteinG: 70, carbsG: 90, fatG: 22 }] },
+      { id: 'c', name: 'Double burger', sizes: [{ size: 'reg', calories: 950, proteinG: 50, carbsG: 50, fatG: 55 }] },
+    ] as any;
+    const picks = pickItems(items, { minProteinG: 30, maxKcal: 900 });
+    expect(picks.map((p) => [p.item.name, p.size.size])).toEqual([['Chicken bowl', 'reg']]);
+  });
+});
+
+describe('rollout guard, picture, consent, cost', () => {
+  it('trips the rollback when mutes pass 15% of the first 50 sends', () => {
+    expect(rollbackTripped(Array(7).fill('muted').concat(Array(20).fill('answered')))).toMatchObject({ tripped: false });
+    expect(rollbackTripped(Array(8).fill('muted'))).toMatchObject({ tripped: true, mutes: 8 });
+    // Mutes after the first 50 sends do not count toward this rule.
+    expect(rollbackTripped(Array(50).fill('answered').concat(Array(20).fill('muted')))).toMatchObject({ tripped: false });
+  });
+  it('knows the boundary hours', () => { expect(isBoundaryHour(7, [7, 17])).toBe(true); expect(isBoundaryHour(8, [7, 17])).toBe(false); });
+  it('reads injuries from every place they are kept, once each', () => {
+    expect(injuriesFrom({ injuries: 'left knee, no deep squats' }, 'left knee, no deep squats')).toEqual(['left knee, no deep squats']);
+    expect(injuriesFrom({ injuryList: [{ side: 'right', area: 'shoulder', note: 'impingement' }] }, 'no overhead pressing')).toEqual(['right shoulder impingement', 'no overhead pressing']);
+    expect(injuriesFrom({}, null)).toEqual([]);
+  });
+  it('the picture says what is switched off and never invents a place', () => {
+    const text = renderPicture(picture({ fuel: null, consent: { ...picture().consent, nutrition: false, proactive_food_nudges: false } }));
+    expect(text).toContain('food logs are switched off');
+    expect(text).toContain('FOOD SUGGESTIONS ARE OFF');
+    expect(text).toContain('SAVED PLACES: none');
+    expect(text).not.toMatch(/\b\d{1,2}\.\d{3,}\b/); // no coordinates
+  });
+  it('consent: collection is off by default, food suggestions on', () => {
+    expect(consentFromRows([])).toMatchObject({ location_geofence: false, calendar_read: false, wearables_background: false, proactive_food_nudges: true });
+    expect(consentFromRows([{ category: 'location_geofence', granted: true }, { category: 'made_up', granted: true }]).location_geofence).toBe(true);
+  });
+  it('prices a run from its tokens', () => {
+    expect(costMicroUsd({ inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, {})).toBe(3_000_000);
+    expect(costMicroUsd({ inputTokens: 0, outputTokens: 1000, cacheReadTokens: 10_000, cacheCreationTokens: 0 }, {})).toBe(18_000);
+  });
+  it('the harness refuses a database that is not a temporary file', () => {
+    expect(() => assertIsolatedDatabase('file:/home/ubuntu/fitness_ai_repo/backend/prisma/dev.db')).toThrow();
+    expect(() => assertIsolatedDatabase('postgres://x')).toThrow();
+    expect(() => assertIsolatedDatabase(undefined)).toThrow();
+  });
+});

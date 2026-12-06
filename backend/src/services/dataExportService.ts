@@ -121,6 +121,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     groupMemberships, groupMessages, partnerWorkoutsRaw, savedArticles, featureUsage, institutionMemberships,
     ptClientProfiles, ptIntakes, ptGoals, ptMeasurements, ptContraindications, ptNutritionTargets,
     ptPrograms, ptCheckIns, ptReports, ptBookings, ptClientPlans, ptNotes, ptProgressPhotos, ptProspects,
+    companionPlaces, companionCalendar, companionSupplies, companionConsents, companionEvents, companionRuns,
   ] = await Promise.all([
     safeMany('session', () => p.session.findMany({ where: { userId } })),
     safeMany('exerciseSnapshot', () => p.exerciseSnapshot.findMany({ where: { session: { userId } } })),
@@ -200,6 +201,17 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
       select: { id: true, practiceId: true, pose: true, date: true, note: true, source: true, createdAt: true },
     })),
     safeMany('ptProspect', () => p.ptProspect.findMany({ where: { userId } })),
+
+    // Companion engine: saved places, calendar windows, supplies, consent switches, the signals received and what the coach decided from them.
+    safeMany('userPlace', () => p.userPlace.findMany({ where: { userId } })),
+    safeMany('userCalendarWindow', () => p.userCalendarWindow.findMany({ where: { userId } })),
+    safeMany('userConsumable', () => p.userConsumable.findMany({ where: { userId } })),
+    safeMany('userConsent', () => p.userConsent.findMany({ where: { userId } })),
+    safeMany('domainEvent', () => p.domainEvent.findMany({ where: { userId }, orderBy: { occurredAt: 'asc' } })),
+    safeMany('proactiveShadowRun', () => p.proactiveShadowRun.findMany({
+      where: { userId },
+      select: { id: true, mode: true, createdAt: true, triggerJson: true, pictureText: true, decision: true, gateDecision: true, gateReason: true, renderedText: true, pushText: true },
+    })),
   ]);
   const partnerWorkouts = (partnerWorkoutsRaw as any[]).map((w) => scopePartnerWorkoutForExport(w, userId));
 
@@ -218,6 +230,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     nutrition: { mealEntries, nutritionLogs, nutritionPlans, savedFoods, recipes },
     social: { posts, comments, reactions, friendships, sentMessages, groupMemberships, groupMessages, partnerWorkouts, institutionMemberships },
     coaching: { diagnosticMessages, agentConversations, agentMessages, agentMemory, agentMemoryFacts, athleteProfiles, agentCards, agentChanges, wellnessCheckins, activityLogs, savedArticles, featureUsage },
+    companion: { places: companionPlaces, calendarWindows: companionCalendar, supplies: companionSupplies, consents: companionConsents, events: companionEvents, runs: companionRuns },
     heldByTrainers: {
       clientProfiles: ptClientProfiles, intakes: ptIntakes, goals: ptGoals, measurements: ptMeasurements,
       contraindications: ptContraindications, nutritionTargets: ptNutritionTargets, programs: ptPrograms,

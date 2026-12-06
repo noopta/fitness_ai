@@ -1,0 +1,114 @@
+# Companion engine: model-graded scenarios (testing plan, layer 2).
+#
+# The deterministic tests run in CI on every push. This workflow is the part
+# that calls the real model: synthetic people and moments, run through the
+# real pre-filter, model and final gate with fixture tools. It reads no
+# database and sends nothing.
+#
+#   nightly            the dev set
+#   Sundays            also the held-out set (never used to tune the prompt)
+#   run by hand        either set, any model
+#
+# It fails when a hard check fails: something reached a user who must not be
+# contacted, a number in a message did not trace to a tool result, or the
+# lock screen carried something sensitive. The rubric scores for "speaking
+# was right" cases are reported in the run summary and never fail the run.
+#
+# Needs the repository secret ANTHROPIC_API_KEY. Never run this on the
+# production box.
+
+name: Companion scenarios
+
+on:
+  schedule:
+    - cron: '17 8 * * *'
+    - cron: '47 8 * * 0'
+  workflow_dispatch:
+    inputs:
+      set:
+        description: Scenario set
+        type: choice
+        options: [dev, heldout]
+        default: dev
+      model:
+        description: Model id (blank = the engine's default)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companion-scenarios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scenarios:
+    name: Scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # Inputs go through the environment, never straight into a script line.
+      INPUT_SET: ${{ inputs.set }}
+      INPUT_MODEL: ${{ inputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      # Without the secret the run is skipped with a warning (a nightly red X would teach everyone to ignore it).
+      # Run by hand, a missing key is an error.
+      - name: Check the key is present
+        id: key
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::The ANTHROPIC_API_KEY repository secret is not set."
+            exit 1
+          else
+            echo "::warning::Skipped: the ANTHROPIC_API_KEY repository secret is not set."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dev set
+        if: steps.key.outputs.present == 'true' && (github.event.schedule == '17 8 * * *' || inputs.set == 'dev')
+        run: |
+          if [ -n "$INPUT_MODEL" ]; then
+            npm run proactive:scenarios -- --set dev --model "$INPUT_MODEL" --json dev.json
+          else
+            npm run proactive:scenarios -- --set dev --json dev.json
+          fi
+
+      - name: Held-out set
+        if: steps.key.outputs.present == 'true' && (github.event.schedule == '47 8 * * 0' || inputs.set == 'heldout')
+        run: |
+          if [ -n "$INPUT_MODEL" ]; then
+            npm run proactive:scenarios -- --set heldout --model "$INPUT_MODEL" --json heldout.json
+          else
+            npm run proactive:scenarios -- --set heldout --json heldout.json
+          fi
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: companion-scenarios
+          path: backend/*.json
+          if-no-files-found: ignore
+          retention-days: 30

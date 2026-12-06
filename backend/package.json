@@ -15,7 +15,9 @@
     "prisma:studio": "prisma studio",
     "backfill:recipe-micros": "tsx scripts/backfillRecipeMicros.ts",
     "backfill:post-images": "tsx scripts/backfillPostImages.ts",
-    "backfill:avatars": "tsx scripts/backfillAvatars.ts"
+    "backfill:avatars": "tsx scripts/backfillAvatars.ts",
+    "proactive:scenarios": "tsx scripts/companionScenarios.ts",
+    "proactive:replay": "tsx scripts/companionReplay.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.99.0",

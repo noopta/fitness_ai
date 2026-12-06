@@ -11,6 +11,7 @@
 //   G4  free users get nothing in chat — safety reaches them as a screen line
 
 import { FREQUENCY_CAP, inQuietHours, topicMuted, type ProactivePrefs } from './prefs.js';
+import { localDate } from '../companion/time.js';
 
 export type CandidateKind = 'checkin' | 'followup' | 'prepared' | 'outcome' | 'insight' | 'safety';
 
@@ -27,6 +28,8 @@ export interface GateInput {
   localHour: number;
   /** YYYY-MM-DD in the user's zone. */
   localDate: string;
+  /** The user's IANA zone: reach-outs are counted on their local day, not the UTC one. */
+  tz?: string | null;
   /** Reach-outs in the last 14 days (ProactiveEvent rows), any channel. */
   recent: RecentEvent[];
   /** Logged sessions and days with meals, all time. */
@@ -88,7 +91,9 @@ export function gateCandidate(i: GateInput, now = new Date()): GateResult {
   // F1 — the cap. Safety never counts toward it. Each reach-out has one chat row; its push row is the same reach-out.
   const cap = FREQUENCY_CAP[i.prefs.frequency];
   const sent = i.recent.filter((e) => e.channel === 'chat' && e.kind !== 'safety');
-  const today = sent.filter((e) => e.createdAt.slice(0, 10) === i.localDate).length;
+  // Dec 2026: this used to slice the UTC timestamp, so a reach-out sent at 8 pm Eastern counted
+  // toward the next day's cap and never toward its own.
+  const today = sent.filter((e) => localDate(i.tz, e.createdAt) === i.localDate).length;
   if (today >= cap.perDay) return { allow: false, reason: 'daily_cap' };
   const week = sent.filter((e) => t - Date.parse(e.createdAt) < 7 * DAY).length;
   if (week >= cap.perWeek) return { allow: false, reason: 'weekly_cap' };

@@ -17,6 +17,9 @@ import { proactiveAvailableFor } from '../services/featureFlags.js';
 
 const prisma = new PrismaClient();
 
+/** A check-back date is also a wake-up for the companion engine (companion/clocked.ts); a no-op while that engine is off. */
+const wakeLater = (t: { id: string; userId: string; status: string; checkBackAt: string | null }) => { import('../companion/clocked.js').then((m) => m.scheduleThreadWakeLater(t)).catch(() => {}); };
+
 export type ThreadKind = 'event' | 'experiment' | 'symptom' | 'question' | 'goal';
 export type ThreadStatus = 'open' | 'watching' | 'running' | 'resolved' | 'closed' | 'wrong';
 export const THREAD_KINDS: ThreadKind[] = ['event', 'experiment', 'symptom', 'question', 'goal'];
@@ -176,6 +179,7 @@ export async function createThread(userId: string, e: ExtractedThread & { source
     affectsJson: JSON.stringify(e.affects ?? []), metricJson: e.metric ? JSON.stringify(e.metric) : null,
     historyJson: JSON.stringify([{ at: now.toISOString(), text: 'Thread opened from chat' }]),
   } });
+  wakeLater(row);
   return row as any;
 }
 
@@ -191,7 +195,9 @@ export async function updateThread(userId: string, id: string, patch: { title?: 
   if (patch.status) data.status = patch.status;
   if (patch.mutedUntil !== undefined) data.mutedUntil = patch.mutedUntil;
   if (patch.metric !== undefined) data.metricJson = patch.metric ? JSON.stringify(patch.metric) : null;
-  return prisma.agentThread.update({ where: { id }, data }) as any;
+  const row = await prisma.agentThread.update({ where: { id }, data });
+  if (patch.checkBackAt !== undefined || patch.status) wakeLater(row);
+  return row as any;
 }
 
 /** "Mark resolved" / Keep / a safety follow-up closed: the row moves to CLOSED with its one-line resolution. */

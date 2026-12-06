@@ -162,6 +162,14 @@ model User {
   proactiveEvents          ProactiveEvent[]
   chatPhotos               ChatPhoto[]
   sessionFlags             SessionFlag[]
+  // Companion engine (Dec 2026): durable events/jobs, shadow runs, places, calendar, consumables, consent.
+  domainEvents             DomainEvent[]
+  scheduledJobs            ScheduledJob[]
+  proactiveShadowRuns      ProactiveShadowRun[]
+  userPlaces               UserPlace[]
+  userCalendarWindows      UserCalendarWindow[]
+  userConsumables          UserConsumable[]
+  userConsents             UserConsent[]
   // Group chats (#4)
   groupsCreated            GroupChat[]    @relation("GroupCreator")
   groupMemberships         GroupMember[]  @relation("GroupMemberships")
@@ -1218,6 +1226,13 @@ model AgentMemoryFact {
   validFrom      DateTime  @default(now())
   validUntil     DateTime?
   supersededById String?
+  // Provenance (companion engine): where the fact came from, how sure we are, when it was
+  // learned and after how many days to re-confirm. Nullable: older rows read as unknown.
+  // confidence: stated | inferred | estimated.
+  source           String?
+  confidence       String?
+  observedAt       DateTime?
+  freshnessTtlDays Int?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2558,6 +2573,10 @@ model ProactiveEvent {
   text         String
   outcome      String?   // answered | ignored | muted | applied | expired | kept | reverted | not_now
   outcomeAt    DateTime?
+  // Which engine sent it (null = the morning read) and its shadow run: both engines count
+  // against one set of caps, and an outcome traces back to the run that produced it.
+  engine       String?
+  runId        String?
   createdAt    DateTime  @default(now())
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2601,4 +2620,171 @@ model SessionFlag {
 
   @@index([userId, date])
   @@index([userId, exercise])
+}
+
+// ── Companion engine (Dec 2026) ─────────────────────────────────────────────
+// docs/COMPANION_ENGINE.md. Everything below is additive.
+
+// Something happened that may be worth thinking about: a meal or workout was
+// logged, a wearable synced, the phone crossed a saved place, a calendar sync
+// landed. Generic on purpose: an event says when to think, never what to say.
+model DomainEvent {
+  id          String   @id @default(uuid())
+  userId      String
+  type        String // meal_logged | workout_logged | wearable_sync | workout_ended | place_transition | calendar_sync | time_boundary | clocked_due
+  payloadJson String   @default("{}")
+  occurredAt  DateTime // when it happened (device or source time)
+  receivedAt  DateTime @default(now())
+  dedupeKey   String?  @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, receivedAt])
+  @@index([receivedAt])
+}
+
+// A durable timer: survives restarts, runs once, coalesces by dedupeKey.
+model ScheduledJob {
+  id              String    @id @default(uuid())
+  userId          String?
+  type            String // proactive_eval | clocked_wakeup | consent_purge
+  runAt           DateTime
+  payloadJson     String    @default("{}")
+  // One pending job per key: a second enqueue moves runAt instead of adding a row.
+  dedupeKey       String?
+  status          String    @default("pending") // pending | running | done | failed | cancelled
+  attempts        Int       @default(0)
+  lockedUntil     DateTime?
+  lastError       String?
+  consentCategory String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  user            User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAt])
+  @@index([userId, type, status])
+  @@index([dedupeKey, status])
+}
+
+// One wake-up of the engine, recorded whole so it can be replayed: what woke
+// it, the picture it saw, every tool call and result, what the model decided
+// and what the gate did with it.
+model ProactiveShadowRun {
+  id                  String   @id @default(uuid())
+  userId              String
+  mode                String // shadow | live | replay | test
+  triggerJson         String // { type, payload, occurredAt, localTime }
+  pictureText         String
+  pictureHash         String
+  // The picture as data plus what the gate knew (prefs, recent reach-outs, counts): enough to replay the run with no live reads.
+  snapshotJson        String   @default("{}")
+  toolTapeJson        String   @default("[]") // [{ toolName, args, responseJson, receiptId }]
+  modelOutputJson     String   @default("{}")
+  decision            String // stay_silent | propose_nudge | error | prefiltered
+  gateDecision        String // would_send | sent | rejected | aborted_user_active | silent | prefiltered | error
+  gateReason          String?
+  renderedText        String?
+  pushText            String?
+  model               String?
+  promptVersion       String?
+  inputTokens         Int      @default(0)
+  outputTokens        Int      @default(0)
+  cacheReadTokens     Int      @default(0)
+  cacheCreationTokens Int      @default(0)
+  costMicroUsd        Int      @default(0)
+  latencyMs           Int      @default(0)
+  // Founder review of a shadow run: good | bad | too_early | wrong_fact, with a note.
+  reviewVerdict       String?
+  reviewNote          String?
+  createdAt           DateTime @default(now())
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([gateDecision, createdAt])
+}
+
+// A place the user saved (home, work, gym, a grocery store). The coordinates
+// of saved places are stored so place search and travel time work; no location
+// trail is ever stored.
+model UserPlace {
+  id               String    @id @default(uuid())
+  userId           String
+  label            String // home | work | gym | grocery | other
+  name             String?
+  lat              Float
+  lng              Float
+  radiusM          Int       @default(150)
+  geofenceEnabled  Boolean   @default(false)
+  // Last crossing the phone reported, kept so "where are they" has an answer without a trail.
+  lastTransition   String? // entered | exited
+  lastTransitionAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, label])
+}
+
+// Busy and free windows from the user's calendar, uploaded by the phone (or a
+// server-side calendar connection). Titles are not stored unless the user
+// allows a coarse label.
+model UserCalendarWindow {
+  id          String   @id @default(uuid())
+  userId      String
+  startUtc    DateTime
+  endUtc      DateTime
+  status      String // busy | free
+  coarseLabel String? // work | travel | social | appointment | other
+  source      String // phone | google
+  syncedAt    DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startUtc])
+}
+
+// Something the user buys and runs out of (creatine, protein powder). The
+// run-out date is an estimate that their answers correct.
+model UserConsumable {
+  id                String    @id @default(uuid())
+  userId            String
+  name              String
+  dailyDose         Float?
+  unit              String?
+  containerSize     Float?
+  purchasedAt       DateTime
+  estimatedRunoutAt DateTime?
+  rateMultiplier    Float     @default(1)
+  confidence        String    @default("estimated") // stated | inferred | estimated
+  sourceQuote       String?
+  threadId          String?
+  status            String    @default("active") // active | stopped
+  lastAskedAt       DateTime?
+  consentCategory   String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
+
+// Consent for the companion engine's own data categories. A missing row means
+// the category's default (see companion/consent.ts).
+model UserConsent {
+  id        String   @id @default(uuid())
+  userId    String
+  category  String // location_geofence | calendar_read | wearables_background | sensitive_medical_cycle | proactive_food_nudges
+  granted   Boolean
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+}
+
+// Small durable switches for the companion engine (for example the automatic
+// hold that moves live users back to shadow when the rollback rule trips).
+model CompanionState {
+  key       String   @id
+  valueJson String
+  updatedAt DateTime @updatedAt
 }
