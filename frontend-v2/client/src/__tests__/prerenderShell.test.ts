@@ -69,3 +69,16 @@ describe("injectPrerender", () => {
     expect(textOf("<p>Hi <b>there</b></p><script>var x</script>")).toBe("Hi there");
   });
 });
+
+describe("App Store links", () => {
+  it("the app shell and every static page carry the Smart App Banner", async () => {
+    expect(shell).toContain('<meta name="apple-itunes-app" content="app-id=6761032954" />');
+    const { renderPage, parsePage } = await import("@/lib/staticPages");
+    expect(renderPage(parsePage("# Test page\n\nBody text.", "test-page.md"))).toContain('name="apple-itunes-app"');
+  });
+  it("appStoreUrl stays plain until a provider token is configured", async () => {
+    const { appStoreUrl, APP_STORE_URL, APP_STORE_PT } = await import("@/lib/appLinks");
+    if (!APP_STORE_PT) expect(appStoreUrl("web-hero")).toBe(APP_STORE_URL);
+    else expect(appStoreUrl("web-hero")).toMatch(/\?pt=.+&ct=web-hero&mt=8$/);
+  });
+});

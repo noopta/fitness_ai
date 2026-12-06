@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { maybeAskSource } from '../../src/v2/growthAsks';
 import { AxiomLogo } from '../../src/components/ui/AxiomLogo';
 import { GoogleLogo } from '../../src/components/ui/GoogleLogo';
 import { Input } from '../../src/components/ui/Input';
@@ -81,6 +82,7 @@ export default function RegisterScreen() {
       const nameFromEmail = email.trim().split('@')[0] || 'Athlete';
       const pending = await register(nameFromEmail, email.trim(), password, dateOfBirth.trim());
       Analytics.register('email');
+      void maybeAskSource(Date.now());
       if (pending) {
         router.replace({ pathname: '/(auth)/verify-email', params: { email: pending.email } });
       } else {
@@ -108,6 +110,7 @@ export default function RegisterScreen() {
       const ok = await googleLogin();
       if (!ok) return;
       Analytics.register('google');
+      void maybeAskSource(Date.now());
       // Same fast-path as email signup — straight to Coach tab where
       // onboarding kicks off for new users (returning users land on
       // their dashboard, which the Coach screen handles natively).
@@ -122,6 +125,7 @@ export default function RegisterScreen() {
       const ok = await appleLogin();
       if (!ok) return;
       Analytics.register('apple');
+      void maybeAskSource(Date.now());
       router.replace((await postAuthDestination(getLatestUser(), getFeatures())) as any);
     } finally { setAppleLoading(false); }
   }

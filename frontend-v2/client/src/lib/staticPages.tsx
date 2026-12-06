@@ -15,7 +15,12 @@ import remarkGfm from 'remark-gfm';
 
 export const SITE_URL = 'https://axiomtraining.io';
 /** Static pages are plain HTML (no app bundle), so the store link is repeated here, not imported from lib/appLinks. */
-export const APP_STORE_URL = 'https://apps.apple.com/app/id6761032954';
+const STORE_BASE = 'https://apps.apple.com/app/id6761032954';
+/** Campaign-tagged (ct=web-geo) once VITE_APPSTORE_PT is set at build time; see lib/appLinks.ts. */
+const STORE_PT = (typeof process !== 'undefined' ? process.env?.VITE_APPSTORE_PT ?? '' : '').trim();
+export const APP_STORE_URL = STORE_PT ? `${STORE_BASE}?pt=${encodeURIComponent(STORE_PT)}&ct=web-geo&mt=8` : STORE_BASE;
+/** Apple's Smart App Banner: an "Open / Get" bar for iPhone Safari visitors. */
+export const SMART_BANNER = '<meta name="apple-itunes-app" content="app-id=6761032954" />';
 
 export interface PageMeta { title: string; description: string; slug: string; last_checked?: string }
 export interface Page { meta: PageMeta; body: string }
@@ -157,6 +162,7 @@ export function renderPage(page: Page, site = SITE_URL): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${SMART_BANNER}
 <title>${esc(meta.title)}</title>
 <meta name="description" content="${esc(meta.description)}">
 <link rel="canonical" href="${esc(url)}">

@@ -22,6 +22,7 @@ import { exportScenePng, loadPhoto, makeMeasure } from '../../src/v2/moments/ski
 import { cachedMoment, momentsApi } from '../../src/v2/moments/store';
 import { runTarget, resultMessage } from '../../src/components/share/workout/shareTargets';
 import { normalizePickedPhoto } from '../../src/components/share/workout/photoNormalize';
+import { maybeAskForRating } from '../../src/v2/growthAsks';
 
 const NAMES: Record<ShareableKind, string> = {
   '3a': 'The climb', '3b': 'Goal hit', '3d': 'The cut', '3e': 'On a photo', '3f': 'Today’s label', '3g': 'The session', '2f': 'The line',
@@ -89,7 +90,11 @@ export default function MomentScreen() {
       const uri = await exportNow(what !== 'overlay');
       const target = what === 'share' ? 'more' : 'save';
       const r = await runTarget(target, { uri });
-      if (r === 'ok') { haptics.success(); void momentsApi.shared(m.id); setM({ ...m, sharedAt: new Date().toISOString() }); }
+      if (r === 'ok') {
+        haptics.success(); void momentsApi.shared(m.id); setM({ ...m, sharedAt: new Date().toISOString() });
+        // Right after sharing a PR is the best moment to ask for a rating (throttled; see growthAsks).
+        if (target === 'more') setTimeout(() => { void maybeAskForRating(`moment_${s.kind}`); }, 800);
+      }
       const msg = resultMessage(target, r);
       if (msg && target === 'save') Alert.alert(msg.title, msg.body);
     } catch {

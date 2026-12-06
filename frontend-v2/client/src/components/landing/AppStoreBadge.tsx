@@ -9,7 +9,7 @@
 //       Google Play: the larger secondary, 10px 18px, "Google Play" 15/700.
 //   inverse  for dark sections: App Store becomes a white box with ink text;
 //       Google Play goes translucent with a 25% white border.
-import { APP_STORE_URL, PLAY_STORE_URL, trackStoreClick, type Store, type StorePlacement } from "@/lib/appLinks";
+import { appStoreUrl, PLAY_STORE_URL, trackStoreClick, type Store, type StorePlacement } from "@/lib/appLinks";
 
 interface Props {
   store: Store;
@@ -52,7 +52,7 @@ function look(store: Store, lg: boolean, onInk: boolean): Look {
 
 export function AppStoreBadge({ store, placement, size = "sm", inverse, dark, href, comingSoon, onClick, className = "" }: Props) {
   const onInk = inverse ?? dark ?? false;
-  const url = href ?? (store === "apple" ? APP_STORE_URL : PLAY_STORE_URL ?? undefined);
+  const url = href ?? (store === "apple" ? appStoreUrl(`web-${placement ?? "badge"}`) : PLAY_STORE_URL ?? undefined);
   const soon = comingSoon ?? (store === "google" && !PLAY_STORE_URL);
   const lg = size === "lg";
   const name = store === "apple" ? "App Store" : "Google Play";
