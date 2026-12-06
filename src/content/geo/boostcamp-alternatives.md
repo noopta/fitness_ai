@@ -17,7 +17,7 @@ Boostcamp is a strong free way to run proven programs, so people looking for an 
 
 | App | Best for | Price | Free plan | Builds your program | Nutrition tracking | Coach chat | Platforms |
 |---|---|---|---|---|---|---|---|
-| **Axiom** | An AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app | Free; Pro $12.99/mo, first month free | Yes (limited daily AI use) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
+| **Axiom** | A program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app | Free; Pro $12.99/mo, first month free | Yes (2 lift diagnostics a day; programs and AI meal logging are Pro) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
 | **Alpha Progression** | Affordable auto-progression with a permanent free logger | Free; Pro $12.99/mo or $79.99/yr | Yes (logging, manual plans) | Yes (Pro): plan generator, set-by-set progression | Not listed | No | iOS, Android |
 | **Hevy** | A free or cheap workout logger with a social feed | Free; Pro $2.99/mo, $23.99/yr, $74.99 lifetime | Yes (4 routines, 3 months of history) | Hevy Trainer (Pro, rule-based) | No | No | iOS, Android, Apple Watch, Wear OS, web |
 | **JuggernautAI** | Competitive powerlifters peaking for a meet | $34.99/mo (about $350/yr per reviewers) | No (trial for eligible new users) | Yes, adjusts to every set; meet peaking | Not described | No (community) | iPhone, iPad, Android |
@@ -25,7 +25,7 @@ Boostcamp is a strong free way to run proven programs, so people looking for an 
 
 ## Which Boostcamp alternative should you pick?
 
-- **Pick Axiom** for an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app.
+- **Pick Axiom** for a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app.
 - **Pick Alpha Progression** for affordable auto-progression with a permanent free logger.
 - **Pick Hevy** for a free or cheap workout logger with a social feed.
 - **Pick JuggernautAI** for competitive powerlifters peaking for a meet.
@@ -33,11 +33,12 @@ Boostcamp is a strong free way to run proven programs, so people looking for an 
 
 ## Axiom (our app)
 
-**Best for:** an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app. **Price:** Free; Pro $12.99/mo, first month free.
+**Best for:** a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app. **Price:** Free; Pro $12.99/mo, first month free.
 
 What it does well:
 
-- Builds the program from your goal, schedule, equipment and injuries, then proposes progressions and deloads from your logs
+- Progression logic you can see: tracks estimated 1RM and volume per lift, proposes load changes, holds and deloads from your logs, and shows the numbers before you approve
+- Builds the program from your goal, schedule, equipment and injuries
 - Calories and macros logged from a photo, text or barcode, with targets that follow your training
 - A coach you can ask anything, with your workouts and meals in context
 - Diagnoses the weak link behind a stalled bench, squat or deadlift

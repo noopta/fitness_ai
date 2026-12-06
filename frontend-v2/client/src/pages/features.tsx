@@ -18,7 +18,7 @@ import { SocialProofV2 } from "@/components/landing/SocialProofV2";
 import { MemberProofSection } from "@/components/landing/MemberProofSection";
 import { StoreBadges } from "@/components/landing/AppStoreBadge";
 import { AppQR } from "@/components/landing/AppQR";
-import { DOWNLOAD_ANCHOR, goToDownload, storeLine, SOCIAL, APP_STORE_URL } from "@/lib/appLinks";
+import { DOWNLOAD_ANCHOR, goToDownload, storeLine, SOCIAL, appStoreUrl } from "@/lib/appLinks";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { PRO_PRICE } from "@/lib/pricing";
 
@@ -1505,7 +1505,7 @@ const GLANCE_ROWS: Array<[string, ReactNode]> = [
     "App Store rating",
     <>
       5.0 out of 5 from 6 ratings on the{" "}
-      <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">App Store</a>.
+      <a href={appStoreUrl("web-home-glance")} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">App Store</a>.
     </>,
   ],
 ];
@@ -1667,7 +1667,7 @@ const LANDING_JSON_LD = [
         "name": "Is Axiom free to use?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Axiom is free to download with no credit card, including a limited daily allowance of lift diagnostics and photo meal logging. Axiom Pro ($12.99 a month) unlocks programs, adaptive progression, the AI coach and unlimited use."
+          "text": "Yes. Axiom is free to download with no credit card, including 2 lift diagnostics a day; photo meal logging is part of Pro. Axiom Pro ($12.99 a month) unlocks programs, adaptive progression, the AI coach and unlimited use."
         }
       },
       {

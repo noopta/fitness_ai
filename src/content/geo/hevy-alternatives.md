@@ -17,7 +17,7 @@ Hevy is a great logger, so most people looking for an alternative want something
 
 | App | Best for | Price | Free plan | Builds your program | Nutrition tracking | Coach chat | Platforms |
 |---|---|---|---|---|---|---|---|
-| **Axiom** | An AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app | Free; Pro $12.99/mo, first month free | Yes (limited daily AI use) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
+| **Axiom** | A program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app | Free; Pro $12.99/mo, first month free | Yes (2 lift diagnostics a day; programs and AI meal logging are Pro) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
 | **Boostcamp** | Running proven coach-written programs for free | Free; Pro $14.99/mo or $59.99/yr | Yes (programs and tracking) | Library of coach-written programs; personalized programs and auto progression on Pro | Not listed | No | iPhone, Android |
 | **Strong** | A minimalist logbook for lifters who already have a program | Free; PRO $4.99/mo, $29.99/yr, $99.99 lifetime | Yes (3 routines) | No | No | No | iPhone, Android, Apple Watch |
 | **Fitbod** | Algorithm-generated, varied gym workouts | $15.99/mo or $95.99/yr | No (7-day trial) | Yes, picks exercises, sets and weights | No | No (trainers by email) | iPhone, Apple Watch, Android, Mac |
@@ -25,7 +25,7 @@ Hevy is a great logger, so most people looking for an alternative want something
 
 ## Which Hevy alternative should you pick?
 
-- **Pick Axiom** for an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app.
+- **Pick Axiom** for a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app.
 - **Pick Boostcamp** for running proven coach-written programs for free.
 - **Pick Strong** for a minimalist logbook for lifters who already have a program.
 - **Pick Fitbod** for algorithm-generated, varied gym workouts.
@@ -33,11 +33,12 @@ Hevy is a great logger, so most people looking for an alternative want something
 
 ## Axiom (our app)
 
-**Best for:** an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app. **Price:** Free; Pro $12.99/mo, first month free.
+**Best for:** a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app. **Price:** Free; Pro $12.99/mo, first month free.
 
 What it does well:
 
-- Builds the program from your goal, schedule, equipment and injuries, then proposes progressions and deloads from your logs
+- Progression logic you can see: tracks estimated 1RM and volume per lift, proposes load changes, holds and deloads from your logs, and shows the numbers before you approve
+- Builds the program from your goal, schedule, equipment and injuries
 - Calories and macros logged from a photo, text or barcode, with targets that follow your training
 - A coach you can ask anything, with your workouts and meals in context
 - Diagnoses the weak link behind a stalled bench, squat or deadlift
