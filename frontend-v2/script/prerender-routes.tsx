@@ -25,7 +25,8 @@ import { injectPrerender } from "../client/src/lib/prerenderShell";
 const root = resolve(import.meta.dirname, "..");
 const repo = resolve(root, "..");
 const out = resolve(root, "dist", "public");
-const shellFile = join(out, "index.html");
+// The plain shell: a fresh vite build's index.html, or app-shell.html when this runs again on a prerendered dist.
+const shellFile = existsSync(join(out, "app-shell.html")) ? join(out, "app-shell.html") : join(out, "index.html");
 if (!existsSync(shellFile)) throw new Error(`run vite build first: ${shellFile} is missing`);
 const shell = readFileSync(shellFile, "utf8");
 
@@ -47,7 +48,9 @@ const vite = await createServer({ root, logLevel: "error", server: { middlewareM
 let ok = 0;
 try {
   const { render } = await vite.ssrLoadModule("/client/src/prerender.tsx");
-  writeFileSync(join(out, "app-shell.html"), shell);
+  // Keep the pristine shell for nginx's fallback; never overwrite it with a prerendered page.
+  if (!/<div id="root"><\/div>/.test(shell)) throw new Error(`${shellFile} is not a plain app shell (no empty #root)`);
+  if (shellFile.endsWith("index.html")) writeFileSync(join(out, "app-shell.html"), shell);
   for (const route of routes) {
     let html: string;
     try {

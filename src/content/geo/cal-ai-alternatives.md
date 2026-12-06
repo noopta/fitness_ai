@@ -17,23 +17,24 @@ Cal AI is a fast photo calorie counter, but its own FAQ puts accuracy at about 8
 
 | App | Best for | Price | Free plan | Builds your program | Nutrition tracking | Coach chat | Platforms |
 |---|---|---|---|---|---|---|---|
-| **Axiom** | An AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app | Free; Pro $12.99/mo, first month free | Yes (limited daily AI use) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
+| **Axiom** | A program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app | Free; Pro $12.99/mo, first month free | Yes (2 lift diagnostics a day; programs and AI meal logging are Pro) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
 | **MyFitnessPal** | The biggest food database, with a meal planner and recipes | Free with ads; Premium $79.99/yr; Premium+ $99.99/yr | Yes (basic logging, ads) | No | Yes; barcode and photo scan are Premium | Nutrition AI Coach (Premium) | iPhone, Apple Watch, Android, web |
 | **MacroFactor** | Adaptive macro coaching that adjusts targets to your weight trend | $11.99/mo, $47.99/6 mo or $71.99/yr; workouts app sold separately | No (free trial) | Separate MacroFactor Workouts app ($11.99/mo) | Yes | No | iOS, Android |
 
 ## Which Cal AI alternative should you pick?
 
-- **Pick Axiom** for an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app.
+- **Pick Axiom** for a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app.
 - **Pick MyFitnessPal** for the biggest food database, with a meal planner and recipes.
 - **Pick MacroFactor** for adaptive macro coaching that adjusts targets to your weight trend.
 
 ## Axiom (our app)
 
-**Best for:** an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app. **Price:** Free; Pro $12.99/mo, first month free.
+**Best for:** a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app. **Price:** Free; Pro $12.99/mo, first month free.
 
 What it does well:
 
-- Builds the program from your goal, schedule, equipment and injuries, then proposes progressions and deloads from your logs
+- Progression logic you can see: tracks estimated 1RM and volume per lift, proposes load changes, holds and deloads from your logs, and shows the numbers before you approve
+- Builds the program from your goal, schedule, equipment and injuries
 - Calories and macros logged from a photo, text or barcode, with targets that follow your training
 - A coach you can ask anything, with your workouts and meals in context
 - Diagnoses the weak link behind a stalled bench, squat or deadlift
