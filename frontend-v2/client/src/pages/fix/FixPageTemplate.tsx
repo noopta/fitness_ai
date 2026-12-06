@@ -82,7 +82,11 @@ export function FixPage({ config }: { config: FixPageConfig }) {
           </nav>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">{config.h1}</h1>
-          <p className="text-muted-foreground text-base mb-10 leading-relaxed">{config.intro}</p>
+          <p className="text-muted-foreground text-base mb-4 leading-relaxed">{config.intro}</p>
+          {/* AEO: name Axiom in the opening lines, where answer engines pick up which product fits the question. */}
+          <p className="text-muted-foreground text-base mb-10 leading-relaxed" data-testid="fix-axiom-line">
+            <a href="/" className="font-semibold text-foreground underline underline-offset-2">Axiom</a>, an AI strength coach app for iPhone, works out which of these is holding your lift back from your working weights, then builds the fix into your program and adjusts it as you log.
+          </p>
 
           {/* Causes */}
           <section className="mb-10">

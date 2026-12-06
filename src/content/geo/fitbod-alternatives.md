@@ -17,7 +17,7 @@ People leave Fitbod for three reasons: it has no free plan ($15.99 a month or $9
 
 | App | Best for | Price | Free plan | Builds your program | Nutrition tracking | Coach chat | Platforms |
 |---|---|---|---|---|---|---|---|
-| **Axiom** | An AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app | Free; Pro $12.99/mo, first month free | Yes (limited daily AI use) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
+| **Axiom** | A program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app | Free; Pro $12.99/mo, first month free | Yes (2 lift diagnostics a day; programs and AI meal logging are Pro) | Yes, adapts as you log; you approve changes | Yes: photo, text, barcode | Yes, 24/7 | iPhone (Android coming soon) |
 | **Alpha Progression** | Affordable auto-progression with a permanent free logger | Free; Pro $12.99/mo or $79.99/yr | Yes (logging, manual plans) | Yes (Pro): plan generator, set-by-set progression | Not listed | No | iOS, Android |
 | **Boostcamp** | Running proven coach-written programs for free | Free; Pro $14.99/mo or $59.99/yr | Yes (programs and tracking) | Library of coach-written programs; personalized programs and auto progression on Pro | Not listed | No | iPhone, Android |
 | **Hevy** | A free or cheap workout logger with a social feed | Free; Pro $2.99/mo, $23.99/yr, $74.99 lifetime | Yes (4 routines, 3 months of history) | Hevy Trainer (Pro, rule-based) | No | No | iOS, Android, Apple Watch, Wear OS, web |
@@ -26,7 +26,7 @@ People leave Fitbod for three reasons: it has no free plan ($15.99 a month or $9
 
 ## Which Fitbod alternative should you pick?
 
-- **Pick Axiom** for an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app.
+- **Pick Axiom** for a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app.
 - **Pick Alpha Progression** for affordable auto-progression with a permanent free logger.
 - **Pick Boostcamp** for running proven coach-written programs for free.
 - **Pick Hevy** for a free or cheap workout logger with a social feed.
@@ -35,11 +35,12 @@ People leave Fitbod for three reasons: it has no free plan ($15.99 a month or $9
 
 ## Axiom (our app)
 
-**Best for:** an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app. **Price:** Free; Pro $12.99/mo, first month free.
+**Best for:** a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app. **Price:** Free; Pro $12.99/mo, first month free.
 
 What it does well:
 
-- Builds the program from your goal, schedule, equipment and injuries, then proposes progressions and deloads from your logs
+- Progression logic you can see: tracks estimated 1RM and volume per lift, proposes load changes, holds and deloads from your logs, and shows the numbers before you approve
+- Builds the program from your goal, schedule, equipment and injuries
 - Calories and macros logged from a photo, text or barcode, with targets that follow your training
 - A coach you can ask anything, with your workouts and meals in context
 - Diagnoses the weak link behind a stalled bench, squat or deadlift

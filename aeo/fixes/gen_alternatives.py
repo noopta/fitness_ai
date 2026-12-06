@@ -3,10 +3,10 @@
 import os
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "src", "content", "geo")
 A = {
- "Axiom": dict(best="an AI coach that writes your program, adapts it from your logs, and tracks nutrition in the same app",
-   price="Free; Pro $12.99/mo, first month free", free="Yes (limited daily AI use)", plat="iPhone (Android coming soon)",
+ "Axiom": dict(best="a program that progresses from your own logs (load, deloads, stalled lifts, each change shown with the numbers for you to approve), with nutrition tracking in the same app",
+   price="Free; Pro $12.99/mo, first month free", free="Yes (2 lift diagnostics a day; programs and AI meal logging are Pro)", plat="iPhone (Android coming soon)",
    prog="Yes, adapts as you log; you approve changes", food="Yes: photo, text, barcode", coach="Yes, 24/7",
-   good=["Builds the program from your goal, schedule, equipment and injuries, then proposes progressions and deloads from your logs", "Calories and macros logged from a photo, text or barcode, with targets that follow your training", "A coach you can ask anything, with your workouts and meals in context", "Diagnoses the weak link behind a stalled bench, squat or deadlift"],
+   good=["Progression logic you can see: tracks estimated 1RM and volume per lift, proposes load changes, holds and deloads from your logs, and shows the numbers before you approve", "Builds the program from your goal, schedule, equipment and injuries", "Calories and macros logged from a photo, text or barcode, with targets that follow your training", "A coach you can ask anything, with your workouts and meals in context", "Diagnoses the weak link behind a stalled bench, squat or deadlift"],
    bad=["iPhone only for now; no Apple Watch app (it syncs Apple Health and Fitbit data)", "No annual or lifetime plan", "Newer and smaller than the big names here"],
    src=[("Axiom pricing","https://axiomtraining.io/pricing")], url="https://axiomtraining.io"),
  "Fitbod": dict(best="algorithm-generated, varied gym workouts", price="$15.99/mo or $95.99/yr", free="No (7-day trial)", plat="iPhone, Apple Watch, Android, Mac",
@@ -69,6 +69,17 @@ PAGES = [
   "JuggernautAI is excellent for competitive powerlifting, but at $34.99 a month it's the most expensive app in the category, and nutrition isn't part of it. If you're not peaking for a meet, you can get strong programming for less.",
   "cheaper juggernaut ai alternative|juggernaut ai alternative with nutrition"),
 ]
+EXTRA = {
+ "juggernaut-ai": """## What powerlifters should check before switching
+
+- **Autoregulation.** Does the app adjust load from how sets actually went (RPE/RIR or missed reps), not only from a fixed percentage table?
+- **e1RM tracking per lift.** Can you see estimated 1RM trends for squat, bench and deadlift separately, so a stall is visible early?
+- **Competition specificity.** Paused bench, competition-depth squats and heavy singles in the plan, not only hypertrophy work.
+- **Meet peaking.** Can it plan backwards from a meet date and help with attempt selection? Of the apps on this page, only JuggernautAI does this.
+- **Weak-point work.** When a lift stalls, does it change accessories for the muscle that's limiting it, or just repeat the block?
+""",
+}
+
 def page(slug, name, apps, intro, _):
     t = f"Best {name} Alternatives (2026): {len(apps)} Apps Compared on Price, Programming and Nutrition"
     d = f"The best {name} alternatives in 2026, compared on price, free plan, AI programming, nutrition tracking and coaching. Prices checked on each vendor's own pages on 1 December 2026."
@@ -86,6 +97,8 @@ def page(slug, name, apps, intro, _):
         L += [f"- {g}" for g in x["good"]] + ["", "Where it falls short:", ""] + [f"- {b}" for b in x["bad"]]
     if "Axiom" in apps:
         L += ["", f"Compare directly: [Axiom vs {name}](/vs/{slug})."]
+    if slug in EXTRA:
+        L += ["", EXTRA[slug].rstrip()]
     L += ["", "## Sources", "", "Checked on 1 December 2026.", ""]
     for a in apps:
         for lab, u in A[a]["src"]:

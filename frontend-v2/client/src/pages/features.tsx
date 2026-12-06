@@ -1667,7 +1667,7 @@ const LANDING_JSON_LD = [
         "name": "Is Axiom free to use?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Axiom is free to download with no credit card, including a limited daily allowance of lift diagnostics and photo meal logging. Axiom Pro ($12.99 a month) unlocks programs, adaptive progression, the AI coach and unlimited use."
+          "text": "Yes. Axiom is free to download with no credit card, including 2 lift diagnostics a day; photo meal logging is part of Pro. Axiom Pro ($12.99 a month) unlocks programs, adaptive progression, the AI coach and unlimited use."
         }
       },
       {
