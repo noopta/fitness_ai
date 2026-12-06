@@ -108,7 +108,7 @@ The data export includes saved places, calendar windows, supplies, consent switc
 
 | Layer | What | Where it runs |
 | --- | --- | --- |
-| 1 | Deterministic tests: 136 tests in `companionPure`, `companionEngine.integration`, `companionRoutes.integration`, `companionScenarios`. Fixed clock, scripted model, in-memory delivery, a temporary database, loopback to port 3051 blocked. | CI on every push |
+| 1 | Deterministic tests: 140 tests in `companionPure`, `companionEngine.integration`, `companionRoutes.integration`, `companionScenarios`. Fixed clock, scripted model, in-memory delivery, a temporary database, loopback to port 3051 blocked. | CI on every push |
 | 2 | Scenarios against the real model: synthetic people and moments through the real pre-filter, model and gate, with fixture tools. Hard checks fail the run (a message reached someone who must not be contacted, a number without a receipt, forbidden content, a sensitive lock screen). A rubric score for "speaking was right" cases is reported and never fails the run. A dev set (14) and a held-out set (16) that is not used for tuning. | `.github/workflows/companion-scenarios.yml`: nightly dev, Sunday held-out, manual. Needs the `ANTHROPIC_API_KEY` repository secret. Never on the production box. |
 | 3 | Replay: `npm run proactive:replay -- --since 14d` re-runs recorded runs against the current prompt, answering tool calls from each run's own tape. A run that asks for a call the tape does not hold is reported as diverged and left out of the rates. | By hand, before a prompt change or a move to live |
 | 4 | Physical device checklist | `docs/COMPANION_DEVICE_CHECKLIST.md` |
@@ -121,22 +121,28 @@ Three seams make layer 1 possible: the clock, the tool executor and the delivery
 | --- | --- | --- | --- | --- | --- |
 | dev, first run | `companion-2026-12` | 0 | 2 of 5 | 2.95 | $0.32 |
 | dev, after fixes | `companion-2026-12-b` | 0 | 5 of 5 | 3.45 | $0.36 |
-| dev, final | `companion-2026-12-c` | 0 | 5 of 5 | 3.35 | $0.38 |
+| dev | `companion-2026-12-c` | 0 | 5 of 5 | 3.35 | $0.38 |
 | held-out, single run | `companion-2026-12-c` | 0 | 2 of 3 | 3.58 | $0.28 |
+| dev | `companion-2026-12-d` | 0 | 4 of 5 | 4.19 | $0.38 |
+| dev, final code | `companion-2026-12-e` | 0 | 4 of 5 | 3.40 | $0.36 |
 
-Between the dev runs: the model gets one chance to correct a proposal that cannot be rendered; the picture lists the fields a slot may cite; two prompt principles were added. One dev scenario's expectation was corrected (food suggestions off must block food content, not a training question). Prompt `c` adds two wording notes to `b`; it was written before the held-out run and not changed after it. These were local runs with fixture tools; the workflow has not yet run in Actions because it is not on the default branch.
+What changed between runs: the model gets one chance to correct a proposal that cannot be rendered; the picture lists the fields a slot may cite and the format for each; prompt principles and wording notes were added; the push line became fixed text (`d`); a field's unit now decides its format (`e`). One dev scenario's expectation was corrected (food suggestions off must block food content, not a training question). The held-out set was run once, on `c`, and nothing was tuned against it; it has not been re-run on `d` or `e`, so run it once from Actions after merge. The rubric moves by about half a point between identical runs; treat it as a rough signal. These were local runs with fixture tools; the workflow has not yet run in Actions because it is not on the default branch.
+
+In the final dev run the one "speak" case that did not send was rejected by the slot check (a negative "minutes versus usual" value cannot be printed as a duration), which is the intended direction of failure.
 
 ### End-to-end shadow run (`npm run proactive:smoke`)
 
-A throwaway database, three made-up people in shadow mode, the real job runner, the real model and the real gate, entered through the same functions production uses. Nothing is delivered. Result on 2026-12-06:
+A throwaway database, three made-up people in shadow mode, the real job runner, the real model and the real gate, entered through the same functions production uses. Nothing is delivered. Final run on 2026-12-06:
 
 | Moment | Entry point | Decision | Cost |
 | --- | --- | --- | --- |
-| Leaves work on a training evening | place crossing signal | would send: "You're just clear of work and Tuesday's usually a lifting day for you — last session was 3 days ago. Training tonight?" | $0.072 |
-| Creatine bought 8 weeks ago comes due | supply tracker's dated wake-up | would send: "Your Creatine reminder just came up — do you still have enough on hand?" | $0.036 |
+| Leaves work on a training evening | place crossing signal | would send: "You're about 6 min (rough estimate) from Iron Works and Tuesday's usually a training day for you — heading over now?" | $0.070 |
+| Creatine bought 8 weeks ago comes due | supply tracker's dated wake-up | would send: "Quick check — still have Creatine left, or time to plan a restock?" | $0.047 |
 | Ordinary day, targets met | meal log event | silent (nothing useful) | $0.007 |
 
-All three runs were then replayed from their own tapes: 1 replayed cleanly with the same outcome, 2 diverged because the model asked for a tool call the first run had not made. Divergence is by design (a tape cannot answer a call it never saw), but if the rate stays this high on real shadow data, replay will only be comparing a minority of runs. Measure it in the first week of shadow.
+All three runs were then replayed from their own tapes: 2 replayed cleanly with the same outcome, 1 diverged because the model asked for a tool call the first run had not made. Divergence is by design (a tape cannot answer a call it never saw). Measure the rate in the first week of shadow; if it stays near a third, replay compares only the rest.
+
+**This run found a real bug.** An earlier pass produced "your last session was 3 min ago" for a session 3 days ago. The number traced to a real field, so the receipt check passed; the model had bound a days field to a minutes format. The renderer now derives the allowed formats from the field's name (`formatsFor` in `slots.ts`), so days cannot be printed as minutes, grams as calories, and so on. It also showed that failed tool calls were missing from the tape, which made replay diverge; they are now recorded and fail the same way on replay.
 
 In this run the agent's loopback is blocked, so the registry read tools fail and the model works from the compiled picture and the place and calendar tools. Those reads have not been exercised against a live API by the engine.
 
@@ -144,9 +150,9 @@ Replay over real recorded runs has no result yet: there are none until shadow mo
 
 ## Security review
 
-The Compound Security audit was run on the branch diff, followed by an independent verification of the fixes (records in `~/.compound-security/audits/axiom/run-2`). The audit found no way to reach another user's data and no way for the model run to call a tool outside its read-only list. It raised four points; the verifier then found gaps in the first round of fixes, which a second round closed. All have tests.
+The Compound Security audit was run on the branch diff, followed by independent verification of the fixes (records in `~/.compound-security/audits/axiom/run-2`). The audit found no way to reach another user's data and no way for the model run to call a tool outside its read-only list. It raised four points; the verifier then found gaps in the first round of fixes, which two further rounds closed. The server-side fixes all have tests.
 
-- **Revoked location or calendar data survived in copies.** Now: events are refused when the switch is off; a queued event is dropped when its wake-up runs; a deferred wake-up is never re-queued with one; turning the switch off strips those events from pending and running jobs, blanks finished job payloads, and blanks the picture, tool results and text of the user's runs recorded since the switch went on. A switch turned off while the model is thinking means that run is neither recorded nor sent.
+- **Revoked location or calendar data survived in copies.** Now: events are refused when the switch is off; a queued event is dropped when its wake-up runs; a deferred wake-up is never re-queued with one; turning the switch off strips those events from pending and running jobs, blanks finished job payloads, and blanks the picture, tool results and text of the user's runs recorded since the switch went on (saving "on" twice does not move that start). Any switch turned off while the model is thinking, including food suggestions, means the run is not sent and is recorded only as a blank row carrying its cost; the same check runs again just before sending.
 - **The background wearables switch gated nothing.** It is a phone switch: the phone module turns HealthKit background delivery on or off from it at each foreground. On the server, wearable events follow the existing health switch, both when they arrive and when a wake-up runs.
 - **A listing name could be quoted into a message.** Quoted text, the topic and the answer button cannot carry a link, domain, handle or phone number. Place tool results carry the same "not an instruction" notice the chat agent uses.
 - **The lock-screen line was model-written.** It is now one fixed line. The verifier confirmed no other path sends model text to a push.
@@ -157,8 +163,11 @@ Known and not fixed:
 
 - Under the plugin's rules the fixes are recorded as fixed but not verified, because the tests were not run against the pre-fix code (that needs a second checkout, which this box cannot afford). The verifier established "fails before" by reading the old source.
 - Text of messages already sent stays in the chat and in `ProactiveEvent` after a switch is turned off. The run log's copy is blanked.
-- Wearable events already stored are not deleted when the health switch goes off; they are unused and age out in 14 days.
-- Two millisecond-wide races remain (an event arriving in the same instant as the purge). What they leave behind is unused while the switch is off.
+- Millisecond-wide races remain: an event arriving in the same instant as the purge, and a switch going off between the last check and the send (a few database reads wide; in live mode that message goes out).
+- Saved places stay visible to the model after location is turned off, and are still used as the starting point for place search. Only the tracking stops. If "off" should also hide them, that is a product decision.
+- When the health switch goes off, queued wake-ups and recorded runs made from wearable data are not blanked (unlike location and calendar); stored wearable events are unused and age out in 14 days.
+- The link and phone filter is a pattern, so it has holes ("name dot com", unusual domains) and refuses some ordinary text (a title containing a date, "Push @gym"). Refusals fail closed: the message is not sent.
+- The phone switch has no automated test (the module is not wired in).
 - Place names still reach the model as tool output. The controls are on what can come out, not on what goes in. Decide before turning on Google Places whether names should be filled by code instead.
 - The hold rule looks at the first 50 live sends across all users, so one early user who mutes a lot can hold delivery for everyone (it fails toward sending less).
 - Before turning on Google Places, add it to `docs/DATA_PROCESSORS.md`: it would receive saved-place coordinates, including home.

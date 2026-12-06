@@ -184,8 +184,11 @@ export async function syncCalendar(force = false): Promise<'synced' | 'skipped' 
  * instead of at the next time the app is opened. iOS decides when the wake
  * actually happens; it can be late or skipped on low battery.
  */
+let workoutSub: { remove?: () => void } | (() => void) | null = null;
+
 async function healthKitOff(): Promise<void> {
   const { healthKit } = require('../health/appleHealth');
+  if (workoutSub) { try { typeof workoutSub === 'function' ? workoutSub() : workoutSub.remove?.(); } catch { /* already gone */ } workoutSub = null; }
   await healthKit()?.disableAllBackgroundDelivery?.();
 }
 
@@ -201,7 +204,8 @@ export async function enableWorkoutBackgroundDelivery(): Promise<boolean> {
     const HK = healthKit();
     if (!HK?.enableBackgroundDelivery || !HK?.subscribeToChanges) return false;
     await HK.enableBackgroundDelivery('HKWorkoutTypeIdentifier', 1 /* immediate */);
-    HK.subscribeToChanges('HKWorkoutTypeIdentifier', () => { void syncAppleHealth(2).catch(() => {}); });
+    // Called on every foreground: subscribe once.
+    if (!workoutSub) workoutSub = HK.subscribeToChanges('HKWorkoutTypeIdentifier', () => { void syncAppleHealth(2).catch(() => {}); }) ?? (() => {});
     return true;
   } catch { return false; }
 }

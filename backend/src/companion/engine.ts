@@ -113,10 +113,11 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   if (mode === 'off') return { outcome: 'dropped', reason: 'engine_off' };
   if (mode === 'live' && (await engineHold())) mode = 'shadow';
   // A switch turned off after the event was queued: the event is not used.
+  // Read before filtering: a switch that goes off between the two is then caught by the later comparison.
+  const consentAtStart = await readCompanionConsent(userId);
   const hadTriggers = triggers.length;
   triggers = await consentedTriggers(userId, triggers);
   if (hadTriggers && !triggers.length) return { outcome: 'dropped', reason: 'consent_off' };
-  const consentAtStart = await readCompanionConsent(userId);
 
   const cfg = engineConfig();
   const now = clock.now();
@@ -158,8 +159,17 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
     validate: (input, ledger) => formatProblem(input, ledger, { unit: picture.unit, tz: picture.tz }),
   });
   // A switch turned off while the model was thinking: this run saw data it may no longer use. Nothing is recorded or sent.
-  const consentNow = await readCompanionConsent(userId);
-  if ((['location_geofence', 'calendar_read'] as const).some((k) => consentAtStart[k] && !consentNow[k])) return { outcome: 'dropped', reason: 'consent_off' };
+  /** True when every switch this run relied on is still on: none of the user's switches went off, and every trigger is still allowed. */
+  const consentHolds = async () => {
+    const c = await readCompanionConsent(userId);
+    if ((Object.keys(consentAtStart) as (keyof typeof consentAtStart)[]).some((k) => consentAtStart[k] && !c[k])) return false;
+    return (await consentedTriggers(userId, pf.triggers)).length === pf.triggers.length;
+  };
+  if (!(await consentHolds())) {
+    // The model call still happened: count it (cost, daily cap) in a row that holds none of what it saw.
+    const runId = await recordRun({ userId, mode, triggers: [], pictureText: '', pictureHash: '', run, redact: true, gateDecision: 'rejected', gateReason: 'consent_off' });
+    return { outcome: 'dropped', reason: 'consent_off', runId };
+  }
   const base = { userId, mode, triggers: pf.triggers, pictureText: picture.text, pictureHash: picture.hash, run, localTime: picture.data.now.local, snapshot } as const;
 
   if (run.decision === 'error' || run.decision === 'diverged') {
@@ -215,6 +225,11 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
     return { outcome: 'would_send', runId, text: g.text };
   }
 
+  // Last look before anything leaves: the gate itself took time.
+  if (!(await consentHolds())) {
+    const runId = await recordRun({ userId, mode, triggers: [], pictureText: '', pictureHash: '', run, redact: true, gateDecision: 'rejected', gateReason: 'consent_off' });
+    return { outcome: 'dropped', reason: 'consent_off', runId };
+  }
   const runId = await recordRun({ ...base, gateDecision: 'sent', gateReason: g.pushReason, renderedText: g.text, pushText: g.pushText });
   const sink = deps.sink ?? liveSink;
   const d = await sink.deliver({ userId, proposal, text: g.text, pushText: g.pushText, receipts: g.receipts, runId, now: gateNow });

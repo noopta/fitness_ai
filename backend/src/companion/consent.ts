@@ -53,7 +53,8 @@ export async function readCompanionConsent(userId: string): Promise<CompanionCon
 /** Set one category. Turning one off purges what it collected. */
 export async function setCompanionConsent(userId: string, category: ConsentCategory, granted: boolean): Promise<{ consent: CompanionConsent; purged: PurgeResult | null }> {
   const before = await prisma.userConsent.findUnique({ where: { userId_category: { userId, category } }, select: { granted: true, updatedAt: true } });
-  await prisma.userConsent.upsert({ where: { userId_category: { userId, category } }, create: { userId, category, granted }, update: { granted } });
+  // A repeat of the stored value (a retry, a second device) writes nothing: updatedAt must keep meaning "when it was switched".
+  if (!before || before.granted !== granted) await prisma.userConsent.upsert({ where: { userId_category: { userId, category } }, create: { userId, category, granted }, update: { granted } });
   // Recorded runs are blanked from the moment the switch went on; a switch that was never on collected nothing.
   const purged = granted ? null : await purgeConsentCategory(userId, category, new Date(), before?.granted ? before.updatedAt : null);
   return { consent: await readCompanionConsent(userId), purged };

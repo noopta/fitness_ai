@@ -174,6 +174,8 @@ export function tapeExecutor(tape: TapeEntry[]): ToolExecutor {
     const j = i >= 0 ? i : tape.findIndex((t) => t.toolName === name && stable(t.args ?? {}) === key);
     if (j < 0) throw new TapeMiss(name);
     used.add(j);
+    // A call that failed when recorded fails the same way now.
+    if (tape[j].error) throw new Error(String(JSON.parse(tape[j].responseJson)));
     return JSON.parse(tape[j].responseJson);
   };
 }

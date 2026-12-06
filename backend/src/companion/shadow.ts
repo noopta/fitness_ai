@@ -26,6 +26,8 @@ export interface RecordInput {
   localTime?: string;
   /** Picture data and gate context, for replay. */
   snapshot?: unknown;
+  /** Keep the model usage and the outcome; store none of what the run saw or wrote. */
+  redact?: boolean;
 }
 
 /** Cap what is stored per run so the table cannot grow without bound. */
@@ -39,8 +41,8 @@ export async function recordRun(i: RecordInput): Promise<string> {
     triggerJson: clip(JSON.stringify({ triggers: i.triggers, localTime: i.localTime ?? null }), 8000),
     pictureText: clip(i.pictureText, 12_000), pictureHash: i.pictureHash,
     snapshotJson: ((s) => (s.length <= 60_000 ? s : '{}'))(i.snapshot ? JSON.stringify(i.snapshot) : '{}'),
-    toolTapeJson: run ? clip(JSON.stringify(run.ledger.tape().filter((t) => t.receiptId !== 'p0')), 120_000) : '[]',
-    modelOutputJson: run ? clip(JSON.stringify({ silent: run.silent ?? null, proposal: run.proposalInput ?? null, toolsUsed: run.toolsUsed, iterations: run.iterations, error: run.error ?? null }), 16_000) : '{}',
+    toolTapeJson: run && !i.redact ? clip(JSON.stringify(run.ledger.tape().filter((t) => t.receiptId !== 'p0')), 120_000) : '[]',
+    modelOutputJson: run && !i.redact ? clip(JSON.stringify({ silent: run.silent ?? null, proposal: run.proposalInput ?? null, toolsUsed: run.toolsUsed, iterations: run.iterations, error: run.error ?? null }), 16_000) : '{}',
     decision, gateDecision: i.gateDecision, gateReason: i.gateReason ?? null,
     renderedText: i.renderedText ?? null, pushText: i.pushText ?? null,
     model: run?.model ?? null, promptVersion: PROMPT_VERSION,

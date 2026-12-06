@@ -14,9 +14,9 @@
 
 import { FactLedger, findRecord, readPath } from './ledger.js';
 
-export type SlotFormat = 'text' | 'int' | 'number' | 'grams' | 'mg' | 'kcal' | 'duration_min' | 'time_local_12h' | 'weight' | 'distance' | 'money' | 'percent' | 'date_local' | 'hours';
+export type SlotFormat = 'text' | 'int' | 'number' | 'grams' | 'mg' | 'kcal' | 'duration_min' | 'time_local_12h' | 'weight' | 'distance' | 'money' | 'percent' | 'date_local' | 'hours' | 'days';
 
-export const SLOT_FORMATS: SlotFormat[] = ['text', 'int', 'number', 'grams', 'mg', 'kcal', 'duration_min', 'time_local_12h', 'weight', 'distance', 'money', 'percent', 'date_local', 'hours'];
+export const SLOT_FORMATS: SlotFormat[] = ['text', 'int', 'number', 'grams', 'mg', 'kcal', 'duration_min', 'time_local_12h', 'weight', 'distance', 'money', 'percent', 'date_local', 'hours', 'days'];
 
 export interface SlotRef {
   receiptId: string;
@@ -73,6 +73,28 @@ export function time12h(value: unknown, tz: string): string | null {
 }
 
 /** Format one value. Null when the value does not fit the format (a string where a number is needed, and so on). */
+/**
+ * Pure: the formats that may print a field, from the unit in its name. A
+ * value can trace to a real receipt and still be wrong if days are printed
+ * as minutes, so the unit is checked in code, not left to the model. Null
+ * means the name carries no unit and any format is allowed.
+ */
+export function formatsFor(field: string): SlotFormat[] | null {
+  const leaf = (field.split('.').pop() ?? '').replace(/\[\d+\]$/, '').toLowerCase();
+  if (/(^|_)kcal$/.test(leaf)) return ['kcal', 'int', 'number'];
+  if (/_mg$/.test(leaf)) return ['mg', 'int', 'number'];
+  if (/_g$/.test(leaf)) return ['grams', 'int', 'number'];
+  if (/(_min|minutes|durationmin)$/.test(leaf)) return ['duration_min', 'int', 'number'];
+  if (/(_hours|_hrs)$/.test(leaf)) return ['hours', 'number'];
+  if (/(days_ago|_days)$/.test(leaf)) return ['days', 'int', 'number'];
+  if (/(days_per_week|_last_7|_last_14d|_count)$/.test(leaf) || /^sessions_/.test(leaf)) return ['int', 'number'];
+  if (/(_hr|_ms|_bpm)$/.test(leaf)) return ['int', 'number'];
+  if (/_at$/.test(leaf)) return ['time_local_12h', 'date_local'];
+  if (/(^|_)m$/.test(leaf) || /_meters$/.test(leaf)) return ['distance', 'int', 'number'];
+  if (/(title|name|label)$/.test(leaf)) return ['text'];
+  return null;
+}
+
 export function formatValue(value: unknown, format: SlotFormat, ctx: RenderCtx): string | null {
   const num = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : NaN;
   const needNum = () => (Number.isFinite(num) ? num : null);
@@ -89,6 +111,7 @@ export function formatValue(value: unknown, format: SlotFormat, ctx: RenderCtx):
     case 'mg': { const n = needNum(); return n == null || n < 0 ? null : `${fmtNumber(n)} mg`; }
     case 'kcal': { const n = needNum(); return n == null || n < 0 ? null : `${fmtNumber(n)} kcal`; }
     case 'percent': { const n = needNum(); return n == null ? null : `${fmtNumber(n)}%`; }
+    case 'days': { const n = needNum(); if (n == null || n < 0) return null; const d = Math.round(n); return `${d} ${d === 1 ? 'day' : 'days'}`; }
     case 'hours': { const n = needNum(); return n == null || n < 0 ? null : `${fmtNumber(n, 1)} h`; }
     case 'duration_min': {
       const n = needNum();
@@ -181,6 +204,8 @@ export function renderTemplate(t: Template, ledger: FactLedger, ctx: RenderCtx):
     }
     const r = readPath(root, s.field);
     if (!r.ok) return { ok: false, reason: `${r.error}:${name}` };
+    const allowed = formatsFor(s.field);
+    if (allowed && !allowed.includes(s.format)) return { ok: false, reason: `unit_mismatch:${name}: ${s.field} must use format ${allowed.join(' or ')}` };
     const text = formatValue(r.value, s.format, ctx);
     if (text == null) return { ok: false, reason: `format_mismatch:${name}` };
     values[name] = text + caveatFor(record, s.field);

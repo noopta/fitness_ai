@@ -11,12 +11,18 @@
 
 export interface LedgerEntry { receiptId: string; toolName: string; args: Record<string, unknown>; result: unknown; at: string }
 
-export interface TapeEntry { toolName: string; args: Record<string, unknown>; responseJson: string; receiptId: string }
+export interface TapeEntry { toolName: string; args: Record<string, unknown>; responseJson: string; receiptId: string; /** The call failed; responseJson holds the error text. Never a fact. */ error?: boolean }
 
 export class FactLedger {
   private entries = new Map<string, LedgerEntry>();
   private order: string[] = [];
   private counter = 0;
+  /** Calls that failed. Kept for the tape only: they have no receipt and cannot be cited. */
+  private failed: TapeEntry[] = [];
+
+  addError(toolName: string, args: Record<string, unknown>, message: string): void {
+    this.failed.push({ toolName, args, responseJson: JSON.stringify(message.slice(0, 200)), receiptId: '', error: true });
+  }
 
   /** Record a tool result; returns its receipt id ("r1", "r2", …). */
   add(toolName: string, args: Record<string, unknown>, result: unknown, at: Date, receiptId?: string): string {
@@ -31,7 +37,7 @@ export class FactLedger {
   all(): LedgerEntry[] { return this.order.map((id) => this.entries.get(id)!); }
 
   /** The tape stored with a shadow run and replayed later. */
-  tape(): TapeEntry[] { return this.all().map((e) => ({ toolName: e.toolName, args: e.args, responseJson: JSON.stringify(e.result ?? null), receiptId: e.receiptId })); }
+  tape(): TapeEntry[] { return [...this.all().map((e) => ({ toolName: e.toolName, args: e.args, responseJson: JSON.stringify(e.result ?? null), receiptId: e.receiptId })), ...this.failed]; }
 }
 
 /** An array whose items are joined option records. */

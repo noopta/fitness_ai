@@ -20,6 +20,7 @@ import { safetyContextLine } from '../services/safetyScreen.js';
 import { localClock, localDate, localLabel, localWeekday, resolveTz } from './time.js';
 import { readCompanionConsent, type CompanionConsent } from './consent.js';
 import type { Trigger } from './events.js';
+import { formatsFor } from './slots.js';
 
 const r0 = (n: number) => Math.round(n);
 const parseJson = (s: string | null | undefined): any => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
@@ -266,6 +267,6 @@ export function renderPicture(d: PictureData): string {
   const ro = d.reach_outs;
   L.push(`YOUR REACH-OUTS: ${ro.sent_today} today, ${ro.last_14d} in 14 days (${ro.acted} acted on, ${ro.ignored} ignored, ${ro.muted} declined or muted).${ro.recent.length ? ` Recent: ${ro.recent.map((r) => `${r.topic} → ${r.outcome ?? 'no answer yet'} (${r.days_ago}d)`).join('; ')}.` : ''}`);
   if (!d.consent.proactive_food_nudges) L.push('FOOD SUGGESTIONS ARE OFF for this user: never suggest eating, meals, calories or macros.');
-  L.push(`P0 FIELDS YOU CAN CITE: ${citeableFields(d).join(', ') || 'none'}`);
+  L.push(`P0 FIELDS YOU CAN CITE (field: format): ${citeableFields(d).map((f) => `${f}: ${formatsFor(f)?.[0] ?? 'number'}`).join(', ') || 'none'}`);
   return L.join('\n');
 }

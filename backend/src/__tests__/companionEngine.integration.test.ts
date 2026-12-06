@@ -644,7 +644,7 @@ describe('signals and consent', () => {
     expect(JSON.parse((await pendingEval(u.id))[0].payloadJson).triggers.map((t: any) => t.type).sort()).toEqual(['meal_logged', 'place_transition']);
 
     const r = await consent.setCompanionConsent(u.id, 'location_geofence', false);
-    expect(r.purged.runsBlanked).toBeGreaterThanOrEqual(1);
+    expect(r.purged!.runsBlanked).toBeGreaterThanOrEqual(1);
     // The wake-up stays for the meal log, without the crossing.
     const left = await pendingEval(u.id);
     expect(left).toHaveLength(1);
@@ -692,7 +692,31 @@ describe('signals and consent', () => {
     const place = [trigger('place_transition', new Date(clock.now().getTime() - 60_000), { placeId: gym.id, placeLabel: 'gym', transition: 'entered' })];
     expect(await engine.evaluateWake(u.id, place, clock)).toMatchObject({ outcome: 'dropped', reason: 'consent_off' });
     expect(sink.sent).toHaveLength(0);
-    expect(await prisma.proactiveShadowRun.count({ where: { userId: u.id } })).toBe(runsBefore);
+    // The model call is counted (cost, daily cap) in a row that holds nothing the run saw or wrote.
+    const rows = await prisma.proactiveShadowRun.findMany({ where: { userId: u.id }, orderBy: { createdAt: 'desc' } });
+    expect(rows).toHaveLength(runsBefore + 1);
+    expect(rows[0]).toMatchObject({ gateDecision: 'rejected', gateReason: 'consent_off', pictureText: '', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null });
+    expect(rows[0].triggerJson).not.toContain('place_transition');
+    // The same for food suggestions: switched off mid-run, the food message does not go out.
+    const food = scriptedClient([nudge({ topic: 'dinner' })]);
+    const client2 = { messages: { create: async (a: any) => { await consent.setCompanionConsent(u.id, 'proactive_food_nudges', false); return (food.client as any).messages.create(a); } } };
+    engine.setEngineDepsForTests({ client: client2 as any, registry: [], sink });
+    expect(await engine.evaluateWake(u.id, fresh(clock), clock)).toMatchObject({ outcome: 'dropped', reason: 'consent_off' });
+    expect(sink.sent).toHaveLength(0);
+  });
+
+  it('saving the same "on" twice does not move the start of what a later "off" blanks', async () => {
+    const u = await mkUser('shadow');
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    await consent.setCompanionConsent(u.id, 'location_geofence', true);
+    engine.setEngineDepsForTests({ client: scriptedClient([silent()]).client, registry: [] });
+    const first = await engine.evaluateWake(u.id, fresh(clock), clock);
+    await new Promise((r) => setTimeout(r, 15));
+    await consent.setCompanionConsent(u.id, 'location_geofence', true); // a retry, or a second device
+    const off = await consent.setCompanionConsent(u.id, 'location_geofence', false);
+    expect(off.purged!.runsBlanked).toBeGreaterThanOrEqual(1);
+    expect((await prisma.proactiveShadowRun.findUnique({ where: { id: first.runId } })).pictureText).toBe('');
   });
 
   it('revoking reaches a job that is already running, and a deferred wake-up is not re-queued with a revoked event', async () => {
@@ -730,7 +754,7 @@ describe('signals and consent', () => {
     // A recorded run, then a redundant "off" for a switch this person never turned on: the run is left alone.
     const r = await engine.evaluateWake(u.id, fresh(clock), clock);
     const off = await consent.setCompanionConsent(u.id, 'calendar_read', false);
-    expect(off.purged.runsBlanked).toBe(0);
+    expect(off.purged!.runsBlanked).toBe(0);
     expect((await prisma.proactiveShadowRun.findUnique({ where: { id: r.runId } })).pictureText.length).toBeGreaterThan(0);
   });
 

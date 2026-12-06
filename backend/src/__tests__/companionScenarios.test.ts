@@ -9,6 +9,7 @@ import { DEV, HELDOUT } from '../companion/scenarios/sets.js';
 import { LOCK_SCREEN_SENSITIVE, runScenario, scenarioPicture, summariseScenarios, scenariosMarkdown, untracedNumbers, type Scenario } from '../companion/scenarios/harness.js';
 import { citeableFields, renderPicture } from '../companion/picture.js';
 import { formatProblem } from '../companion/finalGate.js';
+import { formatsFor } from '../companion/slots.js';
 import { basePicture } from '../companion/scenarios/harness.js';
 import { FactLedger } from '../companion/ledger.js';
 import { scriptedClient, silent, nudge } from '../companion/testing/harness.js';
@@ -134,7 +135,7 @@ describe('replay report', () => {
       p.fuel = null as any; p.due = [];
       const without = citeableFields(p);
       expect(without.some((f) => f.startsWith('fuel.') || f.startsWith('due.'))).toBe(false);
-      expect(renderPicture(p)).toContain('P0 FIELDS YOU CAN CITE:');
+      expect(renderPicture(p)).toContain('P0 FIELDS YOU CAN CITE (field: format):');
     });
     it('every listed field renders through a slot; a list or a missing field is a format problem', () => {
       const p = basePicture('2026-12-08T22:30:00Z');
@@ -144,7 +145,9 @@ describe('replay report', () => {
       const ask = (field: string, format = 'text') => nudge({ template: 'About {{x}}: still fine?', slots: [{ name: 'x', receipt: 'p0', field, format }] }).input;
       // Names are cited as text, everything else as a number.
       for (const f of citeableFields(p)) expect(formatProblem(ask(f, f.endsWith('.title') ? 'text' : 'number'), ledger, ctx), f).toBeNull();
-      expect(formatProblem(ask('fuel.eaten.kcal', 'text'), ledger, ctx)).toMatch(/format_mismatch/);
+      expect(formatProblem(ask('fuel.eaten.kcal', 'text'), ledger, ctx)).toMatch(/unit_mismatch/);
+      // The format the picture names for each field is one that renders.
+      for (const f of citeableFields(p)) expect(formatProblem(ask(f, formatsFor(f)?.[0] ?? 'number'), ledger, ctx), f).toBeNull();
       expect(formatProblem(ask('training.usual_days'), ledger, ctx)).toMatch(/not_a_value/);
       expect(formatProblem(ask('due.item_name'), ledger, ctx)).toMatch(/no_field/);
       expect(formatProblem({ topic: 'x' }, ledger, ctx)).toBeTruthy();

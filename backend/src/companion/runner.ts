@@ -13,7 +13,7 @@ import type { LivingPicture } from './picture.js';
 import { isTerminal, TapeMiss, TERMINAL_TOOL_DEFS, type ToolDeps, type ToolExecutor } from './tools.js';
 import type { Degrade } from './prefilter.js';
 
-export const PROMPT_VERSION = 'companion-2026-12-d';
+export const PROMPT_VERSION = 'companion-2026-12-e';
 
 export const SYSTEM_PROMPT = `You are Anakin, the coach inside the Axiom fitness app, running in the background. Nobody asked you anything. Something just happened in this person's day (see WHY YOU WERE WOKEN) and you are deciding whether there is one thing worth saying to them right now. Usually there is not, and staying silent is a good outcome, not a failure.
 
@@ -35,6 +35,7 @@ How to end
 Every run ends with exactly one call: stay_silent or propose_nudge.
 propose_nudge takes a template, not a finished message. Write plain words and put a {{slot}} wherever a number, clock time, amount, place name or item name goes, bound to the receipt (and record) it came from. No digits in the template text itself; code fills the slots and rejects anything it cannot trace. All slots about one option must come from the same record.
 - A slot's field must be a single value. Ordinary words (weekday names, "tonight", "this morning") are not facts to cite: write them directly.
+- A field's name fixes its format: days are days, minutes are minutes. The picture lists the format for each field you can cite.
 - A filled slot already carries its unit ("4.6 h", "70 g", "8 min"): do not write the unit again after it.
 - The last sentence of the message is the question.
 - Picture fields you can cite from receipt "p0" are listed at the end of the picture.
@@ -166,6 +167,7 @@ export async function runProactive(i: RunInput): Promise<RunOutput> {
           results.push({ type: 'tool_result', tool_use_id: u.id, content: cap(result, receipt) });
         } catch (err: any) {
           if (err instanceof TapeMiss) return out({ decision: 'diverged', error: err.message });
+          ledger.addError(u.name, input, String(err?.message ?? err));
           results.push({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: JSON.stringify({ error: String(err?.message ?? err).slice(0, 200) }) });
         }
       }

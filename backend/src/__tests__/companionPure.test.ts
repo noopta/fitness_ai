@@ -6,7 +6,7 @@ import { engineAnywhere, engineModeFor, envModeFor, resolveMode } from '../compa
 import { freshTriggers, mergeTriggers, STALE_AFTER_MIN } from '../companion/events.js';
 import { degradeFor, prefilter, type PrefilterInput } from '../companion/prefilter.js';
 import { FactLedger, findRecord, readPath } from '../companion/ledger.js';
-import { formatValue, renderTemplate, time12h } from '../companion/slots.js';
+import { formatsFor, formatValue, renderTemplate, time12h } from '../companion/slots.js';
 import { finalGate, PUSH_LINE, type FinalGateInput } from '../companion/finalGate.js';
 import { isTerminal, parseProposal, proactiveToolDefs, tapeExecutor, TapeMiss, trustedReads, TRUSTED_READS } from '../companion/tools.js';
 import { calibrate, estimateRunout, parseSupplyExtraction, supplyDays, SUPPLY_HINT, wakeTimeFor } from '../companion/clocked.js';
@@ -182,7 +182,7 @@ describe('fact ledger and typed slots', () => {
     expect(renderTemplate({ template: '{{x}} left?' }, l, ctx)).toEqual({ ok: false, reason: 'unbound_slot:x' });
     expect(renderTemplate({ template: 'It is in stock nearby. Want it?' }, l, ctx)).toEqual({ ok: false, reason: 'banned_claim' });
     expect(renderTemplate({ template: 'Numbers are from chain.com. Want it?' }, l, ctx)).toEqual({ ok: false, reason: 'source_leak' });
-    expect(renderTemplate({ template: '{{x}}?', slots: { x: slot('r1', 'o1', 'place_name', 'grams') } }, l, ctx)).toEqual({ ok: false, reason: 'format_mismatch:x' });
+    expect(renderTemplate({ template: '{{x}}?', slots: { x: slot('r1', 'o1', 'place_name', 'grams') } }, l, ctx)).toMatchObject({ ok: false, reason: expect.stringMatching(/^unit_mismatch:x/) });
   });
   it('the tape holds every tool result and replays it; a call not on the tape is a miss', async () => {
     const l = ledger();
@@ -461,5 +461,42 @@ describe('text quoted from a listing', () => {
     expect(parseProposal({ ...base, primary_reply: 'Go to x.co' })).toMatchObject({ ok: false, reason: 'bad_primary_reply' });
     expect(parseProposal({ ...base, push_line: 'no' })).toMatchObject({ ok: true, proposal: { pushLine: null } });
     expect(parseProposal({ ...base, push_line: 'yes' })).toMatchObject({ ok: true, proposal: { pushLine: 'yes' } });
+  });
+});
+
+describe('a field\'s unit decides how it may be printed', () => {
+  const ctx = { unit: 'imperial' as const, tz: 'America/Toronto' };
+  const ledgerWith = (v: unknown) => { const l = new FactLedger(); l.add('picture', {}, v, new Date('2026-12-08T22:30:00Z'), 'p0'); return l; };
+  const tpl = (field: string, format: string) => ({ template: 'About {{x}}: ok?', slots: { x: { receiptId: 'p0', field, format: format as any } } });
+  it('days cannot be printed as minutes, hours or grams (the "last session was 3 min ago" bug)', () => {
+    const l = ledgerWith({ training: { last_session: { days_ago: 3, title: 'Upper' }, sessions_last_14d: 6 }, fuel: { remaining: { protein_g: 70, kcal: 900 } }, recovery: { sleep_hours: 4.6 } });
+    for (const bad of ['duration_min', 'hours', 'grams', 'kcal', 'text']) expect(renderTemplate(tpl('training.last_session.days_ago', bad), l, ctx)).toMatchObject({ ok: false, reason: expect.stringMatching(/^unit_mismatch:x/) });
+    expect(renderTemplate(tpl('training.last_session.days_ago', 'days'), l, ctx)).toMatchObject({ ok: true, text: 'About 3 days: ok?' });
+    expect(renderTemplate(tpl('training.last_session.days_ago', 'int'), l, ctx)).toMatchObject({ ok: true, text: 'About 3: ok?' });
+    expect(renderTemplate(tpl('fuel.remaining.protein_g', 'kcal'), l, ctx).ok).toBe(false);
+    expect(renderTemplate(tpl('fuel.remaining.kcal', 'grams'), l, ctx).ok).toBe(false);
+    expect(renderTemplate(tpl('recovery.sleep_hours', 'duration_min'), l, ctx).ok).toBe(false);
+    expect(renderTemplate(tpl('training.sessions_last_14d', 'days'), l, ctx).ok).toBe(false);
+    expect(renderTemplate(tpl('training.last_session.title', 'text'), l, ctx)).toMatchObject({ ok: true, text: 'About Upper: ok?' });
+  });
+  it('knows the unit of every field an option record carries, and leaves unknown names alone', () => {
+    expect(formatsFor('travel_min')).toContain('duration_min');
+    expect(formatsFor('closes_at')).toEqual(['time_local_12h', 'date_local']);
+    expect(formatsFor('distance_m')).toContain('distance');
+    expect(formatsFor('item_protein_g')).toContain('grams');
+    expect(formatsFor('item_kcal')).toContain('kcal');
+    expect(formatsFor('place_name')).toEqual(['text']);
+    expect(formatsFor('something_else')).toBeNull();
+    expect(formatValue(1, 'days', ctx)).toBe('1 day');
+  });
+  it('a tool call that failed is on the tape and fails the same way on replay, and can never be cited', async () => {
+    const l = new FactLedger();
+    l.addError('read_today', {}, 'loopback blocked');
+    const tape = l.tape();
+    expect(tape).toHaveLength(1);
+    expect(tape[0]).toMatchObject({ toolName: 'read_today', error: true, receiptId: '' });
+    expect(l.all()).toHaveLength(0);
+    await expect(tapeExecutor(tape)('read_today', {}, {} as any)).rejects.toThrow('loopback blocked');
+    await expect(tapeExecutor(tape)('read_week', {}, {} as any)).rejects.toBeInstanceOf(TapeMiss);
   });
 });
