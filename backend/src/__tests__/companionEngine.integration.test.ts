@@ -677,6 +677,63 @@ describe('signals and consent', () => {
     expect(await prisma.domainEvent.count({ where: { userId: off.id } })).toBe(0);
   });
 
+  it('a switch turned off while the model is thinking: the run is neither recorded nor sent', async () => {
+    const u = await mkUser('live');
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    await consent.setCompanionConsent(u.id, 'location_geofence', true);
+    const gym = await prisma.userPlace.create({ data: { userId: u.id, label: 'gym', lat: 43.55, lng: -80.25, geofenceEnabled: true } });
+    const sink = delivery.memorySink();
+    const model = scriptedClient([nudge({ topic: 'at the gym' })]);
+    // The user flips the switch between the wake-up starting and the model answering.
+    const client = { messages: { create: async (a: any) => { await consent.setCompanionConsent(u.id, 'location_geofence', false); return (model.client as any).messages.create(a); } } };
+    engine.setEngineDepsForTests({ client: client as any, registry: [], sink });
+    const runsBefore = await prisma.proactiveShadowRun.count({ where: { userId: u.id } });
+    const place = [trigger('place_transition', new Date(clock.now().getTime() - 60_000), { placeId: gym.id, placeLabel: 'gym', transition: 'entered' })];
+    expect(await engine.evaluateWake(u.id, place, clock)).toMatchObject({ outcome: 'dropped', reason: 'consent_off' });
+    expect(sink.sent).toHaveLength(0);
+    expect(await prisma.proactiveShadowRun.count({ where: { userId: u.id } })).toBe(runsBefore);
+  });
+
+  it('revoking reaches a job that is already running, and a deferred wake-up is not re-queued with a revoked event', async () => {
+    const u = await mkUser('shadow');
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    await consent.setCompanionConsent(u.id, 'location_geofence', true);
+    const gym = await prisma.userPlace.create({ data: { userId: u.id, label: 'gym', lat: 43.55, lng: -80.25, geofenceEnabled: true } });
+    await signals.acceptPlaceSignal(u.id, { placeId: gym.id, transition: 'entered', occurredAt: clock.now().toISOString() }, clock);
+    clock.advance(4 * 60_000);
+    // Earlier tests may have left their own due jobs; this user's is the one that matters.
+    const job = (await jobs.claimDueJobs(clock.now(), 50, ['proactive_eval'])).find((j) => j.userId === u.id)!; // now "running"
+    expect(job.payloadJson).toContain('place_transition');
+    await consent.setCompanionConsent(u.id, 'location_geofence', false);
+    expect((await prisma.scheduledJob.findUnique({ where: { id: job.id } })).payloadJson).not.toContain('place_transition');
+    // The handler works from what it claimed; it filters before evaluating or re-queuing. No model call, nothing queued.
+    const model = scriptedClient([silent()]);
+    engine.setEngineDepsForTests({ client: model.client, registry: [], chatRunning: () => true });
+    engine.registerEngineJobs();
+    await jobs.runJob(job, clock);
+    expect(model.calls()).toBe(0);
+    expect(await pendingEval(u.id)).toHaveLength(0);
+    expect(await prisma.scheduledJob.count({ where: { userId: u.id, payloadJson: { contains: 'place_transition' } } })).toBe(0);
+  });
+
+  it('a wearable event queued before the health switch went off is not used; an "off" that was never on blanks nothing', async () => {
+    const u = await mkUser('shadow', { coachProfile: JSON.stringify({ nutritionTargets: { calories: 2600, proteinG: 180 }, consent: { health: false } }) });
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    const model = scriptedClient([silent(), silent()]);
+    engine.setEngineDepsForTests({ client: model.client, registry: [] });
+    const watch = [trigger('workout_ended', new Date(clock.now().getTime() - 60_000), { provider: 'apple', activityType: 'run', durationMin: 40 })];
+    expect(await engine.evaluateWake(u.id, watch, clock)).toMatchObject({ outcome: 'dropped', reason: 'consent_off' });
+    expect(model.calls()).toBe(0);
+    // A recorded run, then a redundant "off" for a switch this person never turned on: the run is left alone.
+    const r = await engine.evaluateWake(u.id, fresh(clock), clock);
+    const off = await consent.setCompanionConsent(u.id, 'calendar_read', false);
+    expect(off.purged.runsBlanked).toBe(0);
+    expect((await prisma.proactiveShadowRun.findUnique({ where: { id: r.runId } })).pictureText.length).toBeGreaterThan(0);
+  });
+
   it('a job whose run never finishes is given up on after the attempt limit', async () => {
     const clock = time.fixedClock(NOON);
     jobs.registerJobHandler('test_poison', async () => 'ok');

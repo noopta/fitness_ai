@@ -184,11 +184,19 @@ export async function syncCalendar(force = false): Promise<'synced' | 'skipped' 
  * instead of at the next time the app is opened. iOS decides when the wake
  * actually happens; it can be late or skipped on low battery.
  */
+async function healthKitOff(): Promise<void> {
+  const { healthKit } = require('../health/appleHealth');
+  await healthKit()?.disableAllBackgroundDelivery?.();
+}
+
 export async function enableWorkoutBackgroundDelivery(): Promise<boolean> {
   if (Platform.OS !== 'ios') return false;
   try {
-    // Off unless the user turned the switch on.
-    if (!(await companionApi.state()).consent.wearables_background) return false;
+    // Off unless the user turned the switch on; turning it off stops the background wake-ups.
+    if (!(await companionApi.state()).consent.wearables_background) {
+      try { await healthKitOff(); } catch { /* nothing was on */ }
+      return false;
+    }
     const { healthKit, syncAppleHealth } = require('../health/appleHealth');
     const HK = healthKit();
     if (!HK?.enableBackgroundDelivery || !HK?.subscribeToChanges) return false;
@@ -202,9 +210,9 @@ export async function enableWorkoutBackgroundDelivery(): Promise<boolean> {
 
 /** Start everything the user has switched on, and keep it in step on each foreground. Returns an unsubscribe. */
 export function startCompanionSignals(): () => void {
-  const run = () => { void flushSignals(); void syncGeofences().catch(() => {}); void syncCalendar().catch(() => {}); };
+  // Each foreground re-reads the switches, so one turned off in settings takes effect on the next open.
+  const run = () => { void flushSignals(); void syncGeofences().catch(() => {}); void syncCalendar().catch(() => {}); void enableWorkoutBackgroundDelivery(); };
   run();
-  void enableWorkoutBackgroundDelivery();
   const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
   return () => sub.remove();
 }

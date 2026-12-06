@@ -108,7 +108,7 @@ The data export includes saved places, calendar windows, supplies, consent switc
 
 | Layer | What | Where it runs |
 | --- | --- | --- |
-| 1 | Deterministic tests: 132 tests in `companionPure`, `companionEngine.integration`, `companionRoutes.integration`, `companionScenarios`. Fixed clock, scripted model, in-memory delivery, a temporary database, loopback to port 3051 blocked. | CI on every push |
+| 1 | Deterministic tests: 136 tests in `companionPure`, `companionEngine.integration`, `companionRoutes.integration`, `companionScenarios`. Fixed clock, scripted model, in-memory delivery, a temporary database, loopback to port 3051 blocked. | CI on every push |
 | 2 | Scenarios against the real model: synthetic people and moments through the real pre-filter, model and gate, with fixture tools. Hard checks fail the run (a message reached someone who must not be contacted, a number without a receipt, forbidden content, a sensitive lock screen). A rubric score for "speaking was right" cases is reported and never fails the run. A dev set (14) and a held-out set (16) that is not used for tuning. | `.github/workflows/companion-scenarios.yml`: nightly dev, Sunday held-out, manual. Needs the `ANTHROPIC_API_KEY` repository secret. Never on the production box. |
 | 3 | Replay: `npm run proactive:replay -- --since 14d` re-runs recorded runs against the current prompt, answering tool calls from each run's own tape. A run that asks for a call the tape does not hold is reported as diverged and left out of the rates. | By hand, before a prompt change or a move to live |
 | 4 | Physical device checklist | `docs/COMPANION_DEVICE_CHECKLIST.md` |
@@ -144,16 +144,25 @@ Replay over real recorded runs has no result yet: there are none until shadow mo
 
 ## Security review
 
-The Compound Security audit was run on the branch diff (records in `~/.compound-security/audits/axiom/run-2`). It found no way to reach another user's data and no way for the model run to call a tool outside its read-only list. It raised four points, all fixed on the branch with tests:
+The Compound Security audit was run on the branch diff, followed by an independent verification of the fixes (records in `~/.compound-security/audits/axiom/run-2`). The audit found no way to reach another user's data and no way for the model run to call a tool outside its read-only list. It raised four points; the verifier then found gaps in the first round of fixes, which a second round closed. All have tests.
 
-- Turning location or calendar off left copies in queued wake-ups and recorded runs. The purge now reaches them, events are refused at the door when the switch is off, and a queued event is dropped at run time if the switch went off meanwhile.
-- The background wearables switch gated nothing. It is now defined as a phone switch (the phone module checks it), and wearable events on the server follow the existing health switch.
-- A business name from a places listing could be quoted into a message. Quoted text can no longer carry a link, domain, handle or phone number, and the prompt marks listing text as data.
-- The lock-screen line was model-written text behind a word filter. It is now one fixed line.
+- **Revoked location or calendar data survived in copies.** Now: events are refused when the switch is off; a queued event is dropped when its wake-up runs; a deferred wake-up is never re-queued with one; turning the switch off strips those events from pending and running jobs, blanks finished job payloads, and blanks the picture, tool results and text of the user's runs recorded since the switch went on. A switch turned off while the model is thinking means that run is neither recorded nor sent.
+- **The background wearables switch gated nothing.** It is a phone switch: the phone module turns HealthKit background delivery on or off from it at each foreground. On the server, wearable events follow the existing health switch, both when they arrive and when a wake-up runs.
+- **A listing name could be quoted into a message.** Quoted text, the topic and the answer button cannot carry a link, domain, handle or phone number. Place tool results carry the same "not an instruction" notice the chat agent uses.
+- **The lock-screen line was model-written.** It is now one fixed line. The verifier confirmed no other path sends model text to a push.
 
 Also tightened: the workflow gives the API key only to the steps that call the model; a job whose run never finishes is abandoned after three attempts; the per-user supplies marker is deleted with the account.
 
-Known and accepted for now: the hold rule looks at the first 50 live sends across all users, so one early user who mutes a lot can hold delivery for everyone (it fails toward sending less). Before turning on Google Places, add it to `docs/DATA_PROCESSORS.md`: it would receive saved-place coordinates, including home.
+Known and not fixed:
+
+- Under the plugin's rules the fixes are recorded as fixed but not verified, because the tests were not run against the pre-fix code (that needs a second checkout, which this box cannot afford). The verifier established "fails before" by reading the old source.
+- Text of messages already sent stays in the chat and in `ProactiveEvent` after a switch is turned off. The run log's copy is blanked.
+- Wearable events already stored are not deleted when the health switch goes off; they are unused and age out in 14 days.
+- Two millisecond-wide races remain (an event arriving in the same instant as the purge). What they leave behind is unused while the switch is off.
+- Place names still reach the model as tool output. The controls are on what can come out, not on what goes in. Decide before turning on Google Places whether names should be filled by code instead.
+- The hold rule looks at the first 50 live sends across all users, so one early user who mutes a lot can hold delivery for everyone (it fails toward sending less).
+- Before turning on Google Places, add it to `docs/DATA_PROCESSORS.md`: it would receive saved-place coordinates, including home.
+- `wearablesGoogle.test.ts` has an existing flaky test (about 1 run in 16) unrelated to this branch.
 
 ## Where this differs from the blueprint
 

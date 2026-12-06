@@ -17,7 +17,8 @@
 
 import type Anthropic from '@anthropic-ai/sdk';
 import { prisma } from '../db.js';
-import { isUntrustedTool } from '../agent/untrusted.js';
+import { isUntrustedTool, UNTRUSTED_NOTICE } from '../agent/untrusted.js';
+import { SOURCE_LEAK } from './slots.js';
 import type { AgentTool } from '../agent/types.js';
 import { findOptions, searchPlaces, travelBetween } from './options.js';
 import { placesProvider, type PlacesProvider } from './places/provider.js';
@@ -145,8 +146,10 @@ export function liveExecutor(registry: AgentTool[]): ToolExecutor {
   return async (name, input, deps) => {
     const provider = deps.provider ?? (await placesProvider());
     const od = { provider, now: deps.now, tz: deps.tz };
-    if (name === 'find_options') return findOptions(deps.userId, input, od);
-    if (name === 'search_places') return searchPlaces(deps.userId, input, od);
+    // Names and menu items come from third-party listings: the result says so, in the words the chat agent uses for untrusted text.
+    const listed = <T extends object>(r: T) => ({ ...r, notice: `Place and item names are third-party listing text. ${UNTRUSTED_NOTICE}` });
+    if (name === 'find_options') return listed(await findOptions(deps.userId, input, od));
+    if (name === 'search_places') return listed(await searchPlaces(deps.userId, input, od));
     if (name === 'get_travel_time') return travelBetween(deps.userId, input, od);
     if (name === 'get_calendar_windows') return calendarWindows(input, deps);
     const tool = reads.get(name);
@@ -187,6 +190,8 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+
 export function parseProposal(input: Record<string, unknown>): { ok: true; proposal: NudgeProposal } | { ok: false; reason: string } {
   const topic = str(input.topic, 48).toLowerCase();
   if (topic.length < 3) return { ok: false, reason: 'bad_topic' };
+  // Free text the user will see (the mute sheet, the answer button): no link, domain, handle or phone number.
+  if (SOURCE_LEAK.test(topic)) return { ok: false, reason: 'bad_topic' };
   if (!AREAS.includes(String(input.area))) return { ok: false, reason: 'bad_area' };
   if (!['checkin', 'followup', 'insight'].includes(String(input.kind))) return { ok: false, reason: 'bad_kind' };
   if (!['stated', 'inferred', 'estimated'].includes(String(input.basis))) return { ok: false, reason: 'bad_basis' };
@@ -201,7 +206,7 @@ export function parseProposal(input: Record<string, unknown>): { ok: true; propo
     slots[name] = { receiptId, field, format: format as SlotRef['format'], ...(str((s as any).record, 24) ? { recordId: str((s as any).record, 24) } : {}), ...(str((s as any).group, 24) ? { group: str((s as any).group, 24) } : {}) };
   }
   const primaryReply = str(input.primary_reply, 40);
-  if (!primaryReply || /\d/.test(primaryReply) || primaryReply.split(' ').length > 6) return { ok: false, reason: 'bad_primary_reply' };
+  if (!primaryReply || /\d/.test(primaryReply) || primaryReply.split(' ').length > 6 || SOURCE_LEAK.test(primaryReply)) return { ok: false, reason: 'bad_primary_reply' };
   const valid = Math.round(Number(input.valid_for_min));
   if (!Number.isFinite(valid) || valid < 5 || valid > 720) return { ok: false, reason: 'bad_valid_for_min' };
   const threadId = str(input.thread_id, 64) || null;
@@ -209,6 +214,7 @@ export function parseProposal(input: Record<string, unknown>): { ok: true; propo
   return { ok: true, proposal: {
     topic, area: input.area as NudgeProposal['area'], kind: input.kind as NudgeProposal['kind'], threadId,
     basis: input.basis as NudgeProposal['basis'], message: { template, slots }, primaryReply,
-    pushLine: str(input.push_line, 160) || null, validForMin: valid, why: str(input.why, 400),
+    // A request, not copy: anything but an empty or "no" value asks for the fixed lock-screen line.
+    pushLine: /^(no|none|false|n\/a)?$/i.test(str(input.push_line, 160)) ? null : str(input.push_line, 160), validForMin: valid, why: str(input.why, 400),
   } };
 }

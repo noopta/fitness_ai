@@ -21,7 +21,7 @@ import { costMicroUsd } from '../companion/runner.js';
 import { DEFAULT_PROACTIVE_PREFS } from '../proactive/prefs.js';
 import { gateCandidate } from '../proactive/gate.js';
 import { UNTRUSTED_TOOLS } from '../agent/untrusted.js';
-import { assertIsolatedDatabase, trigger } from '../companion/testing/harness.js';
+import { assertIsolatedDatabase, nudge, trigger } from '../companion/testing/harness.js';
 
 const T = (iso: string) => new Date(iso);
 const CFG = { dailyWakeCap: 5, chatQuietMs: 300_000, monthlyCostCeilingCents: 0 };
@@ -452,7 +452,14 @@ describe('rollout guard, picture, consent, cost', () => {
 
 describe('text quoted from a listing', () => {
   it('cannot carry a link, a domain, a handle or a phone number into a message', () => {
-    for (const ok of ['Protein Kitchen', 'St. Lawrence Market', 'No.1 Sushi', "Joe's Gym 24", 'Creatine']) expect(formatValue(ok, 'text', { unit: 'imperial', tz: 'UTC' }), ok).toBe(ok);
-    for (const bad of ['Visit cheap-pills.xyz', 'Best Gym call 416 555 0199', 'Follow @dealz', 'www.example.dev', 'http://x.y', 'Deals at shop.store today']) expect(formatValue(bad, 'text', { unit: 'imperial', tz: 'UTC' }), bad).toBeNull();
+    for (const ok of ['Protein Kitchen', 'St. Lawrence Market', 'No.1 Sushi', "Joe's Gym 24", 'Creatine', 'Mr.Sub', 'Dr.Oetker', 'Legs @ home']) expect(formatValue(ok, 'text', { unit: 'imperial', tz: 'UTC' }), ok).toBe(ok);
+    for (const bad of ['Visit cheap-pills.xyz', 'Best Gym call 416 555 0199', 'Follow @dealz', 'www.example.dev', 'http://x.y', 'Deals at shop.store today', 'x.co', 't.co/abc', 'DM @dealz']) expect(formatValue(bad, 'text', { unit: 'imperial', tz: 'UTC' }), bad).toBeNull();
+  });
+  it('the model\'s own free-text fields get the same check, and a push is only a request', () => {
+    const base = nudge().input;
+    expect(parseProposal({ ...base, topic: 'see cheap-pills.xyz' })).toMatchObject({ ok: false, reason: 'bad_topic' });
+    expect(parseProposal({ ...base, primary_reply: 'Go to x.co' })).toMatchObject({ ok: false, reason: 'bad_primary_reply' });
+    expect(parseProposal({ ...base, push_line: 'no' })).toMatchObject({ ok: true, proposal: { pushLine: null } });
+    expect(parseProposal({ ...base, push_line: 'yes' })).toMatchObject({ ok: true, proposal: { pushLine: 'yes' } });
   });
 });

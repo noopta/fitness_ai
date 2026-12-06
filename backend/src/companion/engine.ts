@@ -29,7 +29,7 @@ import { liveSink, shadowSink, type DeliverySink } from './delivery.js';
 import { monthCostMicroUsd, pruneShadowRuns, recordRun, wakesToday } from './shadow.js';
 import { localClock, localDate, localLabel, resolveTz, systemClock, type Clock } from './time.js';
 import type { PlacesProvider } from './places/provider.js';
-import { EVENT_CONSENT, readCompanionConsent } from './consent.js';
+import { consentedTriggers, readCompanionConsent } from './consent.js';
 
 export interface EngineDeps {
   client?: Pick<Anthropic, 'messages'>;
@@ -113,11 +113,10 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   if (mode === 'off') return { outcome: 'dropped', reason: 'engine_off' };
   if (mode === 'live' && (await engineHold())) mode = 'shadow';
   // A switch turned off after the event was queued: the event is not used.
-  if (triggers.some((t) => EVENT_CONSENT[t.type])) {
-    const c = await readCompanionConsent(userId);
-    triggers = triggers.filter((t) => !EVENT_CONSENT[t.type] || c[EVENT_CONSENT[t.type]]);
-    if (!triggers.length) return { outcome: 'dropped', reason: 'consent_off' };
-  }
+  const hadTriggers = triggers.length;
+  triggers = await consentedTriggers(userId, triggers);
+  if (hadTriggers && !triggers.length) return { outcome: 'dropped', reason: 'consent_off' };
+  const consentAtStart = await readCompanionConsent(userId);
 
   const cfg = engineConfig();
   const now = clock.now();
@@ -158,6 +157,9 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
     degrade: pf.degrade, deps: { provider: deps.provider },
     validate: (input, ledger) => formatProblem(input, ledger, { unit: picture.unit, tz: picture.tz }),
   });
+  // A switch turned off while the model was thinking: this run saw data it may no longer use. Nothing is recorded or sent.
+  const consentNow = await readCompanionConsent(userId);
+  if ((['location_geofence', 'calendar_read'] as const).some((k) => consentAtStart[k] && !consentNow[k])) return { outcome: 'dropped', reason: 'consent_off' };
   const base = { userId, mode, triggers: pf.triggers, pictureText: picture.text, pictureHash: picture.hash, run, localTime: picture.data.now.local, snapshot } as const;
 
   if (run.decision === 'error' || run.decision === 'diverged') {
@@ -260,7 +262,9 @@ export function registerEngineJobs(): void {
     if (!job.userId) return 'no user';
     let payload: any = {};
     try { payload = JSON.parse(job.payloadJson); } catch { /* empty */ }
-    const triggers: Trigger[] = Array.isArray(payload.triggers) ? payload.triggers : [];
+    // Filtered here as well as inside the evaluation, so a deferred wake-up is never re-queued with an event whose switch is off.
+    const triggers: Trigger[] = await consentedTriggers(job.userId, Array.isArray(payload.triggers) ? payload.triggers : []);
+    if (Array.isArray(payload.triggers) && payload.triggers.length && !triggers.length) return 'dropped:consent_off';
     const r = await evaluateWake(job.userId, triggers, clock, { deferred: payload.deferred === true });
     if (r.outcome === 'deferred' && r.deferMs) {
       // Waiting for the chat to go quiet is allowed once; waiting for this user's other run is not counted.
