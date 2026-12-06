@@ -2,7 +2,7 @@
 // fix, comparison, tool and pricing pages. Opens the App Store in a new tab.
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { APP_STORE_URL, trackStoreClick, type StorePlacement } from "@/lib/appLinks";
+import { appStoreUrl, trackStoreClick, type StorePlacement } from "@/lib/appLinks";
 
 interface Props {
   placement: StorePlacement;
@@ -15,7 +15,7 @@ interface Props {
 export function GetAppLink({ placement, label = "Get the free app", size = "default", variant = "default", className = "rounded-xl" }: Props) {
   return (
     <Button size={size} variant={variant} className={className} asChild>
-      <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick("apple", placement)}>
+      <a href={appStoreUrl(`web-${placement}`)} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick("apple", placement)}>
         {label} <ArrowRight size={14} className="ml-1" />
       </a>
     </Button>
