@@ -110,7 +110,10 @@ export function formatsFor(field: string): SlotFormat[] | null {
   if (/(^|_)mg$/.test(leaf)) return ['mg', 'int', 'number'];
   if (/(^|_)(g|grams|protein|carbs|carbohydrates|fat|fiber|fibre|sugar)$/.test(leaf)) return ['grams', 'int', 'number'];
   // The weight format converts from kilograms, so a value already in pounds may only be printed as it is.
-  if (/(^|_)kg$/.test(leaf)) return ['weight', 'number'];
+  // A change in weight can be zero or negative, which the weight format (a body or bar weight) refuses: print it as a number followed by "kg".
+  if (/(delta|change|diff)/.test(leaf) && /(^|_)kg$/.test(leaf)) return ['number', 'int'];
+  // "current1RMkg" splits as "current1_rmkg".
+  if (/(^|_|rm)kg$/.test(leaf)) return ['weight', 'number'];
   if (/(^|_)(lb|lbs)$/.test(leaf)) return ['number', 'int'];
   if (bound) return null;
   if (/(_min|_min_ago|(^|_)minutes|minutes_ago|duration_min)$/.test(leaf)) return ['duration_min', 'int', 'number'];
@@ -153,6 +156,7 @@ export function unitOf(field: string): string | null {
     case 'text': case 'time_local_12h': return 'other';
   }
   if (/(^|_)(lb|lbs)(_|$)/.test(leaf)) return 'lb';
+  if (/(^|_)kg$/.test(leaf)) return 'kg';
   if (/(^|_)km(_|$)/.test(leaf)) return 'km';
   if (/(^|_)(mi|miles)(_|$)/.test(leaf)) return 'mi';
   if (/(^|_)weeks(_|$)/.test(leaf)) return 'week';
@@ -205,7 +209,7 @@ export function unitWordProblem(template: string, name: string, field: string, f
       const period = second[1] in RANK;
       // A rate over a period: "{{n}} per week", "{{n}} a day", "{{n}} hours a night". For a value that is itself a time,
       // only over a longer period, and "a"/"an" only with night ("{{min}} an hour" and "{{days}} a week ago" are wrong).
-      if (period && /^(per|each|every|this)$/i.test(m[1]) && (!(unit! in RANK) || RANK[second[1]] > RANK[unit!])) continue;
+      if (period && /^(per|each|every|this|last|all|next)$/i.test(m[1]) && (!(unit! in RANK) || RANK[second[1]] > RANK[unit!])) continue;
       if (period && /^(a|an)$/i.test(m[1]) && (!(unit! in RANK) || second[1] === 'night')) continue;
       // "a {{n}}-day week", "{{n}} sessions a week" written as "sessions/week".
       if (unit === 'count' && ['week', 'month', 'year'].includes(second[1]) && (first?.[1] === 'day' || /^(sessions?|workouts?|times?|days?)$/i.test(m[1]))) continue;

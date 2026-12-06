@@ -579,6 +579,15 @@ describe('a field\'s unit decides how it may be printed', () => {
     const w = (template: string, field: string) => renderTemplate({ template, slots: { n: { receiptId: 'p0', field, format: 'int' as any } } }, l4, ctx);
     for (const [t4, f4] of [['It is {{n}} in km. Go?', 'place.distance_m'], ['You slept {{n}} in minutes. Nap?', 'recovery.sleep_hours'], ['That has {{n}} of kcal. Want it?', 'item_protein_g'], ['It closes in {{n}} an hour. Go now?', 'place.closes_in_min'], ['Last session was {{n}} a week ago. Train?', 'training.last_session.days_ago'], ['That is {{n}} straight weeks. More?', 'training.sessions_last_14d'], ['HRV held for {{n}} whole years. Nice?', 'recovery.hrv_ms'], ['You walked {{n}} % more. Again?', 'steps'], ['You walked {{n}} per cent more. Again?', 'steps'], ['That cost {{n}}$ today. Again?', 'steps']] as const) expect(w(t4, f4).ok, t4).toBe(false);
     expect(w('That is {{n}} of protein per day. Enough?', 'item_protein_g').ok).toBe(false);
+    // Counts over a named period, a one-rep max in kilograms, and a change in weight.
+    const l6 = ledgerWith({ recovery: { resting_hr: 52, hrv_ms: 60 }, current1RMkg: 102.5, deltaKg: -2.5, training: { last_session: { days_ago: 3 } } });
+    const z = (template: string, field: string, format = 'int') => renderTemplate({ template, slots: { n: { receiptId: 'p0', field, format: format as any } } }, l6, ctx);
+    for (const t8 of ['Your resting heart rate was {{n}} last night. Easy day?', 'Your resting heart rate has been {{n}} all week. Easy day?']) expect(z(t8, 'recovery.resting_hr'), t8).toMatchObject({ ok: true });
+    expect(z('Last session was {{n}} last week. Train?', 'training.last_session.days_ago').ok).toBe(false);
+    expect(z('Your bench max is around {{n}} now. Test it?', 'current1RMkg', 'number').ok).toBe(false);
+    expect(z('Your bench max is around {{n}} now. Test it?', 'current1RMkg', 'weight')).toMatchObject({ ok: true, text: 'Your bench max is around 226 lb now. Test it?' });
+    expect(z('You are {{n}} kg from last month. On track?', 'deltaKg', 'number')).toMatchObject({ ok: true, text: 'You are -2.5 kg from last month. On track?' });
+    expect(z('You are {{n}} lb from last month. On track?', 'deltaKg', 'number').ok).toBe(false);
     // A possessive or quoted unit word is still a unit word.
     for (const [t5, f5] of [["It's {{n}} minutes' walk. Go?", 'place.distance_m'], ["That is {{n}} weeks' rest. Train?", 'training.last_session.days_ago'], ["It is {{n}} km's away. Go?", 'place.distance_m'], ["You got {{n}} 'hours' of sleep. Nap?", 'place.closes_in_min']] as const) expect(w(t5, f5).ok, t5).toBe(false);
     // Day counts and rates read naturally.
