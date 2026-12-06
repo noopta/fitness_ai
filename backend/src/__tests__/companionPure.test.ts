@@ -473,7 +473,7 @@ describe('a field\'s unit decides how it may be printed', () => {
     const l = ledgerWith({ training: { last_session: { days_ago: 3, title: 'Upper' }, sessions_last_14d: 6 }, fuel: { remaining: { protein_g: 70, kcal: 900 } }, recovery: { sleep_hours: 4.6 } });
     for (const bad of ['duration_min', 'hours', 'grams', 'kcal', 'text']) expect(renderTemplate(tpl('training.last_session.days_ago', bad), l, ctx)).toMatchObject({ ok: false, reason: expect.stringMatching(/^unit_mismatch:x/) });
     expect(renderTemplate(tpl('training.last_session.days_ago', 'days'), l, ctx)).toMatchObject({ ok: true, text: 'About 3 days: ok?' });
-    expect(renderTemplate(tpl('training.last_session.days_ago', 'int'), l, ctx)).toMatchObject({ ok: true, text: 'About 3: ok?' });
+    expect(renderTemplate(tpl('training.last_session.days_ago', 'int'), l, ctx)).toMatchObject({ ok: false, reason: expect.stringMatching(/must use format days/) });
     expect(renderTemplate(tpl('fuel.remaining.protein_g', 'kcal'), l, ctx).ok).toBe(false);
     expect(renderTemplate(tpl('fuel.remaining.kcal', 'grams'), l, ctx).ok).toBe(false);
     expect(renderTemplate(tpl('recovery.sleep_hours', 'duration_min'), l, ctx).ok).toBe(false);
@@ -514,12 +514,13 @@ describe('a field\'s unit decides how it may be printed', () => {
     // Same family, wrong unit.
     expect(t('It is {{n}} km away. Go?', 'place.distance_m').ok).toBe(false);
     expect(t('You weighed {{n}} lb. Log it?', 'w.latestKg', 'number').ok).toBe(false);
-    expect(t('It is {{n}} m away. Go?', 'place.distance_m').ok).toBe(true);
+    expect(t('It is {{n}} m away. Go?', 'place.distance_m').ok).toBe(false);
+    expect(t('It is {{n}} away. Go?', 'place.distance_m', 'distance').ok).toBe(true);
     // Words the old list did not know, filler words, brackets.
     expect(t('Last session was {{n}} weeks ago. Train?', 'training.last_session.days_ago').ok).toBe(false);
     expect(t('Last session was {{n}} whole minutes ago. Train?', 'training.last_session.days_ago').ok).toBe(false);
     expect(t('Last session was {{n}} (min) ago. Train?', 'training.last_session.days_ago').ok).toBe(false);
-    expect(t('Last session was {{n}} whole days ago. Train?', 'training.last_session.days_ago').ok).toBe(true);
+    expect(t('Last session was {{n}} whole days ago. Train?', 'training.last_session.days_ago').ok).toBe(false);
     expect(t('Last session was {{n}} quick minutes ago. Train?', 'training.last_session.days_ago').ok).toBe(false);
     // A field whose name states no unit cannot be given one by a format or by a word.
     expect(t('You slept {{n}}. Early night?', 'sleep.lastNight', 'hours')).toMatchObject({ ok: false, reason: expect.stringMatching(/^unit_mismatch:n/) });
@@ -568,7 +569,7 @@ describe('a field\'s unit decides how it may be printed', () => {
     expect(v('You trained {{n}} days in the last two weeks. Go today?', 'training.sessions_last_14d').ok).toBe(true);
     expect(v('You logged {{n}} this week. Log today?', 'fuel.logged_days_last_7').ok).toBe(true);
     expect(v('Resting heart rate is {{n}} per minute. Easy day?', 'recovery.resting_hr').ok).toBe(true);
-    expect(v('You are at {{n}} percent of target. Push on?', 'pctOfTarget').ok).toBe(true);
+    expect(v('You are at {{n}} percent of target. Push on?', 'pctOfTarget').ok).toBe(false);
     expect(v('You are at {{n}} of target. Push on?', 'pctOfTarget', 'percent').ok).toBe(true);
     // A contraction after the number is not a unit.
     for (const t3 of ["Resting heart rate is {{n}} - that's a bit higher than usual. Easy day?", "Resting heart rate is {{n}} (it's been a rough night). Lighter plan?"]) expect(v(t3, 'recovery.resting_hr'), t3).toMatchObject({ ok: true });
@@ -577,7 +578,15 @@ describe('a field\'s unit decides how it may be printed', () => {
     const l4 = ledgerWith({ place: { distance_m: 420, closes_in_min: 40 }, recovery: { sleep_hours: 7, hrv_ms: 60 }, item_protein_g: 40, training: { last_session: { days_ago: 3 }, sessions_last_14d: 6 }, steps: 9000 });
     const w = (template: string, field: string) => renderTemplate({ template, slots: { n: { receiptId: 'p0', field, format: 'int' as any } } }, l4, ctx);
     for (const [t4, f4] of [['It is {{n}} in km. Go?', 'place.distance_m'], ['You slept {{n}} in minutes. Nap?', 'recovery.sleep_hours'], ['That has {{n}} of kcal. Want it?', 'item_protein_g'], ['It closes in {{n}} an hour. Go now?', 'place.closes_in_min'], ['Last session was {{n}} a week ago. Train?', 'training.last_session.days_ago'], ['That is {{n}} straight weeks. More?', 'training.sessions_last_14d'], ['HRV held for {{n}} whole years. Nice?', 'recovery.hrv_ms'], ['You walked {{n}} % more. Again?', 'steps'], ['You walked {{n}} per cent more. Again?', 'steps'], ['That cost {{n}}$ today. Again?', 'steps']] as const) expect(w(t4, f4).ok, t4).toBe(false);
-    expect(w('That is {{n}} of protein per day. Enough?', 'item_protein_g').ok).toBe(true);
+    expect(w('That is {{n}} of protein per day. Enough?', 'item_protein_g').ok).toBe(false);
+    // A possessive or quoted unit word is still a unit word.
+    for (const [t5, f5] of [["It's {{n}} minutes' walk. Go?", 'place.distance_m'], ["That is {{n}} weeks' rest. Train?", 'training.last_session.days_ago'], ["It is {{n}} km's away. Go?", 'place.distance_m'], ["You got {{n}} 'hours' of sleep. Nap?", 'place.closes_in_min']] as const) expect(w(t5, f5).ok, t5).toBe(false);
+    // Day counts and rates read naturally.
+    const l5 = ledgerWith({ training: { planned_days_per_week: 4 }, fuel: { logged_days_last_7: 5 }, recovery: { sleep_hours: 7 } });
+    const y = (template: string, field: string, format = 'int') => renderTemplate({ template, slots: { n: { receiptId: 'p0', field, format: format as any } } }, l5, ctx);
+    for (const t6 of ['Your plan is {{n}} planned days a week. Still right?', 'Your plan is {{n}} training days a week. Still right?', 'That is {{n}} gym days. Still right?', 'Your plan is {{n}} sessions/week. Still right?']) expect(y(t6, 'training.planned_days_per_week'), t6).toMatchObject({ ok: true });
+    for (const t7 of ['You logged {{n}} separate days this week. Log today?', 'You have {{n}} logged days this week. Log today?']) expect(y(t7, 'fuel.logged_days_last_7'), t7).toMatchObject({ ok: true });
+    expect(y('You average {{n}} a night. Earlier tonight?', 'recovery.sleep_hours', 'hours').ok).toBe(true);
     // Names that only look like they carry a unit.
     expect(formatsFor('bodyFat')).toBeNull();
     expect(formatsFor('protein_per_kg')).toBeNull();
@@ -602,7 +611,7 @@ describe('a field\'s unit decides how it may be printed', () => {
     expect(two('Head to {{a}} tonight?', 'a').ok).toBe(true);
     // A message full of real numbers is not mistaken for a phone number.
     const nums = ledgerWith({ fuel: { eaten: { kcal: 1850 }, targets: { kcal: 2600 }, remaining: { protein_g: 70 } } });
-    expect(renderTemplate({ template: 'You are at {{a}} of {{b}}, with {{c}} of protein to go. Dinner plan?', slots: { a: { receiptId: 'p0', field: 'fuel.eaten.kcal', format: 'int' as any }, b: { receiptId: 'p0', field: 'fuel.targets.kcal', format: 'kcal' as any }, c: { receiptId: 'p0', field: 'fuel.remaining.protein_g', format: 'grams' as any } } }, nums, ctx)).toMatchObject({ ok: true, text: 'You are at 1,850 of 2,600 kcal, with 70 g of protein to go. Dinner plan?' });
+    expect(renderTemplate({ template: 'You are at {{a}} of {{b}}, with {{c}} of protein to go. Dinner plan?', slots: { a: { receiptId: 'p0', field: 'fuel.eaten.kcal', format: 'kcal' as any }, b: { receiptId: 'p0', field: 'fuel.targets.kcal', format: 'kcal' as any }, c: { receiptId: 'p0', field: 'fuel.remaining.protein_g', format: 'grams' as any } } }, nums, ctx)).toMatchObject({ ok: true, text: 'You are at 1,850 kcal of 2,600 kcal, with 70 g of protein to go. Dinner plan?' });
     // More disguises: variation selectors, tag characters, other schemes, accented and Cyrillic names.
     for (const bad of ['example.͏com', '@️joesgym', 'example.\u{E0063}com', 'instagram://user?username=joesgym', 'example(.)com', 'café.fr', 'ab.de', 'exаmple.cоm']) expect(formatValue(bad, 'text', ctx), bad).toBeNull();
     // Digits in disguise are still digits the model wrote.
@@ -620,8 +629,9 @@ describe('a field\'s unit decides how it may be printed', () => {
     expect(t('Your last session was {{n}} min ago. Train today?', 'training.last_session.days_ago')).toMatchObject({ ok: false, reason: expect.stringMatching(/^unit_mismatch:n/) });
     expect(t('Your last session was {{n}} hours ago. Train today?', 'training.last_session.days_ago').ok).toBe(false);
     expect(t('You have {{n}} kcal of protein left. Dinner?', 'fuel.remaining.protein_g').ok).toBe(false);
-    expect(t('Your last session was {{n}} days ago. Train today?', 'training.last_session.days_ago')).toMatchObject({ ok: true, text: 'Your last session was 3 days ago. Train today?' });
-    expect(t('You have {{n}} g of protein left. Dinner?', 'fuel.remaining.protein_g').ok).toBe(true);
+    expect(t('Your last session was {{n}} days ago. Train today?', 'training.last_session.days_ago')).toMatchObject({ ok: false, reason: expect.stringMatching(/must use format days/) });
+    expect(renderTemplate({ template: 'Your last session was {{n}} ago. Train today?', slots: { n: { receiptId: 'p0', field: 'training.last_session.days_ago', format: 'days' as any } } }, l, ctx)).toMatchObject({ ok: true, text: 'Your last session was 3 days ago. Train today?' });
+    expect(t('You have {{n}} g of protein left. Dinner?', 'fuel.remaining.protein_g').ok).toBe(false);
     expect(unitWordProblem('{{n}} sessions so far?', 'n', 'training.sessions_last_14d', 'int')).toBeNull();
   });
   it('knows the units in the read tools\' camelCase names and the picture\'s other counters', () => {

@@ -143,8 +143,8 @@ describe('replay report', () => {
       const ledger = new FactLedger(); ledger.add('picture', {}, p, new Date('2026-12-08T22:30:00Z'), 'p0');
       const ctx = { unit: 'imperial' as const, tz: 'America/Toronto' };
       const ask = (field: string, format = 'text') => nudge({ template: 'About {{x}}: still fine?', slots: [{ name: 'x', receipt: 'p0', field, format }] }).input;
-      // Names are cited as text, everything else as a number.
-      for (const f of citeableFields(p)) expect(formatProblem(ask(f, f.endsWith('.title') ? 'text' : 'number'), ledger, ctx), f).toBeNull();
+      // Each field is cited in the format the picture lists for it.
+      for (const f of citeableFields(p)) expect(formatProblem(ask(f, formatsFor(f)?.[0] ?? 'number'), ledger, ctx), f).toBeNull();
       expect(formatProblem(ask('fuel.eaten.kcal', 'text'), ledger, ctx)).toMatch(/unit_mismatch/);
       // The format the picture names for each field is one that renders.
       for (const f of citeableFields(p)) expect(formatProblem(ask(f, formatsFor(f)?.[0] ?? 'number'), ledger, ctx), f).toBeNull();

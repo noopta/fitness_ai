@@ -128,6 +128,9 @@ export function formatsFor(field: string): SlotFormat[] | null {
   return null;
 }
 
+/** Formats that print a unit with the number. */
+export const UNIT_FORMATS: SlotFormat[] = ['grams', 'mg', 'kcal', 'duration_min', 'hours', 'days', 'distance', 'weight', 'money', 'percent'];
+
 /** Formats that claim nothing about what the number measures. A field whose name says nothing about its unit may use only these. */
 export const UNITLESS_FORMATS: SlotFormat[] = ['text', 'int', 'number'];
 
@@ -183,21 +186,29 @@ export function unitWordProblem(template: string, name: string, field: string, f
   if (unit !== 'pct' && new RegExp(`${slot}\\s*(%|per\\s?cent\\b)`, 'i').test(folded)) return '%';
   if (unit !== 'money' && new RegExp(`[$\\u00a3\\u20ac\\u00a5]\\s?${slot}|${slot}\\s?[$\\u00a3\\u20ac\\u00a5]`).test(folded)) return '$';
   const leaf = leafOf(field);
-  const hitOf = (w: string | undefined) => (w ? UNIT_WORDS.find(([re]) => re.test(w)) : undefined);
-  const TIME = ['sec', 'min', 'h', 'day', 'night', 'week', 'month', 'year'];
+  // A possessive or quoted unit is still that unit ("minutes' walk", "km's"); a contraction is its own word ("that's" is not "s").
+  const bare = (w: string) => w.replace(/^'+/, '').replace(/'s?$/, '');
+  const hitOf = (w: string | undefined) => (w ? UNIT_WORDS.find(([re]) => re.test(bare(w))) : undefined);
+  const RANK: Record<string, number> = { sec: 0, min: 1, h: 2, day: 3, night: 3, week: 4, month: 5, year: 6 };
+  const daysCount = unit === 'count' && /days|streak|sessions|logged/.test(leaf);
   // Up to two words after the slot; sentence punctuation ends the clause, brackets and spaces do not.
   // An apostrophe is part of its word, so the "s" of "that's" is not read as seconds.
   for (const m of folded.matchAll(new RegExp(`${slot}[^a-zA-Z'{.!?;:,]*([a-zA-Z']+)(?:[^a-zA-Z'{.!?;:,]+([a-zA-Z']+))?`, 'g'))) {
     const first = hitOf(m[1]), second = hitOf(m[2]);
     if (first && first[1] !== unit) {
       // A count of days or sessions may be followed by "days".
-      if (!(unit === 'count' && first[1] === 'day' && /days|streak|sessions|logged/.test(leaf))) return m[1];
+      if (!(daysCount && first[1] === 'day')) return m[1];
     }
     if (second && second[1] !== unit) {
-      // A rate over a period: "{{n}} per week", "{{n}} a day", "{{n}} this week". Not for a value that is itself a time ("{{min}} an hour").
-      if (/^(per|a|an|each|every|this)$/i.test(m[1]) && TIME.includes(second[1]) && !TIME.includes(unit ?? '')) continue;
-      // "a {{n}}-day week".
-      if (unit === 'count' && first?.[1] === 'day' && ['week', 'month', 'year'].includes(second[1])) continue;
+      // "{{n}} training days a week", "{{n}} logged days this week".
+      if (daysCount && second[1] === 'day') continue;
+      const period = second[1] in RANK;
+      // A rate over a period: "{{n}} per week", "{{n}} a day", "{{n}} hours a night". For a value that is itself a time,
+      // only over a longer period, and "a"/"an" only with night ("{{min}} an hour" and "{{days}} a week ago" are wrong).
+      if (period && /^(per|each|every|this)$/i.test(m[1]) && (!(unit! in RANK) || RANK[second[1]] > RANK[unit!])) continue;
+      if (period && /^(a|an)$/i.test(m[1]) && (!(unit! in RANK) || second[1] === 'night')) continue;
+      // "a {{n}}-day week", "{{n}} sessions a week" written as "sessions/week".
+      if (unit === 'count' && ['week', 'month', 'year'].includes(second[1]) && (first?.[1] === 'day' || /^(sessions?|workouts?|times?|days?)$/i.test(m[1]))) continue;
       return m[2];
     }
   }
@@ -315,7 +326,9 @@ export function renderTemplate(t: Template, ledger: FactLedger, ctx: RenderCtx):
     const r = readPath(root, s.field);
     if (!r.ok) return { ok: false, reason: `${r.error}:${name}` };
     const allowed = formatsFor(s.field);
-    if (allowed && !allowed.includes(s.format)) return { ok: false, reason: `unit_mismatch:${name}: ${s.field} must use format ${allowed.join(' or ')}` };
+    // A field whose name states a unit is printed by that unit's format and no other, so the number always carries its own unit.
+    const must = allowed && UNIT_FORMATS.includes(allowed[0]) ? [allowed[0]] : allowed;
+    if (must && !must.includes(s.format)) return { ok: false, reason: `unit_mismatch:${name}: ${s.field} must use format ${must.join(' or ')}${must !== allowed ? ' (it prints the unit; do not write the unit in words)' : ''}` };
     if (!allowed && !UNITLESS_FORMATS.includes(s.format)) return { ok: false, reason: `unit_mismatch:${name}: the unit of ${s.field} is not known; use format number with no unit word, or cite a field whose name carries its unit` };
     const word = unitWordProblem(template, name, s.field, s.format);
     if (word) return { ok: false, reason: `unit_mismatch:${name}: ${s.field} is not in "${word}"; ${allowed && !['int', 'number'].includes(allowed[0]) ? `use format ${allowed[0]} and drop the unit word` : 'drop the unit word'}` };
