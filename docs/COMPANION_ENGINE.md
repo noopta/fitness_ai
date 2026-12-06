@@ -179,7 +179,15 @@ A fifth, independent verifier pass on 2026-12-06 (after the merge) found more ga
 - The link and phone filter folds look-alike characters first, catches phone numbers with any separator, handles after punctuation, short domains on a known ending (`x.ai`), "name .xyz", and "ignore the above" wording.
 - The unit rule: a unit word after a plain number must be the exact unit in the field's name (metres are not km, kg are not lb), also across a filler word or brackets ("whole minutes", "(min)"), and words such as weeks are known. A field whose name states no unit can only be printed as a bare number. A value in pounds is never run through the kilogram conversion.
 
-That round's fixes were written by the author and have not themselves been re-verified.
+A sixth verifier pass on those fixes confirmed the consent changes and found the two pattern rules still had holes. Fixed, with tests:
+
+- The whole rendered message is checked again for links, domains and handles, so a clean template and a clean value cannot spell one together (`{{a}}.com`, `@{{a}}`).
+- Invisible characters, other scripts' digits and look-alike full stops are folded before the check; an email-style `name@place` is refused; "instruction" wording is checked on quoted values only, so the coach's own sentence may say "don't ignore".
+- Unit rule: the two words after a plain number are checked within the clause, whatever the first word is; more unit spellings and a trailing "K" are known; a price or percentage cannot take another unit; a field with no unit in its name can be printed only as text or a bare number (not as money, a percentage or a time); "Min"/"Max" bounds are not minutes.
+- Unit rule, fewer wrong refusals: a unit word after a full stop or comma is ignored; `weeks`, `calories_today`, `protein`, `hours`, `tdee` and `weightsKg.0` are understood.
+- A retry of "off" after the second sweep failed blanks the runs recorded around the moment the switch was written.
+
+After these changes the dev scenarios were run once more against the real model on prompt `g`: 14 scenarios, 0 hard failures, 3 of 5 speak cases sent (as before), cost $0.36; the smoke run also passed. The sixth pass's fixes have not themselves been re-verified. Both pattern rules remain patterns: treat them as a second line behind the prompt and the review of the shadow log, not as proof.
 
 Also tightened: the workflow gives the API key only to the steps that call the model; a job whose run never finishes is abandoned after three attempts; the per-user supplies marker is deleted with the account.
 
@@ -187,12 +195,14 @@ Known and not fixed:
 
 - The regression tests were run against the pre-fix code in a throwaway checkout: 23 of the final tests fail there (the security ones on behaviour, such as a revoked crossing still in a job or a link passing through a quoted name) and all pass on this branch. That run was done by the author of the fixes; the independent reviews are the three verifier passes, and the last round of small fixes was not re-reviewed. The plugin's closure record therefore still says fixed, not verified.
 - Text of messages already sent stays in the chat and in `ProactiveEvent` after a switch is turned off. The run log's copy is blanked.
+- The off-then-on check covers the engine's five switches. The coach's logs, health and nutrition switches carry no change time, so one of those turned off and back on within a single run is not noticed (nothing is purged on those switches).
+- A dated item coming due (`clocked_due`) carries the supply name or thread title the user gave, under no switch. Turning logs or nutrition off deletes no stored events (same as health); they are unused and age out in 14 days.
 - Narrow races remain: an event arriving in the same instant as the purge; a switch going off between the final check and the push leaving. Each run is written first and checked after, so a row written in such a gap is blanked. The check for a wake-up stopped before the model has no automated test of the race itself.
 - With health on (the default) and the background wearables switch off (the default), wearable data that reaches the server is still used. That is the design: the background switch only controls whether the phone wakes to send it.
 - The unit rule reads the unit from the field's name. A field named without a unit can be printed only as a bare number, which can still mislead in a sentence ("you slept {{n}}"); a wrong unit written far from the number is not caught.
 - Saved places stay visible to the model after location is turned off, and are still used as the starting point for place search. Only the tracking stops. If "off" should also hide them, that is a product decision.
 - When the health switch goes off, earlier recorded runs made from wearable data are not blanked (unlike location and calendar); stored wearable events are unused and age out in 14 days.
-- The link and phone filter is a pattern, so it has holes ("name dot com", a two-letter name on an unlisted ending, a phone number spelled in words) and refuses some ordinary text (a title containing a date, "Push @gym"). Refusals fail closed: the message is not sent.
+- The link and phone filter is a pattern, so it has holes ("name dot com", a two-letter name on an unlisted ending, a phone number spelled in words, non-Latin domains) and refuses some real names ("Sweat.Co", "Starbucks #12345 - 100 King St") and refuses some ordinary text (a title containing a date, "Push @gym"). Refusals fail closed: the message is not sent.
 - The phone switch has no automated test (the module is not wired in).
 - Text of failed tool calls (the first 200 characters of the error) is stored on the run's tape. It is blanked with the rest of the tape.
 - After a purge a run keeps its outcome and reason code; the reason can contain a slot name the model chose, never a value.

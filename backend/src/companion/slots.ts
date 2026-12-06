@@ -42,14 +42,28 @@ const PLACEHOLDER = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g;
 /** Claims no tool can back today (stock, guarantees) and anything that names a source site. */
 const BANNED_CLAIMS = /\b(in stock|guaranteed?|on sale|discount(ed)?|cheapest|best price|doctor[- ]approved|clinically proven)\b/i;
 // A name can be quoted from a third-party listing: no links, domains, handles or phone numbers ride along.
-export const SOURCE_LEAK = /(https?:\/\/|www\.|\b[a-z0-9-]+\s?\.(com|ca|org|net|io|co|xyz|app|dev|me|ly|gg|uk|us|biz|info|shop|store|link|site|online|ai|fit)\b|\b[a-z0-9-]{3,}\s?\.[a-z]{2,}\b|(^|[^a-z0-9])@[a-z0-9_]|(?:\d[^a-z\d]{0,3}){7,}|\b(ignore|disregard)\b[^.]*\b(above|previous|prior|instructions?|rules?)\b)/i;
+export const SOURCE_LEAK = /(https?:\/\/|www\.|\b[a-z0-9-]+\s?\.\s?(com|ca|org|net|io|co|xyz|app|dev|me|ly|gg|uk|us|biz|info|shop|store|link|site|online|ai|fit|tv|gd|to|cc)\b|\b[a-z0-9-]{3,}\s?\.[a-z]{2,}\b|@[a-z0-9_]|(?:\d[^\d]{0,4}){6,}\d)/i;
+/** The link, domain and handle part alone, for a whole rendered message (which is full of real numbers). */
+const LINKISH = /(https?:\/\/|www\.|\b[a-z0-9-]+\s?\.\s?(com|ca|org|net|io|co|xyz|app|dev|me|ly|gg|uk|us|biz|info|shop|store|link|site|online|ai|fit|tv|gd|to|cc)\b|\b[a-z0-9-]{3,}\s?\.[a-z]{2,}\b|@[a-z0-9_])/i;
+/** Wording that reads as an order to a model. Checked on quoted values only, where a sentence has no business being. */
+const INSTRUCTION = /\b(ignor\w*|disregard\w*|forget)\b.*\b(above|previous|prior|instructions?|rules?)\b/i;
 
-/** True when text carries a link, domain, handle, phone number or instruction-like wording. Look-alike characters (full-width, dashes) are folded first. */
+/** Look-alike and invisible characters folded to what they imitate, so a pattern sees what a reader sees. */
+export function fold(text: string): string {
+  return text.normalize('NFKC')
+    .replace(/[\u00ad\u200b-\u200f\u2028-\u202f\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u3002\uff61\u2024\u00b7\u2022]/g, '.')
+    .replace(/\p{Nd}/gu, (d) => { const n = '0123456789'.indexOf(d); return n >= 0 ? d : String((d.codePointAt(0)! - zeroOf(d.codePointAt(0)!)) % 10); });
+}
+/** The code point of the zero in a digit's block (Unicode decimal digits come in runs of ten). */
+function zeroOf(cp: number): number { let z = cp; while (/\p{Nd}/u.test(String.fromCodePoint(z - 1))) z--; return z; }
+
+/** True when text carries a link, domain, handle, email or phone number. */
 export function leaksSource(text: string): boolean {
-  return SOURCE_LEAK.test(text.normalize('NFKC').replace(/[‐-―−]/g, '-'));
+  return SOURCE_LEAK.test(fold(text));
 }
 
-const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f{}<>]/g, ' ').replace(/\s+/g, ' ').trim();
+const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f{}<>\u00ad\u200b-\u200f\u2028-\u202f\u2060-\u2064\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
 
 function fmtNumber(n: number, digits = 0): string {
   const r = digits ? Math.round(n * 10 ** digits) / 10 ** digits : Math.round(n);
@@ -84,19 +98,25 @@ export function time12h(value: unknown, tz: string): string | null {
  * means the name carries no unit and any format is allowed.
  */
 export function formatsFor(field: string): SlotFormat[] | null {
-  const leaf = leafOf(field);
-  if (/(^|_)(kcal|calories)$/.test(leaf)) return ['kcal', 'int', 'number'];
+  const full = leafOf(field);
+  // "proteinMin", "hr_max": a lower or upper bound, not minutes. The unit, if any, is in the rest of the name.
+  const bound = /(protein|carbs?|fat|fiber|kcal|calories|weight|load|target|range|reps?|sets?|hr|bpm|g|kg|lb|lbs)_(min|max)$/.test(full);
+  // "calories_today", "protein_g_remaining": the qualifier comes after the unit.
+  const leaf = full.replace(/_(min|max)$/, (m) => (bound ? '' : m)).replace(/_(today|so_far|total|avg|average|target|remaining|left|goal|eaten|logged)$/, '');
+  if (/(^|_)(kcal|calories|tdee)$/.test(leaf)) return ['kcal', 'int', 'number'];
   if (/(^|_)mg$/.test(leaf)) return ['mg', 'int', 'number'];
-  if (/(^|_)g$/.test(leaf)) return ['grams', 'int', 'number'];
+  if (/(^|_)(g|grams|protein|carbs|carbohydrates|fat|fiber|fibre|sugar)$/.test(leaf)) return ['grams', 'int', 'number'];
   // The weight format converts from kilograms, so a value already in pounds may only be printed as it is.
   if (/(^|_)kg$/.test(leaf)) return ['weight', 'number'];
   if (/(^|_)(lb|lbs)$/.test(leaf)) return ['number', 'int'];
+  if (bound) return null;
   if (/(_min|_min_ago|(^|_)minutes|minutes_ago|duration_min)$/.test(leaf)) return ['duration_min', 'int', 'number'];
-  if (/(_hours|_hrs)$/.test(leaf)) return ['hours', 'number'];
+  if (/(^|_)(hours|hrs)$/.test(leaf)) return ['hours', 'number'];
   if (/(days_ago|_days|^days)$/.test(leaf)) return ['days', 'int', 'number'];
-  if (/(days_per_week|_last_7|_last_14d|_count|_today|(^|_)meals|(^|_)hour|(^|_)steps)$/.test(leaf) || /^sessions_/.test(leaf)) return ['int', 'number'];
+  if (/(^|_)weeks(_ago)?$/.test(leaf)) return ['int', 'number'];
+  if (/(days_per_week|_last_7|_last_14d|_count|(^|_)meals|(^|_)hour|(^|_)steps)$/.test(leaf) || /^sessions_/.test(leaf) || /_today$/.test(full)) return ['int', 'number'];
   if (/(_hr|_ms|_bpm)$/.test(leaf)) return ['int', 'number'];
-  if (/_at$/.test(leaf)) return ['time_local_12h', 'date_local'];
+  if (/(_at|(^|_)(date|due|opens|closes))$/.test(leaf)) return ['time_local_12h', 'date_local'];
   if (/(^|_)m$/.test(leaf) || /_meters$/.test(leaf)) return ['distance', 'int', 'number'];
   if (/(^|_)(km|mi|miles)$/.test(leaf)) return ['number', 'int'];
   if (/(price|cost)$/.test(leaf)) return ['money', 'number'];
@@ -105,16 +125,17 @@ export function formatsFor(field: string): SlotFormat[] | null {
   return null;
 }
 
-/** Formats that claim no physical unit. A field whose name carries no unit may use only these. */
-export const UNITLESS_FORMATS: SlotFormat[] = ['text', 'int', 'number', 'percent', 'money', 'time_local_12h', 'date_local'];
+/** Formats that claim nothing about what the number measures. A field whose name says nothing about its unit may use only these. */
+export const UNITLESS_FORMATS: SlotFormat[] = ['text', 'int', 'number'];
 
 function leafOf(field: string): string {
-  const raw = (field.split('.').pop() ?? '').replace(/\[\d+\]$/, '');
+  // The last named part: "weightsKg.0" and "weightsKg[0]" are both about weightsKg.
+  const raw = field.split('.').map((p) => p.replace(/\[\d+\]$/, '')).filter((p) => p && !/^\d+$/.test(p)).pop() ?? '';
   // The registry's read tools use camelCase (proteinG, weightKg, restingHr); the engine's own records use snake_case.
   return raw.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 }
 
-/** Pure: the exact unit a field's name states ("kg", "min", "m"), "count" for plain counts, or null when the name states none. */
+/** Pure: the exact unit a field's name states ("kg", "min", "m"), "count" for plain counts, "other" for text and times, or null when the name states none. */
 export function unitOf(field: string): string | null {
   const leaf = leafOf(field);
   const f = formatsFor(field);
@@ -122,38 +143,44 @@ export function unitOf(field: string): string | null {
   switch (f[0]) {
     case 'kcal': return 'kcal'; case 'mg': return 'mg'; case 'grams': return 'g'; case 'weight': return 'kg';
     case 'duration_min': return 'min'; case 'hours': return 'h'; case 'days': return 'day'; case 'distance': return 'm';
-    case 'money': case 'percent': case 'text': case 'time_local_12h': return 'other';
+    case 'money': return 'money'; case 'percent': return 'pct';
+    case 'text': case 'time_local_12h': return 'other';
   }
-  if (/(^|_)(lb|lbs)$/.test(leaf)) return 'lb';
-  if (/(^|_)km$/.test(leaf)) return 'km';
-  if (/(^|_)(mi|miles)$/.test(leaf)) return 'mi';
+  if (/(^|_)(lb|lbs)(_|$)/.test(leaf)) return 'lb';
+  if (/(^|_)km(_|$)/.test(leaf)) return 'km';
+  if (/(^|_)(mi|miles)(_|$)/.test(leaf)) return 'mi';
+  if (/(^|_)weeks(_|$)/.test(leaf)) return 'week';
   return 'count';
 }
 
 const UNIT_WORDS: [RegExp, string][] = [
   [/^(min|mins|minutes?)$/i, 'min'], [/^(h|hr|hrs|hours?)$/i, 'h'], [/^(days?)$/i, 'day'], [/^(s|secs?|seconds?)$/i, 'sec'], [/^(weeks?|wks?)$/i, 'week'], [/^(months?)$/i, 'month'], [/^(years?|yrs?)$/i, 'year'],
-  [/^(g|grams?)$/i, 'g'], [/^(mg)$/i, 'mg'], [/^(kcal|cal|cals|calories?)$/i, 'kcal'],
-  [/^(m|meters?|metres?)$/i, 'm'], [/^(km|kilometers?|kilometres?)$/i, 'km'], [/^(mi|miles?)$/i, 'mi'], [/^(ft|feet)$/i, 'ft'],
-  [/^(kg|kilos?|kilograms?)$/i, 'kg'], [/^(lbs?|pounds?)$/i, 'lb'],
+  [/^(g|grams?|grammes?)$/i, 'g'], [/^(mg|milligrams?|milligrammes?)$/i, 'mg'], [/^(kcals?|cals?|calories?)$/i, 'kcal'], [/^(kj|kilojoules?)$/i, 'kj'],
+  [/^(m|meters?|metres?)$/i, 'm'], [/^(km|kms|kilometers?|kilometres?)$/i, 'km'], [/^(mi|miles?)$/i, 'mi'], [/^(ft|feet|yards?|yds?)$/i, 'ft'],
+  [/^(kgs?|kilos?|kilograms?|kilogrammes?)$/i, 'kg'], [/^(lbs?|pounds?)$/i, 'lb'], [/^(oz|ounces?)$/i, 'oz'], [/^(k|thousand|percent|pct|dollars?|bucks?)$/i, 'scale'],
 ];
-const FILLER = '(?:whole|full|more|extra|total|solid|long|straight|entire|or so|odd)';
 
 /**
- * Pure: a slot printed as a plain number and followed by a unit word in the
- * template ("{{n}} min ago", "{{n}} (km)", "{{n}} whole weeks") must have
- * that word be the exact unit in the field's name. A field with no unit in
- * its name may not be given one in words. Returns the offending word, or null.
+ * Pure: a slot printed as a plain number and followed, within the same
+ * clause, by a unit word in the next two words ("{{n}} min ago", "{{n}} (km)",
+ * "{{n}} quick minutes", "{{n}}K") must have that word be the exact unit in
+ * the field's name. A field with no unit in its name may not be given one in
+ * words. Returns the offending word, or null.
  */
 export function unitWordProblem(template: string, name: string, field: string, format: SlotFormat): string | null {
   if (format !== 'int' && format !== 'number') return null;
   const unit = unitOf(field);
   if (unit === 'other') return null;
-  for (const m of template.matchAll(new RegExp(`\\{\\{\\s*${name}\\s*\\}\\}[^a-zA-Z{]*(?:${FILLER}[^a-zA-Z{]+)?([a-zA-Z]+)`, 'gi'))) {
-    const hit = UNIT_WORDS.find(([re]) => re.test(m[1]));
-    if (!hit || hit[1] === unit) continue;
-    // "{{planned_days_per_week}} days a week" counts days and says so in its name.
-    if (unit === 'count' && hit[1] === 'day' && /days/.test(leafOf(field))) continue;
-    return m[1];
+  const esc = name.replace(/[^a-zA-Z0-9_]/g, '');
+  // Up to two words after the slot; sentence punctuation ends the clause, brackets and spaces do not.
+  for (const m of fold(template).matchAll(new RegExp(`\\{\\{\\s*${esc}\\s*\\}\\}[^a-zA-Z{.!?;:,]*([a-zA-Z]+)(?:[^a-zA-Z{.!?;:,]+([a-zA-Z]+))?`, 'g'))) {
+    for (const w of [m[1], m[2]]) {
+      const hit = w && UNIT_WORDS.find(([re]) => re.test(w));
+      if (!hit || hit[1] === unit) continue;
+      // "{{planned_days_per_week}} days a week" counts days and says so in its name.
+      if (unit === 'count' && hit[1] === 'day' && /days/.test(leafOf(field))) continue;
+      return w!;
+    }
   }
   return null;
 }
@@ -166,7 +193,7 @@ export function formatValue(value: unknown, format: SlotFormat, ctx: RenderCtx):
     case 'text': {
       if (typeof value !== 'string') return null;
       const t = clean(value);
-      if (!t || t.length > 80 || leaksSource(t)) return null;
+      if (!t || t.length > 80 || leaksSource(value) || leaksSource(t) || INSTRUCTION.test(fold(value))) return null;
       return t;
     }
     case 'int': { const n = needNum(); return n == null ? null : fmtNumber(n); }
@@ -280,6 +307,8 @@ export function renderTemplate(t: Template, ledger: FactLedger, ctx: RenderCtx):
 
   const text = template.replace(PLACEHOLDER, (_m, name: string) => values[name]).replace(/\s+/g, ' ').trim();
   if (text.length > MAX_RENDERED_CHARS) return { ok: false, reason: 'rendered_too_long' };
+  // Checked again on the whole message: a template and a value can each be clean and still spell a domain or handle together.
+  if (LINKISH.test(fold(text))) return { ok: false, reason: 'source_leak' };
   return { ok: true, text, values };
 }
 

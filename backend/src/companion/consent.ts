@@ -84,8 +84,9 @@ export async function setCompanionConsent(userId: string, category: ConsentCateg
     purged = { ...first, events: first.events + second.events, jobs: first.jobs + second.jobs, calendarWindows: first.calendarWindows + second.calendarWindows, consumables: first.consumables + second.consumables, facts: first.facts + second.facts, runsBlanked: Math.max(first.runsBlanked, second.runsBlanked) };
   } else {
     if (!before) await prisma.userConsent.create({ data: { userId, category, granted: false } });
-    // Already off (a retry, a second device): sweep the raw rows and queued jobs again. Recorded runs were blanked before the switch was written.
-    purged = await purgeConsentCategory(userId, category, new Date(), null);
+    // Already off (a retry, a second device): sweep the raw rows and queued jobs again. Recorded runs were blanked before
+    // the switch was written; the minutes around that write are blanked again in case the sweep after it did not finish.
+    purged = await purgeConsentCategory(userId, category, new Date(), before ? new Date(before.updatedAt.getTime() - 10 * 60_000) : null, before ? new Date(before.updatedAt.getTime() + 60_000) : undefined);
   }
   return { consent: await readCompanionConsent(userId), purged };
 }
@@ -100,7 +101,7 @@ const parse = (s: string): any => { try { return JSON.parse(s) ?? {}; } catch { 
  * and message text of recorded runs. The decision and outcome of each run are
  * kept (they hold none of it).
  */
-async function purgeDerivedCopies(userId: string, types: string[], since: Date | null): Promise<{ jobs: number; runs: number }> {
+async function purgeDerivedCopies(userId: string, types: string[], since: Date | null, until?: Date): Promise<{ jobs: number; runs: number }> {
   let jobs = 0;
   // Running jobs too: their payload outlives the run (kept when done, re-queued on error).
   for (const j of await prisma.scheduledJob.findMany({ where: { userId, type: 'proactive_eval', status: { in: ['pending', 'running'] } }, select: { id: true, payloadJson: true, status: true } })) {
@@ -114,12 +115,12 @@ async function purgeDerivedCopies(userId: string, types: string[], since: Date |
   }
   await prisma.scheduledJob.updateMany({ where: { userId, type: 'proactive_eval', status: { notIn: ['pending', 'running'] } }, data: { payloadJson: '{}' } });
   if (!since) return { jobs, runs: 0 };
-  const runs = (await prisma.proactiveShadowRun.updateMany({ where: { userId, createdAt: { gte: since } }, data: { triggerJson: '{}', pictureText: '', pictureHash: '', snapshotJson: '{}', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null, pushText: null, reviewNote: null } })).count;
+  const runs = (await prisma.proactiveShadowRun.updateMany({ where: { userId, createdAt: { gte: since, ...(until ? { lte: until } : {}) } }, data: { triggerJson: '{}', pictureText: '', pictureHash: '', snapshotJson: '{}', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null, pushText: null, reviewNote: null } })).count;
   return { jobs, runs };
 }
 
 /** Delete the raw rows of a category, end the facts derived from it, and cancel jobs scheduled from it. */
-export async function purgeConsentCategory(userId: string, category: ConsentCategory, now = new Date(), grantedSince: Date | null = new Date(0)): Promise<PurgeResult> {
+export async function purgeConsentCategory(userId: string, category: ConsentCategory, now = new Date(), grantedSince: Date | null = new Date(0), until?: Date): Promise<PurgeResult> {
   const out: PurgeResult = { category, places: 0, calendarWindows: 0, events: 0, jobs: 0, consumables: 0, facts: 0, runsBlanked: 0 };
   if (category === 'location_geofence') {
     // Saved places stay (the user typed them in); what goes is the tracking: geofences off, last crossings and crossing events gone.
@@ -134,6 +135,6 @@ export async function purgeConsentCategory(userId: string, category: ConsentCate
   out.facts = (await prisma.agentMemoryFact.updateMany({ where: { userId, source: `consent:${category}`, validUntil: null }, data: { validUntil: now } })).count;
   out.jobs = await cancelJobs({ userId, consentCategory: category });
   const types = Object.entries(EVENT_CONSENT).filter(([, c]) => c === category).map(([t]) => t);
-  if (types.length) { const d = await purgeDerivedCopies(userId, types, grantedSince); out.jobs += d.jobs; out.runsBlanked = d.runs; }
+  if (types.length) { const d = await purgeDerivedCopies(userId, types, grantedSince, until); out.jobs += d.jobs; out.runsBlanked = d.runs; }
   return out;
 }
