@@ -50,7 +50,6 @@ jobs:
       run:
         working-directory: backend
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       # Inputs go through the environment, never straight into a script line.
       INPUT_SET: ${{ inputs.set }}
       INPUT_MODEL: ${{ inputs.model }}
@@ -75,6 +74,7 @@ jobs:
         id: key
         env:
           EVENT: ${{ github.event_name }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -88,6 +88,9 @@ jobs:
 
       - name: Dev set
         if: steps.key.outputs.present == 'true' && (github.event.schedule == '17 8 * * *' || inputs.set == 'dev')
+        # The key is given to the steps that call the model, not to dependency install.
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ -n "$INPUT_MODEL" ]; then
             npm run proactive:scenarios -- --set dev --model "$INPUT_MODEL" --json dev.json
@@ -97,6 +100,9 @@ jobs:
 
       - name: Held-out set
         if: steps.key.outputs.present == 'true' && (github.event.schedule == '47 8 * * 0' || inputs.set == 'heldout')
+        # The key is given to the steps that call the model, not to dependency install.
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ -n "$INPUT_MODEL" ]; then
             npm run proactive:scenarios -- --set heldout --model "$INPUT_MODEL" --json heldout.json

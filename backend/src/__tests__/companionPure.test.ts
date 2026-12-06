@@ -7,7 +7,7 @@ import { freshTriggers, mergeTriggers, STALE_AFTER_MIN } from '../companion/even
 import { degradeFor, prefilter, type PrefilterInput } from '../companion/prefilter.js';
 import { FactLedger, findRecord, readPath } from '../companion/ledger.js';
 import { formatValue, renderTemplate, time12h } from '../companion/slots.js';
-import { finalGate, type FinalGateInput } from '../companion/finalGate.js';
+import { finalGate, PUSH_LINE, type FinalGateInput } from '../companion/finalGate.js';
 import { isTerminal, parseProposal, proactiveToolDefs, tapeExecutor, TapeMiss, trustedReads, TRUSTED_READS } from '../companion/tools.js';
 import { calibrate, estimateRunout, parseSupplyExtraction, supplyDays, SUPPLY_HINT, wakeTimeFor } from '../companion/clocked.js';
 import { cleanWindows, signalTimeOk } from '../companion/signals.js';
@@ -286,14 +286,14 @@ describe('final gate: code decides', () => {
     const lastNight = [ev({ topic: 'a', createdAt: '2026-12-05T01:00:00Z' }), ev({ topic: 'b', createdAt: '2026-12-05T01:10:00Z' }), ev({ topic: 'c', createdAt: '2026-12-05T01:20:00Z' })];
     expect(finalGate(input({ recent: lastNight })).allow).toBe(true);
   });
-  it('lock screen: health, food and number words never reach a push; the message still goes to chat', () => {
+  it('lock screen: the push is fixed text written by code, whatever the model put in push_line', () => {
     const base = { valid_for_min: 60 };
-    const ok = finalGate(input({ proposal: proposal({ ...base, push_line: 'Quick one before your evening gets going.' }) }));
-    expect(ok).toMatchObject({ allow: true, pushText: 'Quick one before your evening gets going.' });
-    for (const line of ['You are 88 g short on protein', 'About your knee pain', 'Your weight cut is behind', 'Dinner idea near you', 'Sleep was short last night']) {
+    for (const line of ['Quick one before your evening gets going.', 'You are 88 g short on protein', 'About your knee pain', 'Your physio slot is close', 'Creatine is nearly out', 'Leaving Iron Works soon', 'yes']) {
       const g = finalGate(input({ proposal: proposal({ ...base, push_line: line }) }));
-      expect(g).toMatchObject({ allow: true, pushText: null, pushReason: 'copy failed the lock-screen rule' });
+      expect(g).toMatchObject({ allow: true, pushText: PUSH_LINE, pushReason: 'time-sensitive' });
     }
+    expect(PUSH_LINE).not.toMatch(/\d/);
+    expect(finalGate(input({ proposal: proposal(base) }))).toMatchObject({ allow: true, pushText: null });
     expect(finalGate(input({ hasPushToken: false, proposal: proposal({ ...base, push_line: 'Quick one before tonight.' }) }))).toMatchObject({ allow: true, pushText: null });
     expect(finalGate(input({ proposal: proposal({ valid_for_min: 600, push_line: 'Quick one before tonight.' }) }))).toMatchObject({ allow: true, pushText: null, pushReason: 'not time-sensitive' });
   });
@@ -447,5 +447,12 @@ describe('rollout guard, picture, consent, cost', () => {
     expect(() => assertIsolatedDatabase('file:/home/ubuntu/fitness_ai_repo/backend/prisma/dev.db')).toThrow();
     expect(() => assertIsolatedDatabase('postgres://x')).toThrow();
     expect(() => assertIsolatedDatabase(undefined)).toThrow();
+  });
+});
+
+describe('text quoted from a listing', () => {
+  it('cannot carry a link, a domain, a handle or a phone number into a message', () => {
+    for (const ok of ['Protein Kitchen', 'St. Lawrence Market', 'No.1 Sushi', "Joe's Gym 24", 'Creatine']) expect(formatValue(ok, 'text', { unit: 'imperial', tz: 'UTC' }), ok).toBe(ok);
+    for (const bad of ['Visit cheap-pills.xyz', 'Best Gym call 416 555 0199', 'Follow @dealz', 'www.example.dev', 'http://x.y', 'Deals at shop.store today']) expect(formatValue(bad, 'text', { unit: 'imperial', tz: 'UTC' }), bad).toBeNull();
   });
 });

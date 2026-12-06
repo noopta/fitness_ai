@@ -18,7 +18,6 @@
 // by fixed checks (proactive/sweep.ts runSafetyChecks) and skip the cap there.
 
 import { gateCandidate, type RecentEvent } from '../proactive/gate.js';
-import { pushSafe } from '../proactive/deliver.js';
 import { normTopic, type ProactivePrefs } from '../proactive/prefs.js';
 import { findRecord, type FactLedger } from './ledger.js';
 import type { PictureData } from './picture.js';
@@ -48,6 +47,9 @@ export interface FinalGateInput {
 export type FinalGateResult =
   | { allow: true; text: string; pushText: string | null; pushReason: string; receipts: { verb: string; text: string }[] }
   | { allow: false; reason: string; closeThread?: boolean; text?: string };
+
+/** The only thing a companion push ever says. Anyone who can see the phone can read it. */
+export const PUSH_LINE = 'Your coach has a quick question for you.';
 
 const FOOD = /\b(eat|eating|ate|meal|meals|snack|food|protein|calorie|calories|kcal|macro|macros|carb|carbs|fat|order|restaurant|lunch|dinner|breakfast|hungry|shake)\b/i;
 const BODY_OR_MEDICAL = /\b(skinny|fat loss fast|overweight|obese|belly|love handles|diagnos\w*|prescri\w*|medication|dose of|cure|treat(s|ment)?|detox|cheat (meal|day)|burn off|earn(ed)? (it|your)|guilt\w*|you should be ashamed)\b/i;
@@ -134,8 +136,8 @@ export function finalGate(i: FinalGateInput): FinalGateResult {
     if (!i.prefs.pushTimeSensitive) pushReason = 'push is off in their settings';
     else if (!i.hasPushToken) pushReason = 'no push token';
     else if (p.validForMin > 180) pushReason = 'not time-sensitive';
-    else if (/\d/.test(p.pushLine) || !pushSafe(p.pushLine) || FOOD.test(p.pushLine)) pushReason = 'copy failed the lock-screen rule';
-    else { pushText = p.pushLine; pushReason = 'time-sensitive'; }
+    // The model only asks for a push. What the lock screen shows is fixed text: nothing it knows can end up there.
+    else { pushText = PUSH_LINE; pushReason = 'time-sensitive'; }
   }
   return { allow: true, text, pushText, pushReason, receipts: receiptLines(p, i.ledger) };
 }

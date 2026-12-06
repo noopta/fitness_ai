@@ -29,6 +29,7 @@ import { liveSink, shadowSink, type DeliverySink } from './delivery.js';
 import { monthCostMicroUsd, pruneShadowRuns, recordRun, wakesToday } from './shadow.js';
 import { localClock, localDate, localLabel, resolveTz, systemClock, type Clock } from './time.js';
 import type { PlacesProvider } from './places/provider.js';
+import { EVENT_CONSENT, readCompanionConsent } from './consent.js';
 
 export interface EngineDeps {
   client?: Pick<Anthropic, 'messages'>;
@@ -111,6 +112,12 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   let mode: EngineMode = engineModeFor(u);
   if (mode === 'off') return { outcome: 'dropped', reason: 'engine_off' };
   if (mode === 'live' && (await engineHold())) mode = 'shadow';
+  // A switch turned off after the event was queued: the event is not used.
+  if (triggers.some((t) => EVENT_CONSENT[t.type])) {
+    const c = await readCompanionConsent(userId);
+    triggers = triggers.filter((t) => !EVENT_CONSENT[t.type] || c[EVENT_CONSENT[t.type]]);
+    if (!triggers.length) return { outcome: 'dropped', reason: 'consent_off' };
+  }
 
   const cfg = engineConfig();
   const now = clock.now();

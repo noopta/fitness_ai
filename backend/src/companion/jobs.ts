@@ -101,6 +101,11 @@ export async function claimDueJobs(now: Date, limit: number, types?: string[]): 
   const claimed: JobRow[] = [];
   for (const j of due) {
     if (claimed.length >= limit) break;
+    // Its lock lapsed MAX_ATTEMPTS times: the handler never returns. Stop retrying it.
+    if (j.status === 'running' && j.attempts >= MAX_ATTEMPTS) {
+      await prisma.scheduledJob.updateMany({ where: { id: j.id, status: 'running', lockedUntil: { lt: now } }, data: { status: 'failed', lastError: 'abandoned: the run never finished' } });
+      continue;
+    }
     const r = await prisma.scheduledJob.updateMany({
       where: { id: j.id, status: j.status, ...(j.status === 'running' ? { lockedUntil: { lt: now } } : {}) },
       data: { status: 'running', lockedUntil: new Date(now.getTime() + LOCK_MS), attempts: { increment: 1 } },

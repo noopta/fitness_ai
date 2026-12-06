@@ -38,7 +38,7 @@ export async function recordRun(i: RecordInput): Promise<string> {
     userId: i.userId, mode: i.mode,
     triggerJson: clip(JSON.stringify({ triggers: i.triggers, localTime: i.localTime ?? null }), 8000),
     pictureText: clip(i.pictureText, 12_000), pictureHash: i.pictureHash,
-    snapshotJson: i.snapshot ? JSON.stringify(i.snapshot).slice(0, 60_000) : '{}',
+    snapshotJson: ((s) => (s.length <= 60_000 ? s : '{}'))(i.snapshot ? JSON.stringify(i.snapshot) : '{}'),
     toolTapeJson: run ? clip(JSON.stringify(run.ledger.tape().filter((t) => t.receiptId !== 'p0')), 120_000) : '[]',
     modelOutputJson: run ? clip(JSON.stringify({ silent: run.silent ?? null, proposal: run.proposalInput ?? null, toolsUsed: run.toolsUsed, iterations: run.iterations, error: run.error ?? null }), 16_000) : '{}',
     decision, gateDecision: i.gateDecision, gateReason: i.gateReason ?? null,

@@ -41,7 +41,8 @@ const PLACEHOLDER = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g;
 
 /** Claims no tool can back today (stock, guarantees) and anything that names a source site. */
 const BANNED_CLAIMS = /\b(in stock|guaranteed?|on sale|discount(ed)?|cheapest|best price|doctor[- ]approved|clinically proven)\b/i;
-const SOURCE_LEAK = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|ca|org|net|io|co)\b)/i;
+// A name can be quoted from a third-party listing: no links, domains, handles or phone numbers ride along.
+const SOURCE_LEAK = /(https?:\/\/|www\.|\b[a-z0-9-]{2,}\.[a-z]{2,}\b|@|(?:\d[\s().-]*){7,})/i;
 
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f{}<>]/g, ' ').replace(/\s+/g, ' ').trim();
 

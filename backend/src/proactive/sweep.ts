@@ -14,7 +14,7 @@ import { postInitiatedTurn } from '../agent/initiated.js';
 import { proactiveAvailableFor, proactiveDryRun, uiV2AvailableFor } from '../services/featureFlags.js';
 import { todayForTz } from '../services/localDate.js';
 import { localClock, localDate, resolveTz } from '../companion/time.js';
-import { engineModeFor } from '../companion/flags.js';
+import { engineAnywhere, engineModeFor } from '../companion/flags.js';
 import { resolveTargets } from '../services/nutritionTargets.js';
 import { gateCandidate, MIN_MEAL_DAYS, MIN_SESSIONS, type GateInput } from './gate.js';
 import { getProactivePrefs } from './prefs.js';
@@ -184,10 +184,13 @@ export async function runProactiveHour(now = new Date(), opts: { complete?: Comp
   try { out.safety = await runSafetyChecks(now); } catch (err: any) { console.error('[proactive] safety sweep failed:', err?.message ?? err); }
 
   const users = await prisma.user.findMany({ where: { tier: { in: ['pro', 'enterprise'] } }, select: { id: true, email: true, timezone: true, prefsJson: true } });
+  // While live delivery is on hold, the engine sends nothing, so its live users get the morning read back.
+  let engineHeld = false;
+  if (engineAnywhere()) { try { engineHeld = !!(await (await import('../companion/engine.js')).engineHold()); } catch { /* treat as not held */ } }
   const dueUsers = users.filter((u) => {
     if (!proactiveAvailableFor(u.id, u.email) || !uiV2AvailableFor(u.id, u.email)) return false;
     // A user the companion engine delivers for gets no morning read from here: one voice, one set of caps.
-    if (engineModeFor(u) === 'live') return false;
+    if (!engineHeld && engineModeFor(u) === 'live') return false;
     const tz = resolveTz(u.timezone);
     if (localClock(tz, now).hour !== DELIVER_HOUR) return false;
     const today = todayForTz(tz, now);

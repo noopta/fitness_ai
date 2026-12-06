@@ -12,7 +12,7 @@ None of this has been run. Do it on a real iPhone and a real Android phone befor
 Steps 1 to 3 need only the current build.
 
 1. Send a companion message to the test account (log a meal with a large protein gap in the evening, or wait for the 17:00 boundary). The Ask card appears in chat within about 5 minutes.
-2. With the app in the background, the push arrives. Its text carries no number, no food, no health detail and no place name.
+2. With the app in the background, the push arrives. Its text is exactly "Your coach has a quick question for you."
 3. Tapping the push opens the chat at the card. Tapping the card's primary reply sends that reply and the coach answers in context.
 4. Answer "not now". No further message on that topic arrives that day.
 5. Mute the topic. Check `/api/admin/companion/runs` shows the outcome as muted.

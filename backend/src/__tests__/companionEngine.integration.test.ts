@@ -100,6 +100,7 @@ describe('events → one debounced wake-up', () => {
   it('arriving and leaving within a minute cancels the wake-up (a drive-by)', async () => {
     const u = await mkUser('shadow');
     const clock = time.fixedClock(NOON);
+    await consent.setCompanionConsent(u.id, 'location_geofence', true);
     await events.emitEvent({ userId: u.id, type: 'place_transition', payload: { placeId: 'gym', transition: 'entered' } }, clock);
     expect(await pendingEval(u.id)).toHaveLength(1);
     clock.advance(60_000);
@@ -324,6 +325,7 @@ describe('live delivery and the shared caps', () => {
   it('the morning read skips a user the engine delivers for, and still serves the others', async () => {
     const liveUser = await mkUser('live');
     const shadowUser = await mkUser('shadow');
+    await engine.clearEngineHold();
     const sweep = await import('../proactive/sweep.js');
     sweep.resetSweepForTests();
     // 7 am in Toronto. The reasoner is stubbed: the sweep's count says who it looked at.
@@ -343,6 +345,12 @@ describe('live delivery and the shared caps', () => {
     const all = await sweep.runProactiveHour(new Date('2026-12-05T12:00:00Z'), { complete: complete as any });
     process.env.COMPANION_LIVE_USERS = saved;
     expect(all.evaluated).toBe(pros.length);
+    // While live delivery is on hold the engine sends nothing, so its live users get the morning read back.
+    await engine.setEngineHold('test');
+    sweep.resetSweepForTests();
+    const held = await sweep.runProactiveHour(new Date('2026-12-05T12:00:00Z'), { complete: complete as any });
+    await engine.clearEngineHold();
+    expect(held.evaluated).toBe(pros.length);
   });
 
   it('lock screen: a health or food detail never goes to push; it stays in the chat card', async () => {
@@ -353,11 +361,12 @@ describe('live delivery and the shared caps', () => {
     engine.setEngineDepsForTests({ client: scriptedClient([nudge({ valid_for_min: 60, push_line: 'You are short on protein, eat now' })]).client, registry: [], sink });
     const r = await engine.evaluateWake(u.id, fresh(clock), clock);
     expect(r.outcome).toBe('sent');
-    expect(sink.sent[0].pushText).toBeNull();
+    // Whatever the model wrote, the lock screen gets the fixed line.
+    expect(sink.sent[0].pushText).toBe('Your coach has a quick question for you.');
     expect(sink.sent[0].text).toContain('180 g of protein');
     engine.setEngineDepsForTests({ client: scriptedClient([nudge({ topic: 'tonight', valid_for_min: 60, push_line: 'Quick one before your evening gets going.' })]).client, registry: [], sink });
     await engine.evaluateWake(u.id, fresh(clock), clock);
-    expect(sink.sent[1].pushText).toBe('Quick one before your evening gets going.');
+    expect(sink.sent[1].pushText).toBe('Your coach has a quick question for you.');
   });
 
   it('food suggestions off: the message is rejected and nothing is sent', async () => {
@@ -607,11 +616,77 @@ describe('signals and consent', () => {
     await signals.acceptPlaceSignal(u.id, { placeId: gym.id, transition: 'entered', occurredAt: clock.now().toISOString() }, clock);
     await jobs.enqueueJob({ userId: u.id, type: 'clocked_wakeup', runAt: new Date('2027-01-01T00:00:00Z'), consentCategory: 'location_geofence' });
     const r = await consent.setCompanionConsent(u.id, 'location_geofence', false);
-    expect(r.purged).toMatchObject({ places: 1, events: 1, jobs: 1 });
+    // Two jobs: the one tagged with the category, and the queued wake-up whose only trigger was the crossing.
+    expect(r.purged).toMatchObject({ places: 1, events: 1, jobs: 2 });
+    expect(await pendingEval(u.id)).toHaveLength(0);
     expect(await prisma.userPlace.findUnique({ where: { id: gym.id } })).toMatchObject({ geofenceEnabled: false, lastTransition: null, lastTransitionAt: null });
     expect(await prisma.domainEvent.count({ where: { userId: u.id, type: 'place_transition' } })).toBe(0);
     // The saved place itself stays: they typed it in, and place search still works from it.
     expect(await prisma.userPlace.count({ where: { userId: u.id } })).toBe(1);
+  });
+
+  it('turning location off also reaches the copies: queued triggers, finished job payloads and recorded runs', async () => {
+    const u = await mkUser('shadow');
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    await consent.setCompanionConsent(u.id, 'location_geofence', true);
+    const gym = await prisma.userPlace.create({ data: { userId: u.id, label: 'gym', name: 'Iron Works', lat: 43.55, lng: -80.25, geofenceEnabled: true } });
+    // A recorded run made from a crossing: its picture and triggers hold where they were.
+    engine.setEngineDepsForTests({ client: scriptedClient([silent()]).client, registry: [] });
+    const place = [trigger('place_transition', new Date(clock.now().getTime() - 60_000), { placeId: gym.id, placeLabel: 'gym', transition: 'entered' })];
+    const first = await engine.evaluateWake(u.id, place, clock);
+    const before = await prisma.proactiveShadowRun.findUnique({ where: { id: first.runId } });
+    expect(before.triggerJson).toContain('place_transition');
+    expect(before.pictureText.length).toBeGreaterThan(0);
+    // A queued wake-up holding a crossing and a meal log.
+    await signals.acceptPlaceSignal(u.id, { placeId: gym.id, transition: 'exited', occurredAt: clock.now().toISOString() }, clock);
+    await events.emitEvent({ userId: u.id, type: 'meal_logged', payload: { name: 'Lunch' } }, clock);
+    expect(JSON.parse((await pendingEval(u.id))[0].payloadJson).triggers.map((t: any) => t.type).sort()).toEqual(['meal_logged', 'place_transition']);
+
+    const r = await consent.setCompanionConsent(u.id, 'location_geofence', false);
+    expect(r.purged.runsBlanked).toBeGreaterThanOrEqual(1);
+    // The wake-up stays for the meal log, without the crossing.
+    const left = await pendingEval(u.id);
+    expect(left).toHaveLength(1);
+    expect(JSON.parse(left[0].payloadJson).triggers.map((t: any) => t.type)).toEqual(['meal_logged']);
+    // The recorded run keeps its decision and loses everything that could hold a place.
+    const after = await prisma.proactiveShadowRun.findUnique({ where: { id: first.runId } });
+    expect(after).toMatchObject({ triggerJson: '{}', pictureText: '', snapshotJson: '{}', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null, decision: before.decision, gateDecision: before.gateDecision });
+    expect(await prisma.scheduledJob.count({ where: { userId: u.id, type: 'proactive_eval', status: { notIn: ['pending', 'running'] }, payloadJson: { contains: 'place_transition' } } })).toBe(0);
+  });
+
+  it('an event whose switch is off is neither recorded nor used', async () => {
+    const u = await mkUser('shadow');
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    // Never recorded: location and calendar are off by default.
+    expect(await events.emitEvent({ userId: u.id, type: 'place_transition', payload: { placeLabel: 'gym', transition: 'entered' } }, clock)).toBeNull();
+    expect(await events.emitEvent({ userId: u.id, type: 'calendar_sync', payload: {} }, clock)).toBeNull();
+    expect(await prisma.domainEvent.count({ where: { userId: u.id } })).toBe(0);
+    expect(await pendingEval(u.id)).toHaveLength(0);
+    // Never used: a crossing that was queued before the switch went off is dropped when the wake-up runs, with no model call.
+    const model = scriptedClient([silent()]);
+    engine.setEngineDepsForTests({ client: model.client, registry: [] });
+    const stale = [trigger('place_transition', new Date(clock.now().getTime() - 60_000), { placeLabel: 'gym', transition: 'entered' })];
+    expect(await engine.evaluateWake(u.id, stale, clock)).toMatchObject({ outcome: 'dropped', reason: 'consent_off' });
+    expect(model.calls()).toBe(0);
+    // Wearable events follow the existing health switch.
+    expect(await events.emitEvent({ userId: u.id, type: 'wearable_sync', payload: { provider: 'apple' } }, clock)).not.toBeNull();
+    const off = await mkUser('shadow', { coachProfile: JSON.stringify({ nutritionTargets: { calories: 2600, proteinG: 180 }, consent: { health: false } }) });
+    expect(await events.emitEvent({ userId: off.id, type: 'workout_ended', payload: { provider: 'apple' } }, clock)).toBeNull();
+    expect(await prisma.domainEvent.count({ where: { userId: off.id } })).toBe(0);
+  });
+
+  it('a job whose run never finishes is given up on after the attempt limit', async () => {
+    const clock = time.fixedClock(NOON);
+    jobs.registerJobHandler('test_poison', async () => 'ok');
+    await jobs.enqueueJob({ type: 'test_poison', runAt: clock.now(), payload: {} });
+    for (let i = 0; i < jobs.MAX_ATTEMPTS; i++) {
+      expect(await jobs.claimDueJobs(clock.now(), 1, ['test_poison'])).toHaveLength(1); // claimed, then the process "dies"
+      clock.advance(jobs.LOCK_MS + 1000);
+    }
+    expect(await jobs.claimDueJobs(clock.now(), 1, ['test_poison'])).toHaveLength(0);
+    expect(await prisma.scheduledJob.findFirst({ where: { type: 'test_poison' } })).toMatchObject({ status: 'failed', lastError: 'abandoned: the run never finished' });
   });
 
   it('calendar: needs its switch, replaces the last sync, stores no titles, and revoking deletes it', async () => {

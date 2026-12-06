@@ -105,7 +105,7 @@ export const TERMINAL_TOOL_DEFS: Anthropic.Tool[] = [
       template: { type: 'string', description: 'The message, at most two sentences, ending in a question the user can answer with one tap.' },
       slots: SLOT_SCHEMA,
       primary_reply: { type: 'string', description: 'The one-tap yes, at most five words, no digits ("Yes, show me")' },
-      push_line: { type: 'string', description: 'Optional lock-screen line: why now, never what you noticed. No numbers, no health or food words. Omit unless the message is useless in an hour.' },
+      push_line: { type: 'string', description: 'Optional. Set it to "yes" to ask for a lock-screen notification as well; the notification text is fixed and you do not write it. Omit unless the message is useless in an hour.' },
       valid_for_min: { type: 'integer', description: 'How many minutes from now the message is still useful (5 to 720)' },
       why: { type: 'string', description: 'Need, window and action in one or two sentences, for the audit log' },
     }, ['topic', 'area', 'kind', 'basis', 'template', 'slots', 'primary_reply', 'valid_for_min', 'why']),

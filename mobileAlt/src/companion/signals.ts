@@ -187,6 +187,8 @@ export async function syncCalendar(force = false): Promise<'synced' | 'skipped' 
 export async function enableWorkoutBackgroundDelivery(): Promise<boolean> {
   if (Platform.OS !== 'ios') return false;
   try {
+    // Off unless the user turned the switch on.
+    if (!(await companionApi.state()).consent.wearables_background) return false;
     const { healthKit, syncAppleHealth } = require('../health/appleHealth');
     const HK = healthKit();
     if (!HK?.enableBackgroundDelivery || !HK?.subscribeToChanges) return false;

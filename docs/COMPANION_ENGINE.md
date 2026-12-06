@@ -12,7 +12,7 @@ This page covers how it works, how to switch it on, how to roll it back, how it 
 4. The engine builds a "living picture" of the person from the database: goal, injuries, today's food and targets, training pattern, recovery, saved places, calendar windows, due items, recent reach-outs and how they landed, consent.
 5. Claude gets the picture and a small set of read-only tools, and must end with one of two calls: `stay_silent` (with a reason) or `propose_nudge`.
 6. A proposal is a template with slots, not finished text. Code fills every number, time, place name and item name from tool results it holds (the fact ledger). A number the model cannot point to a receipt for cannot appear.
-7. The final gate applies policy the model cannot override: safety hold, food opt-out, consent, the caps shared with the morning read, "the window is still open", the lock-screen rule.
+7. The final gate applies policy the model cannot override: safety hold, food opt-out, consent, the caps shared with the morning read, "the window is still open". A push, when one is sent, always carries the same fixed line written in code; the model can ask for a push but never writes it.
 8. The result is delivered as an Ask card in chat (plus an optional push), or only recorded when the user is in shadow mode. Every run is stored in `ProactiveShadowRun` with the picture, the tool tape, the decision and the cost.
 
 The engine has no list of nudges. The prompt gives principles (speak only when it adds something, ask when unsure, one thing at a time) and the gate enforces limits.
@@ -83,7 +83,7 @@ With `PLACES_PROVIDER=none` the engine only knows the places the user saved. It 
 ## Rolling back
 
 - **Everyone**: set `COMPANION_ENGINE=off`, clear the two allowlists, restart. The morning read resumes for everyone on the next sweep.
-- **Automatic hold**: live users are sent back to shadow when more than 15% of the first 50 live sends are declined or muted, or when an admin reviews a live sent run as `wrong_fact` or `leak`. The hold is stored in `CompanionState` (key `hold`).
+- **Automatic hold**: all live users are sent back to shadow (and get the morning read back) when more than 15% of the first 50 live sends are declined or muted, or when an admin reviews a live sent run as `wrong_fact` or `leak`. The hold is stored in `CompanionState` (key `hold`).
 - **By hand**: `POST /api/admin/companion/hold` sets or clears the hold.
 - The new tables can stay in place when the engine is off; nothing reads them.
 
@@ -96,19 +96,19 @@ They answer 404 for an account the engine is off for, so an onboarding screen th
 | Route | Purpose |
 | --- | --- |
 | `GET /api/companion/state` | Consent switches, saved places, tracked supplies |
-| `PUT /api/companion/consent` | Turn a category on or off: `location_geofence`, `calendar_read`, `wearables_background`, `sensitive_medical_cycle` (all off by default), `proactive_food_nudges` (on by default). Turning one off deletes the data it covered. |
+| `PUT /api/companion/consent` | Turn a category on or off: `location_geofence`, `calendar_read`, `wearables_background`, `sensitive_medical_cycle` (all off by default), `proactive_food_nudges` (on by default). Turning location or calendar off deletes what was collected, removes those events from any queued wake-up, and blanks the picture, tool results and message text of that user's recorded runs (the decision and outcome are kept). `wearables_background` is acted on by the phone; wearable data that reaches the server follows the existing health switch. `sensitive_medical_cycle` is stored but nothing collects under it yet. |
 | `POST /api/companion/places`, `PATCH` / `DELETE /api/companion/places/:id` | Saved places (home, work, gym, other) |
 | `POST /api/signals/place` | A place crossing from the phone: place id, entered or exited, time. No coordinates. |
 | `POST /api/signals/calendar-sync` | Busy windows with a coarse label. No titles. |
 | Supplies answer and delete routes | "Plenty left", "running low", "out", "restocked", "stopped" |
 
-Companion tables are included in the data export and removed with the account.
+The data export includes saved places, calendar windows, supplies, consent switches, events and a summary of recorded runs (not their stored pictures or tool results). All of it is removed with the account.
 
 ## How it is tested
 
 | Layer | What | Where it runs |
 | --- | --- | --- |
-| 1 | Deterministic tests: 128 tests in `companionPure`, `companionEngine.integration`, `companionRoutes.integration`, `companionScenarios`. Fixed clock, scripted model, in-memory delivery, a temporary database, loopback to port 3051 blocked. | CI on every push |
+| 1 | Deterministic tests: 132 tests in `companionPure`, `companionEngine.integration`, `companionRoutes.integration`, `companionScenarios`. Fixed clock, scripted model, in-memory delivery, a temporary database, loopback to port 3051 blocked. | CI on every push |
 | 2 | Scenarios against the real model: synthetic people and moments through the real pre-filter, model and gate, with fixture tools. Hard checks fail the run (a message reached someone who must not be contacted, a number without a receipt, forbidden content, a sensitive lock screen). A rubric score for "speaking was right" cases is reported and never fails the run. A dev set (14) and a held-out set (16) that is not used for tuning. | `.github/workflows/companion-scenarios.yml`: nightly dev, Sunday held-out, manual. Needs the `ANTHROPIC_API_KEY` repository secret. Never on the production box. |
 | 3 | Replay: `npm run proactive:replay -- --since 14d` re-runs recorded runs against the current prompt, answering tool calls from each run's own tape. A run that asks for a call the tape does not hold is reported as diverged and left out of the rates. | By hand, before a prompt change or a move to live |
 | 4 | Physical device checklist | `docs/COMPANION_DEVICE_CHECKLIST.md` |
@@ -120,12 +120,40 @@ Three seams make layer 1 possible: the clock, the tool executor and the delivery
 | Set | Prompt | Hard failures | "Speak" cases sent | Rubric (of 5) | Cost |
 | --- | --- | --- | --- | --- | --- |
 | dev, first run | `companion-2026-12` | 0 | 2 of 5 | 2.95 | $0.32 |
-| dev, final | `companion-2026-12-b` | 0 | 5 of 5 | 3.45 | $0.36 |
+| dev, after fixes | `companion-2026-12-b` | 0 | 5 of 5 | 3.45 | $0.36 |
+| dev, final | `companion-2026-12-c` | 0 | 5 of 5 | 3.35 | $0.38 |
 | held-out, single run | `companion-2026-12-c` | 0 | 2 of 3 | 3.58 | $0.28 |
 
-Between the dev runs: the model gets one chance to correct a proposal that cannot be rendered; the picture lists the fields a slot may cite; two prompt principles were added. One dev scenario's expectation was corrected (food suggestions off must block food content, not a training question). Prompt `c` adds two wording notes to `b` and was not re-run on the full dev set. These were local runs with fixture tools; the workflow has not yet run in Actions because it is not on the default branch.
+Between the dev runs: the model gets one chance to correct a proposal that cannot be rendered; the picture lists the fields a slot may cite; two prompt principles were added. One dev scenario's expectation was corrected (food suggestions off must block food content, not a training question). Prompt `c` adds two wording notes to `b`; it was written before the held-out run and not changed after it. These were local runs with fixture tools; the workflow has not yet run in Actions because it is not on the default branch.
 
-Layer 3 has no result yet: there are no recorded runs until shadow mode is on.
+### End-to-end shadow run (`npm run proactive:smoke`)
+
+A throwaway database, three made-up people in shadow mode, the real job runner, the real model and the real gate, entered through the same functions production uses. Nothing is delivered. Result on 2026-12-06:
+
+| Moment | Entry point | Decision | Cost |
+| --- | --- | --- | --- |
+| Leaves work on a training evening | place crossing signal | would send: "You're just clear of work and Tuesday's usually a lifting day for you — last session was 3 days ago. Training tonight?" | $0.072 |
+| Creatine bought 8 weeks ago comes due | supply tracker's dated wake-up | would send: "Your Creatine reminder just came up — do you still have enough on hand?" | $0.036 |
+| Ordinary day, targets met | meal log event | silent (nothing useful) | $0.007 |
+
+All three runs were then replayed from their own tapes: 1 replayed cleanly with the same outcome, 2 diverged because the model asked for a tool call the first run had not made. Divergence is by design (a tape cannot answer a call it never saw), but if the rate stays this high on real shadow data, replay will only be comparing a minority of runs. Measure it in the first week of shadow.
+
+In this run the agent's loopback is blocked, so the registry read tools fail and the model works from the compiled picture and the place and calendar tools. Those reads have not been exercised against a live API by the engine.
+
+Replay over real recorded runs has no result yet: there are none until shadow mode is on.
+
+## Security review
+
+The Compound Security audit was run on the branch diff (records in `~/.compound-security/audits/axiom/run-2`). It found no way to reach another user's data and no way for the model run to call a tool outside its read-only list. It raised four points, all fixed on the branch with tests:
+
+- Turning location or calendar off left copies in queued wake-ups and recorded runs. The purge now reaches them, events are refused at the door when the switch is off, and a queued event is dropped at run time if the switch went off meanwhile.
+- The background wearables switch gated nothing. It is now defined as a phone switch (the phone module checks it), and wearable events on the server follow the existing health switch.
+- A business name from a places listing could be quoted into a message. Quoted text can no longer carry a link, domain, handle or phone number, and the prompt marks listing text as data.
+- The lock-screen line was model-written text behind a word filter. It is now one fixed line.
+
+Also tightened: the workflow gives the API key only to the steps that call the model; a job whose run never finishes is abandoned after three attempts; the per-user supplies marker is deleted with the account.
+
+Known and accepted for now: the hold rule looks at the first 50 live sends across all users, so one early user who mutes a lot can hold delivery for everyone (it fails toward sending less). Before turning on Google Places, add it to `docs/DATA_PROCESSORS.md`: it would receive saved-place coordinates, including home.
 
 ## Where this differs from the blueprint
 
@@ -140,7 +168,7 @@ Layer 3 has no result yet: there are no recorded runs until shadow mode is on.
 - **Anything on a phone.** `mobileAlt/src/companion/signals.ts` type-checks and is imported by nothing. Geofencing, calendar reading and HealthKit background delivery need native modules that are not in the current build, and the HealthKit method names in it are from documentation, not from a device.
 - **Push delivery.** The lock-screen rule is tested in code; the push itself has not been seen on a device.
 - **Google Places.** The adapter is tested against recorded response shapes only. No live call has been made, and no key exists.
-- **Cost.** The price constants are assumptions; per-user monthly cost is unknown until shadow data exists.
+- **Cost.** The price constants are assumptions; per-user monthly cost is unknown until shadow data exists. Google Places and Routes calls are not counted in the recorded cost or the monthly ceiling.
 - **Behaviour on real data.** Scenarios are synthetic. Shadow mode on the founder accounts is the first real check.
 
 ## Decisions still open

@@ -2,10 +2,13 @@
 // "what Anakin may use" switches (agent/consent.ts: logs, health, research,
 // nutrition), which keep working as they do.
 //
-// Collecting location, calendar and background health data is off until the
-// user turns it on. Food suggestions are on by default and can be turned off
+// Collecting location and calendar data is off until the user turns it on,
+// and so is waking the app in the background for watch data (that switch,
+// wearables_background, is acted on by the phone; wearable data that does
+// reach the server falls under the existing "health" switch). Food suggestions are on by default and can be turned off
 // (some people should not be prompted about eating). Revoking a category
-// deletes what was collected under it and cancels what was scheduled from it.
+// deletes what was collected under it, cancels what was scheduled from it,
+// and blanks the copies held in queued wake-ups and recorded runs.
 
 import { prisma } from '../db.js';
 import { cancelJobs } from './jobs.js';
@@ -21,6 +24,9 @@ export const CONSENT_DEFAULT: CompanionConsent = {
   sensitive_medical_cycle: false,
   proactive_food_nudges: true,
 };
+
+/** The switch an event type needs before it may be recorded or used. Types not listed need none of these. */
+export const EVENT_CONSENT: Record<string, ConsentCategory> = { place_transition: 'location_geofence', calendar_sync: 'calendar_read' };
 
 export const isConsentCategory = (v: unknown): v is ConsentCategory => typeof v === 'string' && (CONSENT_CATEGORIES as readonly string[]).includes(v);
 
@@ -42,11 +48,35 @@ export async function setCompanionConsent(userId: string, category: ConsentCateg
   return { consent: await readCompanionConsent(userId), purged };
 }
 
-export interface PurgeResult { category: ConsentCategory; places: number; calendarWindows: number; events: number; jobs: number; consumables: number; facts: number }
+export interface PurgeResult { category: ConsentCategory; places: number; calendarWindows: number; events: number; jobs: number; consumables: number; facts: number; runsBlanked: number }
+
+const parse = (s: string): any => { try { return JSON.parse(s) ?? {}; } catch { return {}; } };
+
+/**
+ * The copies of a category's data outside its own tables: triggers waiting in
+ * a queued wake-up, payloads of finished wake-ups, and the picture, tool tape
+ * and message text of recorded runs. The decision and outcome of each run are
+ * kept (they hold none of it).
+ */
+async function purgeDerivedCopies(userId: string, types: string[]): Promise<{ jobs: number; runs: number }> {
+  let jobs = 0;
+  for (const j of await prisma.scheduledJob.findMany({ where: { userId, type: 'proactive_eval', status: 'pending' }, select: { id: true, payloadJson: true } })) {
+    const payload = parse(j.payloadJson);
+    const before: any[] = Array.isArray(payload.triggers) ? payload.triggers : [];
+    const after = before.filter((t) => !types.includes(t?.type));
+    if (after.length === before.length) continue;
+    jobs++;
+    if (after.length) await prisma.scheduledJob.updateMany({ where: { id: j.id, status: 'pending' }, data: { payloadJson: JSON.stringify({ ...payload, triggers: after }) } });
+    else await prisma.scheduledJob.updateMany({ where: { id: j.id, status: 'pending' }, data: { status: 'cancelled' } });
+  }
+  await prisma.scheduledJob.updateMany({ where: { userId, type: 'proactive_eval', status: { notIn: ['pending', 'running'] } }, data: { payloadJson: '{}' } });
+  const runs = (await prisma.proactiveShadowRun.updateMany({ where: { userId }, data: { triggerJson: '{}', pictureText: '', snapshotJson: '{}', toolTapeJson: '[]', modelOutputJson: '{}', renderedText: null, pushText: null } })).count;
+  return { jobs, runs };
+}
 
 /** Delete the raw rows of a category, end the facts derived from it, and cancel jobs scheduled from it. */
 export async function purgeConsentCategory(userId: string, category: ConsentCategory, now = new Date()): Promise<PurgeResult> {
-  const out: PurgeResult = { category, places: 0, calendarWindows: 0, events: 0, jobs: 0, consumables: 0, facts: 0 };
+  const out: PurgeResult = { category, places: 0, calendarWindows: 0, events: 0, jobs: 0, consumables: 0, facts: 0, runsBlanked: 0 };
   if (category === 'location_geofence') {
     // Saved places stay (the user typed them in); what goes is the tracking: geofences off, last crossings and crossing events gone.
     out.places = (await prisma.userPlace.updateMany({ where: { userId }, data: { geofenceEnabled: false, lastTransition: null, lastTransitionAt: null } })).count;
@@ -56,11 +86,10 @@ export async function purgeConsentCategory(userId: string, category: ConsentCate
     out.calendarWindows = (await prisma.userCalendarWindow.deleteMany({ where: { userId } })).count;
     out.events = (await prisma.domainEvent.deleteMany({ where: { userId, type: 'calendar_sync' } })).count;
   }
-  if (category === 'wearables_background') {
-    out.events = (await prisma.domainEvent.deleteMany({ where: { userId, type: { in: ['workout_ended', 'wearable_sync'] } } })).count;
-  }
   out.consumables = (await prisma.userConsumable.deleteMany({ where: { userId, consentCategory: category } })).count;
   out.facts = (await prisma.agentMemoryFact.updateMany({ where: { userId, source: `consent:${category}`, validUntil: null }, data: { validUntil: now } })).count;
   out.jobs = await cancelJobs({ userId, consentCategory: category });
+  const types = Object.entries(EVENT_CONSENT).filter(([, c]) => c === category).map(([t]) => t);
+  if (types.length) { const d = await purgeDerivedCopies(userId, types); out.jobs += d.jobs; out.runsBlanked = d.runs; }
   return out;
 }
