@@ -178,21 +178,27 @@ export function unitWordProblem(template: string, name: string, field: string, f
   if (unit === 'other') return null;
   const esc = name.replace(/[^a-zA-Z0-9_]/g, '');
   const folded = fold(template);
-  // A symbol states a unit as surely as a word: "{{n}}%" and "${{n}}".
-  if (unit !== 'pct' && new RegExp(`\\{\\{\\s*${esc}\\s*\\}\\}\\s?%`).test(folded)) return '%';
-  if (unit !== 'money' && new RegExp(`[$\\u00a3\\u20ac]\\s?\\{\\{\\s*${esc}\\s*\\}\\}`).test(folded)) return '$';
+  // A symbol states a unit as surely as a word: "{{n}}%", "{{n}} per cent", "${{n}}", "{{n}}$".
+  const slot = `\\{\\{\\s*${esc}\\s*\\}\\}`;
+  if (unit !== 'pct' && new RegExp(`${slot}\\s*(%|per\\s?cent\\b)`, 'i').test(folded)) return '%';
+  if (unit !== 'money' && new RegExp(`[$\\u00a3\\u20ac\\u00a5]\\s?${slot}|${slot}\\s?[$\\u00a3\\u20ac\\u00a5]`).test(folded)) return '$';
   const leaf = leafOf(field);
+  const hitOf = (w: string | undefined) => (w ? UNIT_WORDS.find(([re]) => re.test(w)) : undefined);
+  const TIME = ['sec', 'min', 'h', 'day', 'night', 'week', 'month', 'year'];
   // Up to two words after the slot; sentence punctuation ends the clause, brackets and spaces do not.
-  for (const m of folded.matchAll(new RegExp(`\\{\\{\\s*${esc}\\s*\\}\\}[^a-zA-Z{.!?;:,]*([a-zA-Z]+)(?:[^a-zA-Z{.!?;:,]+([a-zA-Z]+))?`, 'g'))) {
-    // "{{n}} per week", "{{n}} this week", "{{n}} of 180 g": the word after a preposition belongs to something else.
-    const words = /^(per|a|an|this|each|every|in|of|the|last|next|to|and|or|from|at|by|for|on|so|out)$/i.test(m[1]) ? [m[1]] : [m[1], m[2]];
-    for (const w of words) {
-      const hit = w && UNIT_WORDS.find(([re]) => re.test(w));
-      if (!hit || hit[1] === unit) continue;
-      // A count of days or sessions may be followed by "days", and any count by a period ("4-day week").
-      if (unit === 'count' && hit[1] === 'day' && /days|streak|sessions|logged/.test(leaf)) continue;
-      if (unit === 'count' && ['week', 'month', 'year'].includes(hit[1]) && w === m[2]) continue;
-      return w!;
+  // An apostrophe is part of its word, so the "s" of "that's" is not read as seconds.
+  for (const m of folded.matchAll(new RegExp(`${slot}[^a-zA-Z'{.!?;:,]*([a-zA-Z']+)(?:[^a-zA-Z'{.!?;:,]+([a-zA-Z']+))?`, 'g'))) {
+    const first = hitOf(m[1]), second = hitOf(m[2]);
+    if (first && first[1] !== unit) {
+      // A count of days or sessions may be followed by "days".
+      if (!(unit === 'count' && first[1] === 'day' && /days|streak|sessions|logged/.test(leaf))) return m[1];
+    }
+    if (second && second[1] !== unit) {
+      // A rate over a period: "{{n}} per week", "{{n}} a day", "{{n}} this week". Not for a value that is itself a time ("{{min}} an hour").
+      if (/^(per|a|an|each|every|this)$/i.test(m[1]) && TIME.includes(second[1]) && !TIME.includes(unit ?? '')) continue;
+      // "a {{n}}-day week".
+      if (unit === 'count' && first?.[1] === 'day' && ['week', 'month', 'year'].includes(second[1])) continue;
+      return m[2];
     }
   }
   return null;

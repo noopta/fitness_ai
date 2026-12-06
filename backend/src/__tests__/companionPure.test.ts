@@ -570,6 +570,14 @@ describe('a field\'s unit decides how it may be printed', () => {
     expect(v('Resting heart rate is {{n}} per minute. Easy day?', 'recovery.resting_hr').ok).toBe(true);
     expect(v('You are at {{n}} percent of target. Push on?', 'pctOfTarget').ok).toBe(true);
     expect(v('You are at {{n}} of target. Push on?', 'pctOfTarget', 'percent').ok).toBe(true);
+    // A contraction after the number is not a unit.
+    for (const t3 of ["Resting heart rate is {{n}} - that's a bit higher than usual. Easy day?", "Resting heart rate is {{n}} (it's been a rough night). Lighter plan?"]) expect(v(t3, 'recovery.resting_hr'), t3).toMatchObject({ ok: true });
+    expect(v("You're at {{n}} - I'm impressed. Keep going today?", 'training.sessions_last_14d').ok).toBe(true);
+    // A small word between the number and a wrong unit does not hide it.
+    const l4 = ledgerWith({ place: { distance_m: 420, closes_in_min: 40 }, recovery: { sleep_hours: 7, hrv_ms: 60 }, item_protein_g: 40, training: { last_session: { days_ago: 3 }, sessions_last_14d: 6 }, steps: 9000 });
+    const w = (template: string, field: string) => renderTemplate({ template, slots: { n: { receiptId: 'p0', field, format: 'int' as any } } }, l4, ctx);
+    for (const [t4, f4] of [['It is {{n}} in km. Go?', 'place.distance_m'], ['You slept {{n}} in minutes. Nap?', 'recovery.sleep_hours'], ['That has {{n}} of kcal. Want it?', 'item_protein_g'], ['It closes in {{n}} an hour. Go now?', 'place.closes_in_min'], ['Last session was {{n}} a week ago. Train?', 'training.last_session.days_ago'], ['That is {{n}} straight weeks. More?', 'training.sessions_last_14d'], ['HRV held for {{n}} whole years. Nice?', 'recovery.hrv_ms'], ['You walked {{n}} % more. Again?', 'steps'], ['You walked {{n}} per cent more. Again?', 'steps'], ['That cost {{n}}$ today. Again?', 'steps']] as const) expect(w(t4, f4).ok, t4).toBe(false);
+    expect(w('That is {{n}} of protein per day. Enough?', 'item_protein_g').ok).toBe(true);
     // Names that only look like they carry a unit.
     expect(formatsFor('bodyFat')).toBeNull();
     expect(formatsFor('protein_per_kg')).toBeNull();
