@@ -29,7 +29,7 @@ import { liveSink, shadowSink, type DeliverySink } from './delivery.js';
 import { monthCostMicroUsd, pruneShadowRuns, recordRun, wakesToday } from './shadow.js';
 import { localClock, localDate, localLabel, resolveTz, systemClock, type Clock } from './time.js';
 import type { PlacesProvider } from './places/provider.js';
-import { consentedTriggers, readCompanionConsent } from './consent.js';
+import { consentedTriggers, consentStamp, readCompanionConsent } from './consent.js';
 import { readConsent } from '../agent/consent.js';
 
 export interface EngineDeps {
@@ -120,6 +120,7 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   if (mode === 'live' && (await engineHold())) mode = 'shadow';
   // A switch turned off after the event was queued: the event is not used.
   // Read before filtering: a switch that goes off between the two is then caught by the later comparison.
+  const stampAtStart = await consentStamp(userId);
   const consentAtStart = await readCompanionConsent(userId);
   const agentConsentAtStart = await readConsent(userId);
   const hadTriggers = triggers.length;
@@ -143,6 +144,11 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   if (pf.action === 'drop') {
     if (UNRECORDED.has(pf.reason)) return { outcome: 'dropped', reason: pf.reason };
     const runId = await recordRun({ userId, mode, triggers, pictureText: '', pictureHash: '', run: null, gateDecision: 'prefiltered', gateReason: pf.reason, localTime: localLabel(tz, now) });
+    // Written, then checked: the row holds the triggers, and a switch may have gone off since they were filtered.
+    if ((await consentStamp(userId)) !== stampAtStart || (await consentedTriggers(userId, triggers)).length !== triggers.length) {
+      await prisma.proactiveShadowRun.update({ where: { id: runId }, data: { triggerJson: '{}', gateReason: 'consent_off' } });
+      return { outcome: 'dropped', reason: 'consent_off', runId };
+    }
     return { outcome: 'prefiltered', reason: pf.reason, runId };
   }
 
@@ -168,6 +174,8 @@ async function evaluate(userId: string, triggers: Trigger[], clock: Clock, opts:
   // A switch turned off while the model was thinking: this run saw data it may no longer use. Nothing is recorded or sent.
   /** True when every switch this run relied on is still on: none of the user's switches went off (the engine's and the coach's), and every trigger is still allowed. */
   const consentHolds = async () => {
+    // Any flip of a companion switch since the start, including off and back on (which purged what this run read).
+    if ((await consentStamp(userId)) !== stampAtStart) return false;
     const [c, a] = await Promise.all([readCompanionConsent(userId), readConsent(userId)]);
     if ((Object.keys(consentAtStart) as (keyof typeof consentAtStart)[]).some((k) => consentAtStart[k] && !c[k])) return false;
     if ((Object.keys(agentConsentAtStart) as (keyof typeof agentConsentAtStart)[]).some((k) => agentConsentAtStart[k] && !a[k])) return false;

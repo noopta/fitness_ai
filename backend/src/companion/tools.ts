@@ -18,7 +18,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { prisma } from '../db.js';
 import { isUntrustedTool, UNTRUSTED_NOTICE } from '../agent/untrusted.js';
-import { SOURCE_LEAK } from './slots.js';
+import { leaksSource } from './slots.js';
 import type { AgentTool } from '../agent/types.js';
 import { findOptions, searchPlaces, travelBetween } from './options.js';
 import { placesProvider, type PlacesProvider } from './places/provider.js';
@@ -193,7 +193,7 @@ export function parseProposal(input: Record<string, unknown>): { ok: true; propo
   const topic = str(input.topic, 48).toLowerCase();
   if (topic.length < 3) return { ok: false, reason: 'bad_topic' };
   // Free text the user will see (the mute sheet, the answer button): no link, domain, handle or phone number.
-  if (SOURCE_LEAK.test(topic)) return { ok: false, reason: 'bad_topic' };
+  if (leaksSource(topic)) return { ok: false, reason: 'bad_topic' };
   if (!AREAS.includes(String(input.area))) return { ok: false, reason: 'bad_area' };
   if (!['checkin', 'followup', 'insight'].includes(String(input.kind))) return { ok: false, reason: 'bad_kind' };
   if (!['stated', 'inferred', 'estimated'].includes(String(input.basis))) return { ok: false, reason: 'bad_basis' };
@@ -208,7 +208,7 @@ export function parseProposal(input: Record<string, unknown>): { ok: true; propo
     slots[name] = { receiptId, field, format: format as SlotRef['format'], ...(str((s as any).record, 24) ? { recordId: str((s as any).record, 24) } : {}), ...(str((s as any).group, 24) ? { group: str((s as any).group, 24) } : {}) };
   }
   const primaryReply = str(input.primary_reply, 40);
-  if (!primaryReply || /\d/.test(primaryReply) || primaryReply.split(' ').length > 6 || SOURCE_LEAK.test(primaryReply)) return { ok: false, reason: 'bad_primary_reply' };
+  if (!primaryReply || /\d/.test(primaryReply) || primaryReply.split(' ').length > 6 || leaksSource(primaryReply)) return { ok: false, reason: 'bad_primary_reply' };
   const valid = Math.round(Number(input.valid_for_min));
   if (!Number.isFinite(valid) || valid < 5 || valid > 720) return { ok: false, reason: 'bad_valid_for_min' };
   const threadId = str(input.thread_id, 64) || null;

@@ -677,6 +677,52 @@ describe('signals and consent', () => {
     expect(await prisma.domainEvent.count({ where: { userId: off.id } })).toBe(0);
   });
 
+  it('a switch turned off and back on while the model is thinking still stops the run', async () => {
+    const u = await mkUser('live');
+    await seedHistory(u.id);
+    const clock = time.fixedClock(NOON);
+    await consent.setCompanionConsent(u.id, 'location_geofence', true);
+    const gym = await prisma.userPlace.create({ data: { userId: u.id, label: 'gym', lat: 43.55, lng: -80.25, geofenceEnabled: true } });
+    const sink = delivery.memorySink();
+    const model = scriptedClient([nudge({ topic: 'at the gym' })]);
+    const client = { messages: { create: async (a: any) => { await consent.setCompanionConsent(u.id, 'location_geofence', false); await new Promise((r) => setTimeout(r, 5)); await consent.setCompanionConsent(u.id, 'location_geofence', true); return (model.client as any).messages.create(a); } } };
+    engine.setEngineDepsForTests({ client: client as any, registry: [], sink });
+    const place = [trigger('place_transition', new Date(clock.now().getTime() - 60_000), { placeId: gym.id, placeLabel: 'gym', transition: 'entered' })];
+    const r = await engine.evaluateWake(u.id, place, clock);
+    expect(r).toMatchObject({ outcome: 'dropped', reason: 'consent_off' });
+    expect(sink.sent).toHaveLength(0);
+    expect(await prisma.proactiveShadowRun.findUnique({ where: { id: r.runId } })).toMatchObject({ gateReason: 'consent_off', pictureText: '', toolTapeJson: '[]', renderedText: null });
+  });
+
+  it('a purge that fails leaves the switch on, so the retry blanks the recorded runs', async () => {
+    const u = await mkUser('shadow');
+    await consent.setCompanionConsent(u.id, 'location_geofence', true);
+    await new Promise((r) => setTimeout(r, 5));
+    const run = await prisma.proactiveShadowRun.create({ data: { userId: u.id, mode: 'shadow', triggerJson: '{"triggers":[{"type":"place_transition"}]}', pictureText: 'at the gym', pictureHash: 'h', decision: 'stay_silent', gateDecision: 'silent', reviewNote: 'mentions the gym' } as any });
+    // Make the purge fail part-way: the database refuses to delete this user's crossing.
+    await prisma.domainEvent.create({ data: { userId: u.id, type: 'place_transition', payloadJson: '{}', occurredAt: new Date(), receivedAt: new Date() } });
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER purge_fails BEFORE DELETE ON DomainEvent BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+    try { await expect(consent.setCompanionConsent(u.id, 'location_geofence', false)).rejects.toThrow(); }
+    finally { await prisma.$executeRawUnsafe('DROP TRIGGER purge_fails'); }
+    expect((await consent.readCompanionConsent(u.id)).location_geofence).toBe(true);
+    const off = await consent.setCompanionConsent(u.id, 'location_geofence', false);
+    expect(off.consent.location_geofence).toBe(false);
+    expect(off.purged!.runsBlanked).toBeGreaterThanOrEqual(1);
+    expect(await prisma.proactiveShadowRun.findUnique({ where: { id: run.id } })).toMatchObject({ pictureText: '', triggerJson: '{}', reviewNote: null });
+  });
+
+  it('logged sessions and meals follow the coach switches for logs and nutrition', async () => {
+    const u = await mkUser('shadow');
+    const clock = time.fixedClock(NOON);
+    await prisma.user.update({ where: { id: u.id }, data: { coachProfile: JSON.stringify({ consent: { logs: false, nutrition: false } }) } });
+    const a = await (await import('../agent/consent.js')).readConsent(u.id);
+    if (a.logs || a.nutrition) throw new Error('test setup: the coach switches did not read as off');
+    expect(await events.emitEvent({ userId: u.id, type: 'workout_logged', payload: { title: 'Secret leg day' } }, clock)).toBeNull();
+    expect(await events.emitEvent({ userId: u.id, type: 'meal_logged', payload: { name: 'Lunch' } }, clock)).toBeNull();
+    expect(await prisma.domainEvent.count({ where: { userId: u.id } })).toBe(0);
+    expect(await consent.consentedTriggers(u.id, [{ type: 'workout_logged' }, { type: 'time_boundary' }])).toEqual([{ type: 'time_boundary' }]);
+  });
+
   it('a switch turned off while the model is thinking: the run is neither recorded nor sent', async () => {
     const u = await mkUser('live');
     await seedHistory(u.id);
