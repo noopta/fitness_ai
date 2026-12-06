@@ -79,6 +79,8 @@ export interface UserDataExport {
   nutrition: Record<string, unknown[]>;
   social: Record<string, unknown[]>;
   coaching: Record<string, unknown[]>;
+  /** Companion engine: saved places, calendar windows, supplies, consent switches, events and recorded runs. */
+  companion: Record<string, unknown[]>;
   /** Records a personal trainer's practice holds about this user as their client. */
   heldByTrainers: Record<string, unknown[]>;
 }
