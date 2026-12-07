@@ -76,6 +76,22 @@
           "supportsBackgroundPlayback": false,
           "supportsPictureInPicture": false
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Axiom notices when you arrive at or leave the places you save, such as your gym, so your coach can check in at the right moment, even when the app is closed. Only the saved place and the time are sent, never your coordinates.",
+          "locationAlwaysPermission": "Axiom notices when you arrive at or leave the places you save, such as your gym, so your coach can check in at the right moment, even when the app is closed. Only the saved place and the time are sent, never your coordinates.",
+          "locationWhenInUsePermission": "Axiom uses your location to save a place you choose, such as your gym, and to find food options near it.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Axiom reads when you are busy over the next two days so your coach does not write during a meeting. Titles, people and notes never leave your phone."
+        }
       ]
     ],
     "ios": {
@@ -95,6 +111,13 @@
           "tiktok",
           "snapchat",
           "whatsapp"
+        ],
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Axiom notices when you arrive at or leave the places you save, such as your gym, so your coach can check in at the right moment, even when the app is closed. Only the saved place and the time are sent, never your coordinates.",
+        "NSLocationWhenInUseUsageDescription": "Axiom uses your location to save a place you choose, such as your gym, and to find food options near it.",
+        "NSCalendarsFullAccessUsageDescription": "Axiom reads when you are busy over the next two days so your coach does not write during a meeting. Titles, people and notes never leave your phone.",
+        "NSCalendarsUsageDescription": "Axiom reads when you are busy over the next two days so your coach does not write during a meeting. Titles, people and notes never leave your phone.",
+        "UIBackgroundModes": [
+          "location"
         ]
       }
     },
@@ -120,7 +143,12 @@
           ]
         }
       ],
-      "permissions": [],
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "READ_CALENDAR"
+      ],
       "versionCode": 7,
       "queries": [
         {

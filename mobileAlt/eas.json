@@ -54,6 +54,15 @@
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
         "EXPO_PUBLIC_API_URL": "https://api.airthreads.ai/api"
       }
+    },
+    "companion": {
+      "distribution": "internal",
+      "channel": "companion-beta",
+      "autoIncrement": true,
+      "env": {
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+        "EXPO_PUBLIC_API_URL": "https://api.airthreads.ai/api"
+      }
     }
   },
   "submit": {

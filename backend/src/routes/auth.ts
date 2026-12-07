@@ -10,6 +10,7 @@ import { requireAuth, requireExportToken, EXPORT_TOKEN_TTL_SEC } from '../middle
 import { invalidateAuthCache } from '../middleware/authSessionCache.js';
 import { isAdminEmail } from '../middleware/requireAdmin.js';
 import { scheduleWelcomeEmail } from '../services/welcomeEmailService.js';
+import { engineModeFor } from '../companion/flags.js';
 import { onboardingHookAvailableFor, diagnosticFirstAvailableFor, liftConversationAvailableFor, directEntryPaywallEnabled, isOnboardingTestAccount, uiV2AvailableFor, personalTrainingAvailableFor, freestyleAvailableFor, logAdaptationAvailableFor, phaseInferenceAvailableFor, mealPhotoV2AvailableFor, webFoodSearchAvailableFor, wearablesAvailableFor, logReviewAvailableFor, awayDigestAvailableFor, swapV2AvailableFor, barcodePortionAvailableFor, proactiveAvailableFor } from '../services/featureFlags.js';
 import { resetOnboardingTestAccount } from '../services/onboardingTestReset.js';
 import { resizeAvatarBase64 } from '../services/avatarImage.js';
@@ -1112,6 +1113,8 @@ router.get('/auth/me', requireAuth, async (req, res) => {
         uiV2: uiV2AvailableFor(user.id, user.email),
         wearables: wearablesAvailableFor(user.id, user.email),
         proactive: proactiveAvailableFor(user.id, user.email),
+        // Companion engine (shadow or live for this account): the phone shows its switches and starts its signals.
+        companion: engineModeFor({ id: user.id, email: user.email, prefsJson: (user as any).prefsJson }) !== 'off',
         // Personal-training (human trainer) dashboard at /personal-training.
         personalTraining: personalTrainingAvailableFor(user.id, user.email),
         // Freestyle release kill switches (services/featureFlags.ts).

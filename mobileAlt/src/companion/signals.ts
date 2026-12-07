@@ -1,15 +1,18 @@
 // Phone-side signals for the companion engine: saved-place crossings, calendar
 // windows, and a background wake when a watch workout ends.
 //
-// NOT WIRED IN. Nothing imports this file yet, on purpose:
-//   - it needs native modules the current store build does not contain
-//     (expo-location, expo-task-manager, expo-calendar). Adding them to
-//     package.json needs a new native build and a runtime version bump; an
-//     over-the-air update that imported them would crash the installed app.
-//   - it has never run on a device. See docs/COMPANION_DEVICE_CHECKLIST.md
+// Wired in on the companion build branch: the app entry defines the geofence
+// task, the v2 layout starts the signals for accounts the engine is on for
+// (useCompanionSignals), and the Preferences page holds the switches
+// (CompanionRows).
+//   - It needs native modules (expo-location, expo-task-manager,
+//     expo-calendar) that binaries built before this branch do not contain.
+//     Each is loaded with require inside try/catch and everything checks for
+//     it first, so on an older binary this file does nothing. That is why
+//     the packages are listed as jsGuarded in native-deps.json and the
+//     runtime version did not have to change.
+//   - It has never run on a device. See docs/COMPANION_DEVICE_CHECKLIST.md
 //     for what has to be checked on real iOS and Android phones first.
-// Every native module is loaded with require inside try/catch, so this file
-// type-checks and is inert until the modules exist.
 //
 // What leaves the phone:
 //   - a crossing: the saved place's id, "entered" or "exited", and when.
@@ -34,12 +37,14 @@ export interface SavedPlace { id: string; label: string; name: string | null; la
 export interface CompanionState { consent: Record<string, boolean>; places: SavedPlace[] }
 interface QueuedSignal { placeId: string; transition: 'entered' | 'exited'; occurredAt: string; eventId: string }
 
-function load<T = any>(name: string): T | null {
-  try { return require(name) as T; } catch { return null; }
-}
-const Location = () => load('expo-location');
-const TaskManager = () => load('expo-task-manager');
-const Calendar = () => load('expo-calendar');
+// The package names are written out: Metro only bundles a require whose argument is a literal.
+// A binary without the native half throws on load (or exposes nothing), which reads as "not available".
+const Location = (): any => { try { const m = require('expo-location'); return typeof m?.startGeofencingAsync === 'function' ? m : null; } catch { return null; } };
+const TaskManager = (): any => { try { const m = require('expo-task-manager'); return typeof m?.defineTask === 'function' ? m : null; } catch { return null; } };
+const Calendar = (): any => { try { const m = require('expo-calendar'); return typeof m?.getEventsAsync === 'function' ? m : null; } catch { return null; } };
+
+/** The native modules, or null where this binary does not contain them. For screens that ask for permission. */
+export const nativeModules = { location: Location, taskManager: TaskManager, calendar: Calendar };
 
 /** True when this build contains what geofencing needs. */
 export function signalsAvailable(): boolean { return !!Location() && !!TaskManager(); }
@@ -91,9 +96,11 @@ export async function onGeofenceEvent(body: { data?: { eventType?: number; regio
 
 /** Register the background task. Must run at module scope of the app entry once this is wired in. */
 export function defineGeofenceTask(): void {
-  const TM = TaskManager();
-  if (!TM || TM.isTaskDefined?.(GEOFENCE_TASK)) return;
-  TM.defineTask(GEOFENCE_TASK, (body: any) => onGeofenceEvent(body));
+  try {
+    const TM = TaskManager();
+    if (!TM || TM.isTaskDefined?.(GEOFENCE_TASK)) return;
+    TM.defineTask(GEOFENCE_TASK, (body: any) => onGeofenceEvent(body));
+  } catch { /* an older binary: no task manager */ }
 }
 
 /** Pure: the regions to watch for these places. */
@@ -110,11 +117,11 @@ export function regionsFor(places: SavedPlace[]): { identifier: string; latitude
  * monitoring stops quietly and the server is told the switch is off; the
  * engine carries on with saved places and habits, and nobody is nagged.
  */
-export async function syncGeofences(): Promise<'watching' | 'off' | 'no_permission' | 'unavailable'> {
+export async function syncGeofences(known?: CompanionState): Promise<'watching' | 'off' | 'no_permission' | 'unavailable'> {
   const L = Location();
   if (!L || !TaskManager()) return 'unavailable';
   let state: CompanionState;
-  try { state = await companionApi.state(); } catch { return 'unavailable'; }
+  try { state = known ?? (await companionApi.state()); } catch { return 'unavailable'; }
   const stop = async () => { try { if (await L.hasStartedGeofencingAsync(GEOFENCE_TASK)) await L.stopGeofencingAsync(GEOFENCE_TASK); } catch { /* nothing to stop */ } };
   const regions = regionsFor(state.places);
   if (!state.consent.location_geofence || !regions.length) { await stop(); return 'off'; }
@@ -158,13 +165,13 @@ export function windowsFrom(events: { title?: string | null; startDate: string |
 }
 
 /** Read the next two days from the device calendar and send the windows. At most once an hour unless forced. */
-export async function syncCalendar(force = false): Promise<'synced' | 'skipped' | 'off' | 'no_permission' | 'unavailable'> {
+export async function syncCalendar(force = false, known?: CompanionState): Promise<'synced' | 'skipped' | 'off' | 'no_permission' | 'unavailable'> {
   const C = Calendar();
   if (!C) return 'unavailable';
   const last = Number(await AsyncStorage.getItem(CAL_SYNC_KEY).catch(() => null)) || 0;
   if (!force && Date.now() - last < CAL_SYNC_EVERY_MS) return 'skipped';
   let state: CompanionState;
-  try { state = await companionApi.state(); } catch { return 'unavailable'; }
+  try { state = known ?? (await companionApi.state()); } catch { return 'unavailable'; }
   if (!state.consent.calendar_read) return 'off';
   const perm = await C.getCalendarPermissionsAsync().catch(() => null);
   if (!perm?.granted) { await companionApi.setConsent('calendar_read', false).catch(() => {}); return 'no_permission'; }
@@ -192,11 +199,11 @@ async function healthKitOff(): Promise<void> {
   await healthKit()?.disableAllBackgroundDelivery?.();
 }
 
-export async function enableWorkoutBackgroundDelivery(): Promise<boolean> {
+export async function enableWorkoutBackgroundDelivery(known?: CompanionState): Promise<boolean> {
   if (Platform.OS !== 'ios') return false;
   try {
     // Off unless the user turned the switch on; turning it off stops the background wake-ups.
-    if (!(await companionApi.state()).consent.wearables_background) {
+    if (!(known ?? (await companionApi.state())).consent.wearables_background) {
       try { await healthKitOff(); } catch { /* nothing was on */ }
       return false;
     }
@@ -215,8 +222,22 @@ export async function enableWorkoutBackgroundDelivery(): Promise<boolean> {
 /** Start everything the user has switched on, and keep it in step on each foreground. Returns an unsubscribe. */
 export function startCompanionSignals(): () => void {
   // Each foreground re-reads the switches, so one turned off in settings takes effect on the next open.
-  const run = () => { void flushSignals(); void syncGeofences().catch(() => {}); void syncCalendar().catch(() => {}); void enableWorkoutBackgroundDelivery(); };
-  run();
-  const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
+  // One read of the switches per foreground, shared by all three. If the server says no (the engine was turned off
+  // for this account), nothing else is tried until the next foreground.
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const state = await companionApi.state();
+      await flushSignals().catch(() => {});
+      await syncGeofences(state).catch(() => {});
+      await syncCalendar(false, state).catch(() => {});
+      await enableWorkoutBackgroundDelivery(state);
+    } catch { /* off for this account, or offline */ }
+    running = false;
+  };
+  void run();
+  const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void run(); });
   return () => sub.remove();
 }

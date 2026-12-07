@@ -67,7 +67,10 @@
     "react-native-youtube-iframe": "^2.4.1"
   },
   "jsGuarded": {
-    "@kingstinct/react-native-healthkit": "16.2.0"
+    "@kingstinct/react-native-healthkit": "16.2.0",
+    "expo-location": "~55.1.15",
+    "expo-task-manager": "~55.0.20",
+    "expo-calendar": "~55.0.19"
   },
-  "_note": "jsGuarded: JS that checks for the native module before use (appleHealth.ts asks the Nitro registry). HealthKit native ships in the next build; remove it from jsGuarded after that build and re-run --write."
+  "_note": "jsGuarded: JS that checks for the native module before use (appleHealth.ts asks the Nitro registry). HealthKit native ships in the next build; remove it from jsGuarded after that build and re-run --write. expo-location, expo-task-manager and expo-calendar: companion/signals.ts loads each inside try/catch and does nothing without it; their native halves ship in the companion build."
 }

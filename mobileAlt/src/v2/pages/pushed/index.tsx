@@ -32,6 +32,7 @@ import { nutritionApi, socialApi, paymentsApi, apiFetch } from '../../../lib/api
 import { useShellOptional } from '../../shell/ShellContext';
 import { exName } from '../../format';
 import { ProfilePage, NotificationsPage, PlanPage, ConsentRows } from './agentPages';
+import { CompanionRows } from '../../../companion/CompanionRows';
 import { SetTargetsPage, TargetsPage, NutritionProfilePage, LibraryPage, RecipeBuilderPage } from './nutrition';
 import { NutritionPlanPage, PlanSourcesPage } from './nutritionPlan';
 import { MessagesPage, ThreadPage } from '../feed/Messages';
@@ -495,6 +496,7 @@ function PrefsPage() {
       <Row name="Sign out" onPress={() => Alert.alert('Sign out?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void logout() }])} last />
       <Text style={[T.eyebrow, { marginTop: 32, marginBottom: 8 }]}>What Anakin can use</Text>
       <ConsentRows />
+      <CompanionRows />
     </PushedPage>
   );
 }
