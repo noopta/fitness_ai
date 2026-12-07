@@ -15,6 +15,7 @@ import { HomeVideoProvider } from '../../src/v2/home/HomeVideo';
 import { ErrorBoundary } from '../../src/components/ErrorBoundary';
 import { markV2Boot } from '../../src/v2/crashGuard';
 import { useAppleHealthAutoSync } from '../../src/health/useAppleHealthAutoSync';
+import { useCompanionSignals } from '../../src/companion/useCompanionSignals';
 import { MomentPresenter } from '../../src/v2/moments/MomentPrompt';
 import { KeyboardDoneBar } from '../../src/components/ui/KeyboardDoneBar';
 
@@ -23,6 +24,7 @@ export default function V2Layout() {
   // Crash-loop breaker: if this boot dies, the next launch takes the classic app.
   useEffect(() => markV2Boot(), []);
   useAppleHealthAutoSync();
+  useCompanionSignals();
   if (!ready) return <View style={{ flex: 1, backgroundColor: v2.color.darkGround }} />;
   return (
     <ErrorBoundary>

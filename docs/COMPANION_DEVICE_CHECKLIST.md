@@ -1,6 +1,6 @@
 # Companion engine: device checklist
 
-None of this has been run. Do it on a real iPhone and a real Android phone before any user outside the founder accounts is set to live. Record the date, build number and result next to each item.
+None of this has been run. The code is wired on the build branch (see "Building the phone module"); the checks need a native build on real phones. Do it on a real iPhone and a real Android phone before any user outside the founder accounts is set to live. Record the date, build number and result next to each item.
 
 ## Before starting
 
@@ -19,14 +19,19 @@ Steps 1 to 3 need only the current build.
 
 ## Building the phone module
 
-`mobileAlt/src/companion/signals.ts` is imported by nothing. To use it:
+The wiring is done on branch `build/companion-signals-2026-12` (not merged, never built, never run on a device):
 
-1. On a branch that is not `main`, add `expo-location`, `expo-task-manager` and `expo-calendar` to `mobileAlt/package.json` at the versions matching the Expo SDK in use.
-2. Add to `app.json`: iOS `NSLocationAlwaysAndWhenInUseUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSCalendarsFullAccessUsageDescription`, `UIBackgroundModes` with `location`; Android `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `READ_CALENDAR`. For HealthKit background delivery, the `com.apple.developer.healthkit.background-delivery` entitlement.
-3. Call `defineGeofenceTask()` at module scope in the app entry file, and `startCompanionSignals()` after sign-in.
-4. Bump the runtime version. An over-the-air update that imports these modules would crash the installed build.
-5. Build with EAS in the cloud (never on the EC2 box, never from `main`'s `mobileAlt`).
-6. Privacy policy and store listing text for background location and calendar access must be approved first. Apple reviews "Always" location closely.
+- `expo-location`, `expo-task-manager` and `expo-calendar` are in `mobileAlt/package.json` at their Expo SDK 55 versions, with the lockfile updated.
+- `app.json` has the location and calendar plugins and permission texts, the iOS `location` background mode, and the Android location and calendar permissions. The HealthKit background entitlement was already there.
+- `index.js` defines the geofence task at start-up. The v2 layout starts the signals (`useCompanionSignals`) only for accounts the engine is on for; the server says so in `features.companion` of `/auth/me`.
+- Preferences has a "When Anakin checks in" section (`CompanionRows`) with the four switches and "save where I am as gym, home or work". Each switch that needs a system permission explains why in an alert first. This is the plain version for testing; the redesigned onboarding can call the same helpers (`requestLocationAlways`, `requestCalendar`, `saveHere`).
+- The runtime version was not changed. The three packages are listed as `jsGuarded` in `native-deps.json`: the code loads each inside try/catch and does nothing on a binary without it, the same way HealthKit was shipped. So merging this branch sends harmless JavaScript to installed apps over the air, and the features appear only in a new build.
+
+Still to do, in order:
+
+1. Review the permission texts in `app.json` and the alert texts in `CompanionRows.tsx`. Privacy policy and store listing text for background location and calendar access must be approved first. Apple reviews "Always" location closely.
+2. Build with EAS in the cloud from a checkout that has `node_modules` (never on the EC2 box, never from `main`'s `mobileAlt`): `eas build --platform ios --profile production`, then Android. The signing profile needs no new entitlement for location or calendar.
+3. Install the build on a real iPhone and a real Android phone signed in to an account in `COMPANION_SHADOW_USERS` or `COMPANION_LIVE_USERS`, and run the sections below.
 
 ## Location
 
