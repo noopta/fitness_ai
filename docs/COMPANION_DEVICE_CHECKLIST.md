@@ -27,6 +27,8 @@ The wiring is done on branch `build/companion-signals-2026-12` (not merged, neve
 - Preferences has a "When Anakin checks in" section (`CompanionRows`) with the four switches and "save where I am as gym, home or work". Each switch that needs a system permission explains why in an alert first. This is the plain version for testing; the redesigned onboarding can call the same helpers (`requestLocationAlways`, `requestCalendar`, `saveHere`).
 - The runtime version was not changed. The three packages are listed as `jsGuarded` in `native-deps.json`: the code loads each inside try/catch and does nothing on a binary without it, the same way HealthKit was shipped. So merging this branch sends harmless JavaScript to installed apps over the air, and the features appear only in a new build.
 
+First build: iOS build 177 (4.1.0, internal distribution, EAS profile `companion`, update channel `companion-beta`, production API), built 2026-12-07 from this branch. It installs only on the device registered on the ad hoc profile (an iPhone 11). Nothing in the sections below has been run on it yet. No Android build exists.
+
 Still to do, in order:
 
 1. Review the permission texts in `app.json` and the alert texts in `CompanionRows.tsx`. Privacy policy and store listing text for background location and calendar access must be approved first. Apple reviews "Always" location closely.
