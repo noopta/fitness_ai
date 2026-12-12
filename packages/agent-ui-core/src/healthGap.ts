@@ -4,7 +4,7 @@
 export interface HealthReadReport { failed: string[]; empty: string[] }
 
 /** Words for the types that matter to the read. Workouts, VO2 and the rest stay quiet: plenty of people have none. */
-const NAMES: Record<string, string> = { sleep: 'sleep', restingHr: 'heart rate', hrv: 'heart rate' };
+const NAMES: Record<string, string> = { sleep: 'sleep', restingHr: 'heart rate', hrv: 'heart rate', hrvMs: 'heart rate' };
 
 export const HEALTH_CONSENT_VERSION = '2026-11';
 
@@ -29,5 +29,11 @@ export function healthGapNotice(raw: string | null | undefined): { title: string
   const list = (w: string[]) => w.join(' or ');
   if (failed.length) return { title: `Couldn’t read your ${list(failed)}`, sub: 'Something went wrong on my side. Tap to open Health, then try Sync now.' };
   if (empty.length) return { title: `No ${list(empty)} from Apple Health`, sub: 'Check Health → Sharing → Apps → Axiom. An iPhone alone gives steps; a watch adds sleep and heart rate.' };
+  // Heart rate arrives (so there's a watch) but no workouts: most often Workouts is off in Health's
+  // sharing settings, and then watch-recorded exercise never reaches Fuel's calories (user report, Dec 2026).
+  const hasWatch = !report.empty.includes('restingHr') || !(report.empty.includes('hrvMs') || report.empty.includes('hrv'));
+  if (hasWatch && report.empty.includes('workouts') && !report.failed.includes('workouts')) {
+    return { title: 'No workouts from Apple Health', sub: 'If you record workouts on your watch, turn on Workouts in Health → Sharing → Apps → Axiom so their calories count in Fuel.' };
+  }
   return null;
 }
