@@ -17,8 +17,18 @@ describe('healthGapNotice', () => {
     expect(healthGapNotice(null)).toBeNull();
     expect(healthGapNotice(raw([], []))).toBeNull();
   });
-  it('stays quiet about types plenty of people never have', () => {
-    expect(healthGapNotice(raw([], ['workouts', 'vo2']))).toBeNull();
+  it('stays quiet about types plenty of people never have, unless a watch is clearly there', () => {
+    // iPhone only (no heart signals): the heart-rate notice shows, never a workouts nag.
+    expect(healthGapNotice(raw([], ['workouts', 'vo2', 'restingHr', 'hrvMs']))?.title).toBe('No heart rate from Apple Health');
+    expect(healthGapNotice(raw([], ['vo2']))).toBeNull();
+  });
+  it('a watch wearer with no workouts is told how to let them count in Fuel', () => {
+    const n = healthGapNotice(raw([], ['respiratoryRate', 'vo2max', 'workouts']))!;
+    expect(n.title).toBe('No workouts from Apple Health');
+    expect(n.sub).toContain('Workouts in Health → Sharing → Apps → Axiom');
+  });
+  it('report keys from the app (hrvMs) map to heart rate', () => {
+    expect(healthGapNotice(raw([], ['restingHr', 'hrvMs']))?.title).toBe('No heart rate from Apple Health');
   });
   it('names one thing once, whichever heart signals are missing', () => {
     expect(healthGapNotice(raw([], ['restingHr', 'hrv']))?.title).toBe('No heart rate from Apple Health');

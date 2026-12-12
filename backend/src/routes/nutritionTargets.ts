@@ -2,6 +2,7 @@
 // POST /api/nutrition/day-targets/quick  — set them from four answers (N-08)
 // Own router so it loads without nutrition.ts's model clients.
 
+import { dayBurn } from '../services/wearables/dayBurn.js';
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -9,7 +10,7 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { cacheMarkStale } from '../services/cacheService.js';
 import { nutritionProfileCacheKey } from '../services/nutritionShared.js';
 import { resolveTargets, quickTargets, summarizeRange, setOwnTargets, type TargetEdit } from '../services/nutritionTargets.js';
-import { queryDateOrToday } from '../services/userTimezone.js';
+import { queryDateOrToday, requestTz } from '../services/userTimezone.js';
 import { applyCarbCycling, readCarbCycling, isTrainingDay } from '../services/carbCycling.js';
 
 const router = Router();
@@ -62,7 +63,8 @@ router.get('/nutrition/day-targets', requireAuth, async (req, res) => {
       prisma.workoutLog.findMany({ where: { userId, date: { gte: new Date(Date.parse(`${date}T12:00:00Z`) - 14 * 86_400_000).toISOString().slice(0, 10), lte: date } }, select: { date: true } }),
     ]);
     if (!u) return res.status(404).json({ error: 'User not found' });
-    const burnKcal = Math.round(logs.reduce((s, l) => s + (l.caloriesBurnedKcal ?? 0), 0));
+    // Logged workouts plus what Apple Health / Fitbit measured (services/wearables/dayBurn.ts).
+    const burn = await dayBurn(userId, date, await requestTz(req), logs);
     // Carb cycling: training-day vs rest-day carbs (services/carbCycling.ts).
     const base = resolveTargets(u);
     const targets = base ? applyCarbCycling(base, readCarbCycling(u.coachProfile), isTrainingDay(date, recent.map((r) => r.date))) : base;
@@ -73,7 +75,7 @@ router.get('/nutrition/day-targets', requireAuth, async (req, res) => {
     res.json({
       targets,
       // The workout's burn is its own line on today's target (N-07); the Account toggle turns it off.
-      burn: { kcal: burnKcal, label: logs.find((l) => (l.caloriesBurnedKcal ?? 0) > 0)?.title ?? null, addToTarget: u.subtractWorkoutBurnFromCalories !== false },
+      burn: { kcal: burn.kcal, label: burn.label, parts: burn.parts, source: burn.source, addToTarget: u.subtractWorkoutBurnFromCalories !== false },
     });
   } catch (err) {
     console.error('Day targets error:', err);
