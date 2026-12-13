@@ -15,7 +15,12 @@ import remarkGfm from 'remark-gfm';
 
 export const SITE_URL = 'https://axiomtraining.io';
 /** Static pages are plain HTML (no app bundle), so the store link is repeated here, not imported from lib/appLinks. */
-export const APP_STORE_URL = 'https://apps.apple.com/app/id6761032954';
+const STORE_BASE = 'https://apps.apple.com/app/id6761032954';
+/** Campaign-tagged (ct=web-geo) once VITE_APPSTORE_PT is set at build time; see lib/appLinks.ts. */
+const STORE_PT = (typeof process !== 'undefined' ? process.env?.VITE_APPSTORE_PT ?? '' : '').trim();
+export const APP_STORE_URL = STORE_PT ? `${STORE_BASE}?pt=${encodeURIComponent(STORE_PT)}&ct=web-geo&mt=8` : STORE_BASE;
+/** Apple's Smart App Banner: an "Open / Get" bar for iPhone Safari visitors. */
+export const SMART_BANNER = '<meta name="apple-itunes-app" content="app-id=6761032954" />';
 
 export interface PageMeta { title: string; description: string; slug: string; last_checked?: string }
 export interface Page { meta: PageMeta; body: string }
@@ -129,6 +134,18 @@ export const NAV: NavLink[] = [
   { href: '/pricing', label: 'Pricing' },
 ];
 
+/** Comparison pages, in every static page's footer (the app's footer has the same list). */
+export const COMPARE: NavLink[] = [
+  { href: '/vs/hevy', label: 'Axiom vs Hevy' },
+  { href: '/vs/strong', label: 'Axiom vs Strong' },
+  { href: '/vs/fitbod', label: 'Axiom vs Fitbod' },
+  { href: '/vs/myfitnesspal', label: 'Axiom vs MyFitnessPal' },
+  { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
+  { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },
+  { href: '/vs/boostcamp', label: 'Axiom vs Boostcamp' },
+  { href: '/ai-fitness-app-prices-2026', label: 'AI fitness app prices (2026)' },
+];
+
 /** The whole HTML document for one page. */
 export function renderPage(page: Page, site = SITE_URL): string {
   const { meta } = page;
@@ -145,6 +162,7 @@ export function renderPage(page: Page, site = SITE_URL): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${SMART_BANNER}
 <title>${esc(meta.title)}</title>
 <meta name="description" content="${esc(meta.description)}">
 <link rel="canonical" href="${esc(url)}">
@@ -165,7 +183,7 @@ export function renderPage(page: Page, site = SITE_URL): string {
 <main><div class="wrap">
 ${meta.last_checked ? `<p class="meta">Updated ${esc(meta.last_checked)}</p>\n` : ''}${renderBody(page.body)}
 </div></main>
-<footer class="site"><div class="wrap"><span>© Axiom</span><a href="/">Home</a>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></footer>
+<footer class="site"><div class="wrap"><span>© Axiom</span><a href="/">Home</a>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></div><div class="wrap">${COMPARE.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</div></footer>
 </body>
 </html>
 `;
@@ -203,7 +221,12 @@ export function renderShellPage(shell: string, page: Page, site = SITE_URL): str
     [/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${esc(url)}" />`],
     [/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${t}" />`],
     [/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${d}" />`],
-    [/<noscript>[\s\S]*?<\/noscript>/, `<noscript>\n<main style="font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main>\n</noscript>`],
+    // The page's text goes inside #root, in the HTML as served: crawlers and AI
+    // engines read it, and the app replaces it when it boots. The homepage's
+    // fallback text and FAQ JSON-LD don't describe this page, so they go.
+    [/<div id="root"><\/div>/, `<div id="root"><main style="font-family: Inter, system-ui, sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem;">\n${renderBody(page.body)}\n</main></div>`],
+    [/<noscript>[\s\S]*?<\/noscript>\s*/, ''],
+    [/<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: meta.title, description: meta.description, url, publisher: { '@type': 'Organization', name: 'Axiom', url: site } })}</script>`],
   ];
   let out = shell;
   for (const [re, to] of swaps) {

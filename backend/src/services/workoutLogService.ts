@@ -5,6 +5,7 @@
 // progression proposals and the post-workout proactive sweep.
 
 import { track } from './productEvents.js';
+import { emitEventLater } from '../companion/events.js';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { bounded } from '../validation/physiologicalBounds.js';
@@ -247,6 +248,9 @@ export async function createWorkoutLog(userId: string, input: WorkoutLogInput, s
   } catch (err: any) {
     console.error('[workouts] adaptation post-workout failed:', err?.message ?? err);
   }
+
+  // Companion engine: a session logged now is a moment (post-workout); backfilled history is not.
+  if (!backdated && !quiet) emitEventLater({ userId, type: 'workout_logged', payload: { workoutLogId: log.id, date, durationMin: duration ?? null, title: title || null } });
 
   // Proactive agent drop-in. Gated HERE, not only at delivery: the evaluation
   // is a paid agent turn, and it used to run on every log (audit HIGH-2).

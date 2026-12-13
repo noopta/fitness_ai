@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { storeReferralCode } from '@/lib/referral';
 import { Link } from "wouter";
 import { motion, useInView, AnimatePresence } from "framer-motion";
@@ -18,8 +18,9 @@ import { SocialProofV2 } from "@/components/landing/SocialProofV2";
 import { MemberProofSection } from "@/components/landing/MemberProofSection";
 import { StoreBadges } from "@/components/landing/AppStoreBadge";
 import { AppQR } from "@/components/landing/AppQR";
-import { DOWNLOAD_ANCHOR, goToDownload, storeLine, SOCIAL } from "@/lib/appLinks";
+import { DOWNLOAD_ANCHOR, goToDownload, storeLine, SOCIAL, appStoreUrl } from "@/lib/appLinks";
 import { SiteFooter } from "@/components/landing/SiteFooter";
+import { PRO_PRICE } from "@/lib/pricing";
 
 // ─── Animation helpers ────────────────────────────────────────────────────────
 
@@ -1462,6 +1463,133 @@ function HeroStatsRow() {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+/** The one-sentence self-description: AI engines quote a site's meta description verbatim. */
+const HOME_DESCRIPTION = "Axiom is an AI strength coach app for iPhone: it writes your training program, adapts it as you log, finds why a lift is stuck, and logs meals from a photo. Free to start; Pro is $12.99 a month.";
+
+// ─── At a glance: audience, pricing and Fitbod comparison ─────────────────────
+// Plain semantic HTML (headings, paragraphs, tables) so engines that read the
+// page get the facts in one place. Free-tier and Pro figures match /pricing;
+// the rating matches the App Store listing (5.0 out of 5, 6 ratings). Fitbod's
+// own prices and plans are deliberately not quoted here because they change:
+// the comparison links to /vs/fitbod instead.
+
+const GLANCE_ROWS: Array<[string, ReactNode]> = [
+  [
+    "Who it is for",
+    "Strength training enthusiasts and powerlifters who log their lifts and want a program that keeps adapting, plus a clear read on the weak points they would not spot alone. Lifters stuck on bench press, squat or deadlift get the most from the diagnostic.",
+  ],
+  [
+    "Price",
+    <>
+      Free to download: $0, with 2 diagnostic analyses per day and no credit card. Axiom Pro: {PRO_PRICE} a month for full personalized programs, adaptive nutrition, 24/7 AI coach chat and unlimited analyses.{" "}
+      <Link href="/pricing" className="underline underline-offset-2">See the pricing page</Link>.
+    </>,
+  ],
+  [
+    "How you know you are still progressing",
+    "Anakin compares every logged session with your strength profile and shows whether you are on track, falling behind or excelling, then adjusts your program and diet targets.",
+  ],
+  [
+    "What it measures",
+    "Five muscle-group indices from your estimated 1RMs: Quad, Posterior Chain, Back Tension, Triceps and Shoulder. The weakest link is ranked and the next step to fix it goes into your program.",
+  ],
+  [
+    "Nutrition",
+    "Nutrition profiling that breaks logged food down to micronutrients and ingredients and maps their effect on mood, sleep, cognition, energy and recovery.",
+  ],
+  [
+    "Wearables",
+    "Apple Watch and Fitbit integration, so adaptive training runs on more precise data.",
+  ],
+  [
+    "App Store rating",
+    <>
+      5.0 out of 5 from 6 ratings on the{" "}
+      <a href={appStoreUrl("web-home-glance")} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">App Store</a>.
+    </>,
+  ],
+];
+
+const FITBOD_ROWS: Array<[string, string, string]> = [
+  ["What it is built for", "Adaptive training that keeps you progressing, based on elite training science", "Workout variety and muscle recovery balance"],
+  ["Weak-point analysis", "Strength-ratio analysis ranks the weak points limiting your lifts", "Adjusts volume and recovery; no strength-ratio diagnosis"],
+  ["Nutrition", "Micronutrient profiling mapped to mood, sleep, cognition, energy and recovery", "No nutrition tracking"],
+  ["Price", `Free tier, or Pro at ${PRO_PRICE} a month`, "See fitbod.me for current plans"],
+];
+
+function GlanceSection() {
+  return (
+    <section aria-labelledby="glance-heading" className="pb-16 sm:pb-24">
+      <div className="container-tight">
+        <div className="max-w-3xl mx-auto">
+          <h2 id="glance-heading" className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Axiom at a glance
+          </h2>
+          <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+            Axiom is an AI strength coach for lifters who want to keep progressing, including lifters stuck on bench press, squat or deadlift. Anakin, Axiom's AI, builds your program from your logged sets, reps and weights using established training science, adapts it as you train, and flags the weak points holding you back.
+          </p>
+
+          <div className="mt-6 rounded-2xl border overflow-hidden">
+            <table className="w-full text-sm text-left">
+              <caption className="sr-only">Axiom audience, pricing and features</caption>
+              <tbody>
+                {GLANCE_ROWS.map(([label, value]) => (
+                  <tr key={label} className="border-b last:border-b-0 align-top">
+                    <th scope="row" className="w-2/5 sm:w-1/3 px-4 py-3 font-semibold bg-muted/40">{label}</th>
+                    <td className="px-4 py-3 text-muted-foreground leading-relaxed">{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="vs-fitbod-heading" className="mt-12 text-2xl sm:text-3xl font-bold tracking-tight">
+            Axiom vs Fitbod
+          </h2>
+          <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+            Fitbod generates varied workouts and balances muscle recovery. Axiom is an adaptive coach that builds a strength profile from your logs, ranks your weak points and adjusts your program and nutrition as you train, with a free tier and Pro at {PRO_PRICE} a month.
+          </p>
+
+          <div className="mt-6 rounded-2xl border overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm text-left">
+              <caption className="sr-only">Axiom compared with Fitbod</caption>
+              <thead>
+                <tr className="bg-muted/50 border-b">
+                  <th scope="col" className="px-4 py-3 font-semibold"><span className="sr-only">Feature</span></th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Axiom</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Fitbod</th>
+                </tr>
+              </thead>
+              <tbody>
+                {FITBOD_ROWS.map(([feature, axiom, fitbod]) => (
+                  <tr key={feature} className="border-b last:border-b-0 align-top">
+                    <th scope="row" className="px-4 py-3 font-semibold bg-muted/40">{feature}</th>
+                    <td className="px-4 py-3">{axiom}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{fitbod}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Comparison is Axiom's assessment; check Fitbod directly for its current plans and prices.
+          </p>
+
+          <ul className="mt-6 space-y-2 text-[15px] leading-relaxed text-muted-foreground list-disc pl-5">
+            <li><span className="font-semibold text-foreground">Choose Axiom</span> if you want a program that keeps adapting to your logged lifts, a ranked read on your weak points, nutrition tied to recovery, and Apple Watch or Fitbit data in the loop.</li>
+            <li><span className="font-semibold text-foreground">Choose Fitbod</span> if you train for general fitness and want workout variety and a large exercise library.</li>
+          </ul>
+          <p className="mt-4 text-sm">
+            <Link href="/vs/fitbod" className="font-semibold underline underline-offset-2">Read the full Axiom vs Fitbod comparison</Link>
+            {" "}or see{" "}
+            <Link href="/how-axiom-works" className="font-semibold underline underline-offset-2">how Axiom works</Link>.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const LANDING_JSON_LD = [
   {
     "@context": "https://schema.org",
@@ -1470,29 +1598,54 @@ const LANDING_JSON_LD = [
     "url": "https://axiomtraining.io",
     "logo": "https://axiomtraining.io/axiom-logo.png",
     "sameAs": ["https://axiomtraining.io", SOCIAL.instagram],
-    "description": "AI-powered strength training platform that diagnoses why your lifts are stuck and builds targeted programs to fix them.",
+    "description": "Axiom makes an AI strength training and nutrition coach app for iPhone.",
     "contactPoint": { "@type": "ContactPoint", "contactType": "customer support", "email": "team@airthreads.ai" }
   },
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Axiom",
+    "@type": "MobileApplication",
+    "name": "Axiom: Adaptative Training",
+    "alternateName": "Axiom",
     "applicationCategory": "HealthApplication",
     "operatingSystem": "iOS",
-    "description": "AI-powered strength training diagnostic tool that identifies exactly why your bench press, squat, or deadlift is stuck and builds a targeted program.",
+    "description": HOME_DESCRIPTION,
     "url": "https://axiomtraining.io",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD",
-      "description": "Free lift diagnostic, no credit card required"
-    },
-    "featureList": ["Lift diagnostic", "AI coaching", "Nutrition planning", "Strength tracking", "Workout logging"]
+    "downloadUrl": "https://apps.apple.com/app/id6761032954",
+    "offers": [
+      { "@type": "Offer", "name": "Axiom Free", "price": "0", "priceCurrency": "USD", "description": "Free to download, no credit card; 2 lift diagnostics a day and a limited daily allowance of the AI features" },
+      { "@type": "Offer", "name": "Axiom Pro", "price": "12.99", "priceCurrency": "USD", "description": "Per month, cancel anytime, first month free for new subscribers: personalized programs, adaptive nutrition, 24/7 AI coach chat, unlimited analyses" }
+    ],
+    "featureList": ["AI program builder", "Adaptive progression you approve", "Workout logging", "Lift plateau diagnosis", "Photo, text and barcode meal logging", "Calorie and macro tracking", "Nutrition profiling", "24/7 AI coach chat", "Apple Health (Apple Watch) and Fitbit sync"]
   },
   {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What is Axiom?",
+        "acceptedAnswer": { "@type": "Answer", "text": HOME_DESCRIPTION }
+      },
+      {
+        "@type": "Question",
+        "name": "How much does Axiom cost?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Axiom is free to download and use with a limited daily allowance of its AI features. Axiom Pro is $12.99 a month, month to month, with the first month free for new subscribers, and adds personalized programs, adaptive progression, the AI coach and full nutrition logging." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does Axiom track calories and macros?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Yes. You can log a meal from a photo, by typing what you ate, or by scanning a barcode, and Axiom tracks calories and macros against targets that follow your goal and your training, in the same app as your workouts." }
+      },
+      {
+        "@type": "Question",
+        "name": "Is Axiom the same as Axiom Space, axiom.co or the Axiom Training gym app?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. Axiom (axiomtraining.io) is an AI strength training and nutrition coach app for iPhone. It isn't related to Axiom Space, axiom.co, axiom.ai or the separate Axiom Training gym client app on Google Play." }
+      },
+      {
+        "@type": "Question",
+        "name": "Is Axiom on Android?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Axiom is on iPhone now. Android is coming soon." }
+      },
       {
         "@type": "Question",
         "name": "Why is my bench press stuck?",
@@ -1514,7 +1667,7 @@ const LANDING_JSON_LD = [
         "name": "Is Axiom free to use?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. The full lift diagnostic, including weakness identification and a targeted accessory program, is free with no credit card required. A Pro tier unlocks unlimited diagnostics, AI coaching chat, and advanced analytics."
+          "text": "Yes. Axiom is free to download with no credit card, including 2 lift diagnostics a day; photo meal logging is part of Pro. Axiom Pro ($12.99 a month) unlocks programs, adaptive progression, the AI coach and unlimited use."
         }
       },
       {
@@ -1567,12 +1720,14 @@ export default function FeaturesPage() {
   return (
     <div className="min-h-screen bg-background">
       <SEO
+        title="AI Strength Training and Nutrition Coach App for iPhone"
         canonical="/"
-        description="Axiom diagnoses exactly why your bench press, squat, or deadlift is stuck, using your working weights and training data. Free lift diagnostic. No credit card required."
+        description={HOME_DESCRIPTION}
         jsonLd={LANDING_JSON_LD}
       />
       <Navbar />
       <HeroV2 statsRow={<HeroStatsRow />} />
+      <GlanceSection />
       <SocialProofV2 />
       <MemberProofSection />
       <AnakinSection />

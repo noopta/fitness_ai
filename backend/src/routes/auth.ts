@@ -1618,6 +1618,8 @@ async function deleteUserAccount(userId: string, reason: 'user_request' | 'under
     // Blog mailing list is keyed by email, not a user FK.
     if (email) await tryDelete('blogSubscriber', () => t.blogSubscriber.deleteMany({ where: { email: email.trim().toLowerCase() } }));
 
+    await tryDelete('companionState', () => t.companionState.deleteMany({ where: { key: `supplies_through:${userId}` } }));
+
     // 6. Finally remove the user row itself
     await tx.user.delete({ where: { id: userId } });
   });

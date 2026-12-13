@@ -13,7 +13,7 @@ import { startProCheckout } from "@/lib/checkout";
 import { getStoredReferralCode } from "@/lib/referral";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { GetAppLink } from "@/components/landing/GetAppLink";
-import { APP_STORE_URL, trackStoreClick } from "@/lib/appLinks";
+import { appStoreUrl, trackStoreClick } from "@/lib/appLinks";
 import { PRO_PRICE, AUTO_RENEW_DISCLOSURE } from "@/lib/pricing";
 
 const FREE_LIMIT = 2;
@@ -308,7 +308,7 @@ export default function Pricing() {
               <Link href="/" className="hover:text-foreground">Home</Link>
               <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
               <Link href="/terms" className="hover:text-foreground">Terms</Link>
-              <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick("apple", "pricing")} className="hover:text-foreground">Get the app</a>
+              <a href={appStoreUrl("web-pricing")} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick("apple", "pricing")} className="hover:text-foreground">Get the app</a>
             </div>
           </div>
         </footer>

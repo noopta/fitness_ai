@@ -17,7 +17,7 @@ last_checked: 2026-11-29
 
 | App | Best for | Monthly | Yearly | Free option | Main limitation |
 |---|---|---|---|---|---|
-| **Axiom** | Adaptive training that changes with your logs; weak-point detection; nutrition in the same coach | $12.99 | No yearly plan | First month free | Monthly billing only; wearable sync not generally available yet |
+| **Axiom** | Adaptive training that changes with your logs; weak-point detection; nutrition in the same coach | $12.99 | No yearly plan | First month free | Monthly billing only; iPhone only (Android coming soon) |
 | **JEFIT** | Adaptive 12-week plans with automatic slow-progress handling | Not shown on site | $69.99 | Free account with full logging | AI Adaptive Plan requires Elite; monthly price not published |
 | **JuggernautAI** | Readiness-based programming for strength athletes | Not published on site | Not published on site | Free trial for eligible new users | Prices only appear after sign-up |
 | **Alpha Progression** | Affordable AI plans with set-by-set progression | $12.99 | $79.99 | Free version; 14-day trial of the annual plan | No weak-point detection: you choose which muscles to prioritise |

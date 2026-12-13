@@ -1,18 +1,18 @@
 ---
 title: "Axiom Pricing: Free and Pro Plans"
-description: "Axiom is free to start: 2 lift diagnostics a day on all 9 lifts. Pro is $12.99 a month for programs, adaptive nutrition, strength profiling and AI coaching."
+description: "Axiom is free to start. Pro is $12.99 a month, first month free, for programs, adaptive nutrition, strength profiling and AI coaching."
 slug: /pricing
 ---
 
 # Axiom pricing: Free and Pro
 
-Axiom has two plans. **Free** costs $0 and needs no credit card. **Pro** costs **$12.99 a month**, month to month, and you can cancel anytime. Both are in the Axiom app for iPhone; Android is coming soon. Sign-up, sign-in and subscriptions all happen in the app.
+Axiom has two plans. **Free** costs $0 and needs no credit card. **Pro** costs **$12.99 a month**, month to month, and new subscribers get the **first month free**. You can cancel anytime. There is no annual or lifetime plan. Both are in the Axiom app for iPhone; Android is coming soon. Sign-up, sign-in and subscriptions all happen in the app.
 
 ## Plans at a glance
 
 | | Free | Pro |
 |---|---|---|
-| Price | $0, forever | $12.99 per month |
+| Price | $0, forever | $12.99 per month; first month free for new subscribers |
 | Lift diagnostics | 2 per day | Unlimited, with full history |
 | Supported lifts | All 9, including Olympic lifts | All 9, including Olympic lifts |
 | AI diagnostic interview and limiter identification | Yes | Yes |

@@ -152,6 +152,9 @@ if [ "$VERB" = "deploy-web" ]; then
   rm -rf dist/public
   nice -n 10 env NODE_OPTIONS="--max-old-space-size=${WEB_BUILD_HEAP_MB:-2048}" npx vite build
   [ -s dist/public/index.html ] || { echo "ERROR: build wrote no index.html"; exit 1; }
+  # Public app routes → <route>/index.html with their own head and text (crawlers and
+  # AI engines don't run the app); the plain shell is kept as app-shell.html.
+  if [ -f script/prerender-routes.tsx ]; then nice -n 10 npx tsx script/prerender-routes.tsx; fi
   # Static content pages (src/content/geo/*.md → <slug>/index.html, plain HTML for crawlers).
   if [ -f script/render-pages.tsx ]; then npx tsx script/render-pages.tsx; fi
   ASSET="$(grep -oE '/assets/[^"]+\.js' dist/public/index.html | head -1 || true)"

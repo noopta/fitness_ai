@@ -13,6 +13,8 @@ import { prisma } from '../db.js';
 import { postInitiatedTurn } from '../agent/initiated.js';
 import { proactiveAvailableFor, proactiveDryRun, uiV2AvailableFor } from '../services/featureFlags.js';
 import { todayForTz } from '../services/localDate.js';
+import { localClock, localDate, resolveTz } from '../companion/time.js';
+import { engineAnywhere, engineModeFor } from '../companion/flags.js';
 import { resolveTargets } from '../services/nutritionTargets.js';
 import { gateCandidate, MIN_MEAL_DAYS, MIN_SESSIONS, type GateInput } from './gate.js';
 import { getProactivePrefs } from './prefs.js';
@@ -28,13 +30,9 @@ import { currentWeightCutFlag, safetyCard, safetyReceipts } from './safety.js';
 export const DELIVER_HOUR = 7;
 const SWEEP_CONCURRENCY = 12;
 
-/** Local hour and minute in a zone. Pure. */
-export function localClock(tz: string | null | undefined, now = new Date()): { hour: number; minute: number } {
-  try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || 'UTC', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(now).map((x) => [x.type, x.value]));
-    return { hour: Number(p.hour) % 24, minute: Number(p.minute) };
-  } catch { return { hour: now.getUTCHours(), minute: now.getUTCMinutes() }; }
-}
+// One timezone rule for the sweep, the gate and the companion engine (companion/time.ts):
+// a user with no stored zone is on Eastern time everywhere, where this file used to say UTC.
+export { localClock } from '../companion/time.js';
 
 export interface EvaluateResult {
   /** The first item delivered (kept for callers that count mornings). */
@@ -50,7 +48,7 @@ export interface EvaluateResult {
 async function gateContext(userId: string, now: Date) {
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { tier: true, timezone: true, email: true, savedProgram: true, coachProfile: true, dailyCalorieTarget: true, unitPreference: true } });
   if (!u) return null;
-  const tz = u.timezone || 'UTC';
+  const tz = resolveTz(u.timezone);
   const clock = localClock(tz, now);
   const [prefs, recentRows, sessions, mealDays] = await Promise.all([
     getProactivePrefs(userId),
@@ -71,7 +69,7 @@ async function runOutcomes(userId: string, ctx: NonNullable<Awaited<ReturnType<t
   for (const t of dueThreads(threads, ctx.today, now).filter((t) => t.kind === 'experiment' && t.metricJson)) {
     const input = await buildOutcomeInput(userId, t, ctx.today, ctx.unit).catch(() => null);
     if (!input) continue;
-    const gate = gateCandidate({ kind: 'outcome', topic: t.title.toLowerCase(), threadId: t.id, thread: { ignoredCount: t.ignoredCount, mutedUntil: t.mutedUntil?.toISOString() ?? null, status: t.status }, prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays }, now);
+    const gate = gateCandidate({ kind: 'outcome', topic: t.title.toLowerCase(), threadId: t.id, thread: { ignoredCount: t.ignoredCount, mutedUntil: t.mutedUntil?.toISOString() ?? null, status: t.status }, prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays }, now);
     if (!gate.allow) { if (gate.closeThread) await resolveThread(userId, t.id, 'Closed — no reply', 'closed', now); continue; }
     const r = classifyOutcome(input);
     const text = outcomeHeadline(input, r);
@@ -107,7 +105,7 @@ export async function evaluateUser(userId: string, opts: { now?: Date; complete?
   // production) free-tier or sparse with zero open threads.
   const preGate = gateCandidate({
     kind: 'checkin', topic: '__pre__', prefs: ctx.prefs, tier: ctx.user.tier,
-    localHour: ctx.clock.hour, localDate: ctx.today, recent: ctx.recent,
+    localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent,
     sessions: ctx.sessions, mealDays: ctx.mealDays,
   }, now);
   const skipForSparse = preGate.reason === 'sparse_data' && ctx.sessions < MIN_SESSIONS && ctx.mealDays < MIN_MEAL_DAYS && threads.length === 0;
@@ -127,7 +125,7 @@ export async function evaluateUser(userId: string, opts: { now?: Date; complete?
     const g: GateInput = {
       kind: c.kind, topic: c.topic, threadId: c.threadId, area: c.area,
       thread: t ? { ignoredCount: t.ignoredCount, mutedUntil: t.mutedUntil?.toISOString() ?? null, status: t.status } : null,
-      prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays,
+      prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays,
     };
     // Never the same words twice in a week (Nov 2026: "Checking in on … How is it today?" went out 7 mornings running).
     const repeat = (ctx.recent as any[]).some((e) => e.text && e.channel === 'chat' && now.getTime() - Date.parse(e.createdAt) < 7 * 86_400_000 && titleSimilarity(e.text, c.question) >= REPEAT_SIMILARITY);
@@ -160,9 +158,9 @@ export async function runSafetyChecks(now = new Date()): Promise<number> {
       const flag = await currentWeightCutFlag(userId, ctx.today, !!event);
       if (!flag) continue;
       // Once per flag state per day; the card replaces itself (entity) so chat never shows two.
-      const already = ctx.recent.some((e) => e.kind === 'safety' && e.createdAt.slice(0, 10) === ctx.today);
+      const already = ctx.recent.some((e) => e.kind === 'safety' && localDate(ctx.tz, e.createdAt) === ctx.today);
       if (already) continue;
-      const gate = gateCandidate({ kind: 'safety', topic: 'weight cut', prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays, acute: flag.acute }, now);
+      const gate = gateCandidate({ kind: 'safety', topic: 'weight cut', prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays, acute: flag.acute }, now);
       if (!gate.allow) continue;
       const isPro = ctx.user.tier === 'pro' || ctx.user.tier === 'enterprise';
       const ev = await prisma.proactiveEvent.create({ data: { userId, kind: 'safety', topic: 'weight cut', channel: isPro ? (proactiveDryRun() ? 'dryrun' : 'chat') : 'screen', text: flag.headline } });
@@ -185,10 +183,15 @@ export async function runProactiveHour(now = new Date(), opts: { complete?: Comp
   try { const { photoRetentionSweep } = await import('./photos.js'); await photoRetentionSweep(now); } catch (err: any) { console.error('[proactive] photo retention failed:', err?.message ?? err); }
   try { out.safety = await runSafetyChecks(now); } catch (err: any) { console.error('[proactive] safety sweep failed:', err?.message ?? err); }
 
-  const users = await prisma.user.findMany({ where: { tier: { in: ['pro', 'enterprise'] } }, select: { id: true, email: true, timezone: true } });
+  const users = await prisma.user.findMany({ where: { tier: { in: ['pro', 'enterprise'] } }, select: { id: true, email: true, timezone: true, prefsJson: true } });
+  // While live delivery is on hold, the engine sends nothing, so its live users get the morning read back.
+  let engineHeld = false;
+  if (engineAnywhere()) { try { engineHeld = !!(await (await import('../companion/engine.js')).engineHold()); } catch { /* treat as not held */ } }
   const dueUsers = users.filter((u) => {
     if (!proactiveAvailableFor(u.id, u.email) || !uiV2AvailableFor(u.id, u.email)) return false;
-    const tz = u.timezone || 'UTC';
+    // A user the companion engine delivers for gets no morning read from here: one voice, one set of caps.
+    if (!engineHeld && engineModeFor(u) === 'live') return false;
+    const tz = resolveTz(u.timezone);
     if (localClock(tz, now).hour !== DELIVER_HOUR) return false;
     const today = todayForTz(tz, now);
     if (ranToday.get(u.id) === today) return false;

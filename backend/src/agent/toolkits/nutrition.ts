@@ -43,7 +43,7 @@ export async function dayNutrition(userId: string, date: string) {
   const [meals, u, workouts, recent] = await Promise.all([
     prisma.mealEntry.findMany({ where: { userId, date }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, mealType: true, calories: true, proteinG: true, carbsG: true, fatG: true, createdAt: true, servings: true, nutrientsJson: true } }),
     prisma.user.findUnique({ where: { id: userId }, select: { savedProgram: true, coachProfile: true, dailyCalorieTarget: true, subtractWorkoutBurnFromCalories: true } }),
-    prisma.workoutLog.findMany({ where: { userId, date }, select: { caloriesBurnedKcal: true } }),
+    prisma.workoutLog.findMany({ where: { userId, date }, select: { title: true, caloriesBurnedKcal: true } }),
     prisma.workoutLog.findMany({ where: { userId, date: { gte: shiftDate(date, -14), lte: date } }, select: { date: true } }),
   ]);
   // The same targets Fuel shows: the program's plan, else their own (freestyle users had none here
@@ -52,7 +52,10 @@ export async function dayNutrition(userId: string, date: string) {
   const { applyCarbCycling, readCarbCycling, isTrainingDay } = await import('../../services/carbCycling.js');
   const resolved = u ? resolveTargets(u) : null;
   const macros = resolved ? applyCarbCycling({ ...resolved, carbsG: resolved.carbsG ?? null }, readCarbCycling(u?.coachProfile ?? null), isTrainingDay(date, recent.map((r) => r.date))) : null;
-  const burn = workouts.reduce((n, w) => n + (w.caloriesBurnedKcal ?? 0), 0);
+  // Same burn as Fuel's target line: logged workouts plus Apple Health / Fitbit (services/wearables/dayBurn.ts).
+  const { dayBurn } = await import('../../services/wearables/dayBurn.js');
+  const tz = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } }).then((x) => x?.timezone ?? null).catch(() => null);
+  const burn = (await dayBurn(userId, date, tz, workouts).catch(() => ({ kcal: workouts.reduce((n, w) => n + (w.caloriesBurnedKcal ?? 0), 0) }))).kcal;
   const addBurn = u?.subtractWorkoutBurnFromCalories !== false;
   const target = macros ? {
     calories: Math.round((Number(macros.calories) || 0) + (addBurn ? burn : 0)), baseCalories: Math.round(Number(macros.calories) || 0),

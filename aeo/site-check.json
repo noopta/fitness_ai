@@ -1,0 +1,457 @@
+{
+  "domain": "axiomtraining.io",
+  "homepage": {
+    "status": 200,
+    "final_url": "https://axiomtraining.io/",
+    "raw_html_text_chars": 48,
+    "schema_types": [
+      "Answer",
+      "FAQPage",
+      "ImageObject",
+      "Offer",
+      "Organization",
+      "Question",
+      "WebApplication"
+    ],
+    "canonical": "https://axiomtraining.io"
+  },
+  "robots_txt": {
+    "status": 200,
+    "paths_checked": [
+      "/",
+      "/blog/",
+      "/docs/",
+      "/pricing"
+    ],
+    "blocked_paths": {}
+  },
+  "crawler_fetch": {
+    "OAI-SearchBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "ChatGPT-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "GPTBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "PerplexityBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Perplexity-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "ClaudeBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Claude-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "Googlebot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Bingbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Meta-ExternalAgent": {
+      "status": 200,
+      "challenged": false
+    },
+    "Amazonbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "DuckAssistBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "MistralAI-User": {
+      "status": 200,
+      "challenged": false
+    }
+  },
+  "crawler_fetch_caveat": "The CDN test sends each crawler's user agent from your own IP address. Cloudflare and other CDNs verify real bots by their IP addresses, so this can be wrong both ways: a CDN may block the fake bot while letting the real one in (common for Googlebot and Bingbot), or let the fake one in while blocking the real one. Confirm a block in the CDN's bot settings or server logs before fixing it.",
+  "llms_txt": {
+    "status": 404,
+    "present": false,
+    "lines": 0
+  },
+  "pricing_page": {
+    "url": "https://axiomtraining.io/pricing",
+    "status": 200,
+    "raw_html_text_chars": 33,
+    "prices_in_raw_html": []
+  },
+  "sitemap": {
+    "sitemaps_found": [
+      "https://axiomtraining.io/sitemap.xml"
+    ],
+    "fetch_errors": [],
+    "urls_counted": 44,
+    "urls_with_lastmod": 44,
+    "newest_lastmod": "2026-11-29",
+    "distinct_lastmod_dates": 3,
+    "note": ""
+  },
+  "subdomain_robots_txt": {},
+  "crawl": [
+    {
+      "url": "https://axiomtraining.io/",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/pricing",
+      "status": 200,
+      "text_chars": 33,
+      "canonical": "https://axiomtraining.io/pricing",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/vs/fitbod",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/axiom-vs-fitbod",
+      "status": 200,
+      "text_chars": 10930,
+      "canonical": "https://axiomtraining.io/blog/axiom-vs-fitbod",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/vs/dr-muscle",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/squat-depth-guide",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/vs/stronglifts-5x5",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/deadlift-form-guide",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/vs/personal-trainer",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/why-your-lifts-stall",
+      "status": 200,
+      "text_chars": 16277,
+      "canonical": "https://axiomtraining.io/blog/why-your-lifts-stall",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/best-accessories-squat",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/how-to-increase-deadlift",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/progressive-overload-guide",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/powerlifting-vs-bodybuilding",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/apple-watch-fitbit-integration",
+      "status": 200,
+      "text_chars": 6054,
+      "canonical": "https://axiomtraining.io/blog/apple-watch-fitbit-integration",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/strength-training-for-beginners",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/how-to-break-a-bench-press-plateau",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/how-much-protein-strength-athletes",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/best-ai-strength-training-apps-2026",
+      "status": 200,
+      "text_chars": 12387,
+      "canonical": "https://axiomtraining.io/blog/best-ai-strength-training-apps-2026",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/blog/training-science-resistance-training-position-stand-plateau-diagnostic",
+      "status": 200,
+      "text_chars": 13754,
+      "canonical": "https://axiomtraining.io/blog/training-science-resistance-training-position-stand-plateau-diagnostic",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/how-axiom-works",
+      "status": 200,
+      "text_chars": 7967,
+      "canonical": "https://axiomtraining.io/how-axiom-works",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/nutrition-profiling",
+      "status": 200,
+      "text_chars": 12642,
+      "canonical": "https://axiomtraining.io/nutrition-profiling",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/squat-stuck",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/tools/e1rm-calculator",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/squat-depth",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/tools/wilks-calculator",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/squat-plateau",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/tools/macro-calculator",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/deadlift-stuck",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/tools/strength-standards",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/squat-knee-cave",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/deadlift-plateau",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/weak-quads-squat",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/bench-press-stuck",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/deadlift-off-floor",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/weak-triceps-bench",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/bench-press-plateau",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/bench-press-lockout",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    },
+    {
+      "url": "https://axiomtraining.io/fix/deadlift-lower-back",
+      "status": 200,
+      "text_chars": 48,
+      "canonical": "https://axiomtraining.io",
+      "noindex": false
+    }
+  ],
+  "problems": [
+    "Homepage raw HTML has only 48 characters of text. AI crawlers that don't run JavaScript see an almost empty page.",
+    "No prices found in the raw HTML of /pricing. If the page shows prices, they're in images or JavaScript, so AI can't quote them.",
+    "https://axiomtraining.io/ has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/pricing has only 33 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/vs/fitbod has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/vs/fitbod has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/vs/dr-muscle has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/vs/dr-muscle has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/squat-depth-guide has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/squat-depth-guide has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/vs/stronglifts-5x5 has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/vs/stronglifts-5x5 has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/deadlift-form-guide has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/deadlift-form-guide has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/vs/personal-trainer has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/vs/personal-trainer has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/best-accessories-squat has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/best-accessories-squat has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/how-to-increase-deadlift has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/how-to-increase-deadlift has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/progressive-overload-guide has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/progressive-overload-guide has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/powerlifting-vs-bodybuilding has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/powerlifting-vs-bodybuilding has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/strength-training-for-beginners has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/strength-training-for-beginners has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/how-to-break-a-bench-press-plateau has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/how-to-break-a-bench-press-plateau has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/blog/how-much-protein-strength-athletes has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/blog/how-much-protein-strength-athletes has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/squat-stuck has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/squat-stuck has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/tools/e1rm-calculator has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/tools/e1rm-calculator has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/squat-depth has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/squat-depth has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/tools/wilks-calculator has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/tools/wilks-calculator has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/squat-plateau has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/squat-plateau has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/tools/macro-calculator has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/tools/macro-calculator has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/deadlift-stuck has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/deadlift-stuck has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/tools/strength-standards has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/tools/strength-standards has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/squat-knee-cave has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/squat-knee-cave has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/deadlift-plateau has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/deadlift-plateau has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/weak-quads-squat has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/weak-quads-squat has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/bench-press-stuck has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/bench-press-stuck has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/deadlift-off-floor has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/deadlift-off-floor has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/weak-triceps-bench has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/weak-triceps-bench has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/bench-press-plateau has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/bench-press-plateau has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/bench-press-lockout has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/bench-press-lockout has only 48 characters of text in its raw HTML (needs JavaScript to show content).",
+    "https://axiomtraining.io/fix/deadlift-lower-back has a canonical pointing to a different page (https://axiomtraining.io).",
+    "https://axiomtraining.io/fix/deadlift-lower-back has only 48 characters of text in its raw HTML (needs JavaScript to show content)."
+  ],
+  "could_not_fetch": []
+}

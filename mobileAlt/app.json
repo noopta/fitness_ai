@@ -2,7 +2,7 @@
   "expo": {
     "name": "Axiom",
     "slug": "axiom-mobile",
-    "version": "3.2.2",
+    "version": "4.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -54,7 +54,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "Axiom reads your activity, heart rate, HRV, sleep and workouts from Apple Health so Anakin can fit your training and nutrition to how you're recovering.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "Axiom only saves data to Apple Health when you choose to add sample workouts to test your Watch connection. It never changes your Health data otherwise.",
           "background": true
         }
       ],

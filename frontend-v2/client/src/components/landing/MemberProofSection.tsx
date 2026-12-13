@@ -17,7 +17,7 @@
 
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { APP_STORE_URL, trackStoreClick } from "@/lib/appLinks";
+import { appStoreUrl, trackStoreClick } from "@/lib/appLinks";
 
 type Lift = {
   name: string;
@@ -251,7 +251,7 @@ export function MemberProofSection() {
           </p>
           <div className="flex flex-col gap-2.5 min-[720px]:flex-row">
             <a
-              href={APP_STORE_URL}
+              href={appStoreUrl("web-member_proof")}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => trackStoreClick("apple", "member_proof")}

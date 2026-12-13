@@ -5,10 +5,15 @@ import type { JSX } from 'react';
  * unknown facts as visible [PLACEHOLDERS] rather than invented values.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
+import { HelmetProvider } from 'react-helmet-async';
+
+// Legal pages set their <title> through <SEO> (react-helmet-async), which needs its provider.
+const render = (ui: JSX.Element) => rtlRender(<HelmetProvider>{ui}</HelmetProvider>);
 
 vi.mock('wouter', () => ({
   Link: ({ href, children, className }: any) => <a href={href} className={className}>{children}</a>,
+  useLocation: () => ['/privacy', () => {}],
 }));
 vi.mock('@/components/Navbar', () => ({ Navbar: () => <nav data-testid="navbar" /> }));
 vi.mock('@/components/BrandLogo', () => ({ BrandLogo: () => null }));

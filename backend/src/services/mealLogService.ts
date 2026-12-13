@@ -4,6 +4,7 @@
 // nutrition streak, exactly like one logged in the app.
 
 import { track } from './productEvents.js';
+import { emitEventLater } from '../companion/events.js';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { applySupplementDoses } from './supplementDoses.js';
@@ -184,6 +185,9 @@ async function saveMealEntry(userId: string, input: MealEntryInput, trace?: Reco
         notes: data.notes,
       },
     });
+
+    // Companion engine: a meal logged for today may be worth a wake-up (no-op when the engine is off).
+    emitEventLater({ userId, type: 'meal_logged', payload: { mealId: entry.id, date: data.date, source: data.source } });
 
     // Auto-upsert into saved foods library for quick re-use and richer future
     // analysis. Skipped for recipe-sourced entries: recipes live in their own

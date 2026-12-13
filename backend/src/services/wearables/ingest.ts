@@ -3,6 +3,7 @@
 // it carries and never blanks one it left out.
 
 import { PrismaClient } from '@prisma/client';
+import { emitEventLater } from '../../companion/events.js';
 import { dayInputSchema, workoutInputSchema, normaliseActivity, type Provider, type DayInput, type WorkoutInput } from './types.js';
 
 const prisma = new PrismaClient();
@@ -84,6 +85,16 @@ export async function ingest(userId: string, provider: Provider, batch: { days?:
     create: { userId, provider, status: 'connected', lastSyncAt: new Date() },
     update: { status: 'connected', lastSyncAt: new Date(), lastError: null },
   });
+  // Companion engine: one sync event; a workout that ended in the last 45 minutes is its own moment.
+  if (days || workouts) {
+    const now = Date.now();
+    let recent: { endAt: Date; activityType: string; durationMin: number; externalId: string } | null = null;
+    for (const raw of batch.workouts ?? []) {
+      try { const w = workoutColumns(raw); if (now - w.endAt.getTime() >= 0 && now - w.endAt.getTime() < 45 * 60_000 && (!recent || w.endAt > recent.endAt)) recent = w; } catch { /* skipped above */ }
+    }
+    if (recent) emitEventLater({ userId, type: 'workout_ended', occurredAt: recent.endAt, payload: { provider, activityType: recent.activityType, durationMin: recent.durationMin }, dedupeKey: `wk:${userId}:${provider}:${recent.externalId}` });
+    else emitEventLater({ userId, type: 'wearable_sync', payload: { provider, days, workouts } });
+  }
   return { days, workouts, skipped };
 }
 

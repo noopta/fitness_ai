@@ -9,6 +9,7 @@
 // that module's OpenAI-at-import-time constructor and engine imports.
 
 import { Router } from 'express';
+import { emitEventLater } from '../companion/events.js';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/requireAuth.js';
@@ -250,6 +251,7 @@ router.post('/nutrition/recipes/:id/log', requireAuth, async (req, res) => {
     cacheDelete(nutritionProfileCacheKey(userId));
     logActivity(userId, 'nutrition').catch(() => {});
     updateNutritionStreakInBackground(prisma, userId, data.date);
+    emitEventLater({ userId, type: 'meal_logged', payload: { mealId: entry.id, date: data.date, source: 'recipe' } });
     const m = await (await import('../services/moments/index.js')).momentForNutrition(userId, data.date);
     res.status(201).json({
       ...entry,

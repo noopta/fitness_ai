@@ -118,6 +118,12 @@ import VsPersonalTrainer from "./pages/vs/personal-trainer";
 import VsStrongLifts from "./pages/vs/stronglifts-5x5";
 import VsFitbod from "./pages/vs/fitbod";
 import VsDrMuscle from "./pages/vs/dr-muscle";
+import VsHevy from "./pages/vs/hevy";
+import VsStrong from "./pages/vs/strong";
+import VsMyFitnessPal from "./pages/vs/myfitnesspal";
+import VsCalAi from "./pages/vs/cal-ai";
+import VsJuggernautAi from "./pages/vs/juggernaut-ai";
+import VsBoostcamp from "./pages/vs/boostcamp";
 
 // Error boundary — catches render crashes and shows a recovery UI instead of
 // a blank screen. Particularly important for catching hook-order errors and
@@ -357,6 +363,12 @@ function Router() {
       <Route path="/vs/stronglifts-5x5" component={VsStrongLifts} />
       <Route path="/vs/fitbod" component={VsFitbod} />
       <Route path="/vs/dr-muscle" component={VsDrMuscle} />
+      <Route path="/vs/hevy" component={VsHevy} />
+      <Route path="/vs/strong" component={VsStrong} />
+      <Route path="/vs/myfitnesspal" component={VsMyFitnessPal} />
+      <Route path="/vs/cal-ai" component={VsCalAi} />
+      <Route path="/vs/juggernaut-ai" component={VsJuggernautAi} />
+      <Route path="/vs/boostcamp" component={VsBoostcamp} />
 
       <Route component={NotFound} />
     </Switch>
@@ -384,3 +396,5 @@ function App() {
 }
 
 export default App;
+/** The route table alone, for build-time prerendering (script/prerender-routes.tsx). */
+export { Router as AppRoutes };

@@ -9,8 +9,19 @@ import { WebAnalytics } from "@/lib/analytics";
 export const APP_STORE_URL = "https://apps.apple.com/app/id6761032954";
 /** null until the Android app ships: the Play badge shows "Coming soon". */
 export const PLAY_STORE_URL: string | null = null;
+/**
+ * App Store campaign links (App Store Connect → App Analytics → Sources → Campaigns):
+ * pt is the team's provider token, ct names the placement, so downloads are
+ * attributed per channel. Until VITE_APPSTORE_PT is set, links stay plain.
+ */
+export const APP_STORE_PT: string = ((import.meta as any).env?.VITE_APPSTORE_PT ?? "").trim();
+export function appStoreUrl(campaign: string): string {
+  if (!APP_STORE_PT) return APP_STORE_URL;
+  const ct = campaign.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 40);
+  return `${APP_STORE_URL}?pt=${encodeURIComponent(APP_STORE_PT)}&ct=${ct}&mt=8`;
+}
 /** What the desktop QR code encodes. */
-export const APP_QR_URL = APP_STORE_URL;
+export const APP_QR_URL = appStoreUrl("web-qr");
 /** Opens the installed app (mobileAlt app.json "scheme": "axiom"). */
 export const APP_DEEP_LINK = "axiom://";
 
