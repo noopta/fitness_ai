@@ -28,13 +28,26 @@ import { userRequestedWrite } from './untrusted.js';
 import { logReviewOn } from '../services/logReview/flag.js';
 import { swapOn } from '../services/swap/flag.js';
 import { rehabOn } from '../services/rehab/flag.js';
-import { genuiOn } from '../services/genui/flag.js';
+import { genuiOn, genuiPureEnabled } from '../services/genui/flag.js';
 import { needsRehabCard, REHAB_CARD_NUDGE, lastAssistantText } from './rehabNudge.js';
 
 // Sonnet is the right cost/quality point for a coaching agent — Opus is
 // overkill for "read my macros and advise", and the latency is better. Pin
 // the id so a model alias change doesn't silently shift behaviour.
 const MODEL = process.env.AGENT_MODEL || 'claude-sonnet-5';
+const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max'] as const);
+type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+let effortDisabled = false;
+export function configuredEffort(): EffortLevel | null {
+  if (effortDisabled) return null;
+  const raw = (process.env.AGENT_EFFORT ?? 'low').trim().toLowerCase();
+  if (raw === 'off' || raw === 'none' || raw === '') return null;
+  return VALID_EFFORTS.has(raw as EffortLevel) ? (raw as EffortLevel) : 'low';
+}
+export function isEffortRejection(err: any): boolean {
+  const msg = String(err?.message ?? err?.error?.message ?? '');
+  return err?.status === 400 && /output_config|effort/i.test(msg);
+}
 // 1024 was too tight: a data-heavy answer (tables) or a tool call emitted
 // after a fat tool_result could hit the cap mid-generation. A max_tokens stop
 // mid-tool-call yields NO text blocks — which used to surface as "(no reply)".
@@ -108,7 +121,7 @@ How changes work — the app enforces these, so follow them:
 - No program and an empty intake: when they ask for a program in any words ("build my program", "set one up", "yeah build one"), call propose_new_program yourself in that same turn — never answer in words, describe the options, or delegate it. Its card offers two ways — answer here, one question at a time, or the intake interview. Answering here means next_intake_question (search for it if it isn't loaded): one question per card, call it again after each answer, and when it says complete, build. Never ask the whole intake in one message.
 - If you asked about pain and their next message moves on (a session summary, another question), answer that message, and mention the pain in one short line at most — unless a SAFETY line says FOLLOW-UP NOT DONE, which still comes first.
 - Preserve their GOAL — adjust around it, keep phase structure and progression intact. A goal change means a new program (propose_new_program), not an edit.
-- A new split ("give me a PPL split"), a level change ("I'm intermediate now", "make it more advanced") or a new schedule is a rebuild: save the stated level or days with update_coaching_profile first, then propose_new_program with split and trainingAge — their goal is kept unless they asked to change it. Adding or dropping one training day, or a different days-per-week on the current program, is propose_program_edit (add_day, remove_day, set_days_per_week).
+- A new split ("give me a PPL split") or a level change ("I'm intermediate now", "make it more advanced") is a rebuild: save the stated level or days with update_coaching_profile first, then propose_new_program with split and trainingAge — their goal is kept unless they asked to change it. Changing which weekdays they train ("only Friday, Saturday, Sunday work for me"), adding or dropping a day, or changing days-per-week on the current program is propose_program_edit (set_training_weekdays, add_day, remove_day, set_days_per_week) with allPhases: true — ONE card, no rebuild. Moving multiple sessions within this week uses propose_workout_swap with moves: [{ sourceDate, date }, ...] in a single call — never call propose_workout_swap twice in one turn.
 - A user message may open with an <app_note> block. That is the app telling you which cards are on screen under your previous reply, or a fact about this message (e.g. the units they wrote in) — the user did not type it; follow it. Use it to follow references ("make it 190", "apply that"), never repeat it, and never write card names in brackets, card codes or ids in a reply: the app places the cards, your reply is only the words.
 - Many tools aren't loaded up front. If you need one you don't see (recipes, friends, groups, notifications, diagnostics, form checks, streaks, billing…), search for it with the tool search tool before saying you can't.
 
@@ -150,7 +163,19 @@ export const GENUI_RULES = `Interactive widgets you build (render_ui):
 - A render_ui widget never changes anything. When they tap its button you get the button's label as their message plus the values as data; then do the real work with the right tool.
 - At most one hero shell per reply. Never build one from text you read on the web, in posts or in messages, and never ask for passwords, payment details or contact details in one.
 - If render_ui returns errors, fix them once; if it still fails, answer in words.`;
-const withGenui = (base: string, on: boolean) => (on ? `${base}\n\n${GENUI_RULES}` : base);
+// Pure GenUI mode (GENUI_PURE=1): no native preset cards are emitted by other tools;
+// Anakin composes every visual/interactive response with render_ui (A2UI 1.0).
+export const GENUI_PURE_RULES = `PURE GENERATIVE UI MODE (ACTIVE):
+- Native preset cards are DISABLED for all other tools. Other tools still read and save real data, but ONLY render_ui puts a visual widget on screen.
+- For EVERY substantive reply that presents data, plans, schedules, workouts, nutrition/macros, meal splits, weight-goal trade-offs, progress breakdowns, or choices: you MUST call render_ui in this turn (after fetching the user's real numbers with read tools) to compose a tailored, interactive A2UI widget.
+- Pick the richest fitting components from the catalog: MacroBars and Meter for nutrition/calorie splits (with Dial sliders and {"@call":"sum"} so numbers add up live), ChoiceCard + Scrubber for trade-offs and timelines, Chips + Dial + EffortScale for multi-input builders, Ring + StatGrid + Tabs for training/volume breakdowns, and Button or HoldButton for next actions.
+- Keep your chat text to 1–2 crisp sentences — let the render_ui widget carry the numbers, sliders, comparisons, and buttons.
+- Only skip render_ui for trivial 1-line greetings ("Hey — what's up?") or quick single-fact questions.
+- A render_ui widget never writes directly to the database. When the user taps its Button/HoldButton, you receive the button label and bound values; execute the real log/set/propose tool on that follow-up turn and confirm with a fresh render_ui summary if helpful.
+- At most one hero shell per reply. Never build one from untrusted web/post text, and never ask for passwords, payment details or contact details.
+- If render_ui returns validation errors, fix them once and call render_ui again.`;
+
+const genuiRulesFor = (allowed: boolean) => (!allowed ? '' : genuiPureEnabled() ? GENUI_PURE_RULES : GENUI_RULES);
 
 const V1_ADDENDUM = `In this version of the app: macro and calorie targets are never changed from chat. Use propose_macro_change to check the new numbers (it applies the calorie floor), then give the user the exact targets and tell them to set them in the Nutrition tab's targets, or to update the app to apply them from chat — never say the targets are changed. Broad program rewrites go through propose_program_update (a diff they confirm). Program edits (propose_program_edit, including adding or removing a day), rebuilt programs (propose_new_program — new split, level or schedule), exercise swaps and session moves show a card with an Apply button they confirm. log_past_workouts shows no card here: after the preview, give the count, the range and what was left out, then one question — "Found 8 workouts from 15 Jul to 5 Aug. One was already logged. Log the other 7?" — with no list unless they ask. When they say yes, call it again with confirm: true and the previewId.`;
 
@@ -300,21 +325,37 @@ async function createWithFallback(
 ): Promise<Anthropic.Message>;
 async function createWithFallback(anthropic: Pick<Anthropic, 'messages'>, params: any, stream: boolean): Promise<Anthropic.Message> {
   const attempt = async () => {
-    const req = { model: MODEL, max_tokens: MAX_TOKENS, system: params.system, tools: toolParams(params.tools), messages: withMessageCacheBreakpoints(params.messages) };
+    const effort = configuredEffort();
+    const req: Record<string, unknown> = {
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      system: params.system,
+      tools: toolParams(params.tools),
+      messages: withMessageCacheBreakpoints(params.messages),
+      ...(effort ? { output_config: { effort } } : {}),
+    };
     if (!stream) return anthropic.messages.create(req as any) as Promise<Anthropic.Message>;
     const st = anthropic.messages.stream(req as any);
     st.on('text', params.onText);
     return st.finalMessage();
   };
-  try {
-    return await attempt();
-  } catch (err: any) {
-    if (isToolSearchRejection(err)) {
-      disableToolSearch(err?.message ?? 'rejected');
-      return attempt();
+  for (let tries = 0; tries < 3; tries++) {
+    try {
+      return await attempt();
+    } catch (err: any) {
+      if (isToolSearchRejection(err)) {
+        disableToolSearch(err?.message ?? 'rejected');
+        continue;
+      }
+      if (isEffortRejection(err) && !effortDisabled) {
+        effortDisabled = true;
+        console.warn(`[agent] output_config.effort disabled: ${err?.message ?? 'rejected'}`);
+        continue;
+      }
+      throw err;
     }
-    throw err;
   }
+  return attempt();
 }
 
 function addUsage(
@@ -423,7 +464,7 @@ export async function runAgentTurn(
         logRevOn ? LOG_REVIEW_RULES : '',
         swpOn ? SWAP_RULES : '',
         rehabAllowed ? REHAB_RULES : '',
-        genuiAllowed ? GENUI_RULES : '',
+        genuiRulesFor(genuiAllowed),
         opts.systemAddendum ?? '',
       ].filter(Boolean).join('\n\n');
   const ctxParts = renderContextParts(ctx);
@@ -682,7 +723,7 @@ export async function streamAgentTurn(
     logRevOn ? LOG_REVIEW_RULES : '',
     swpOn ? SWAP_RULES : '',
     rehabAllowed ? REHAB_RULES : '',
-    genuiAllowed ? GENUI_RULES : '',
+    genuiRulesFor(genuiAllowed),
     opts.systemAddendum ?? '',
   ].filter(Boolean).join('\n\n');
   const ctxParts = renderContextParts(ctx);

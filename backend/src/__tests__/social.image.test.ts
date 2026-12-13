@@ -112,6 +112,16 @@ describe('GET /api/social/posts/:id/image', () => {
     expect(res.status).toBe(404);
   });
 
+  it('returns 503 storage_unavailable when a GCS-backed imageKey cannot be signed (instead of misleading 404)', async () => {
+    sharedItemMock.findUnique.mockResolvedValue({
+      ...ownPost(JSON.stringify({ imageKey: `img/99/${'9'.repeat(64)}.jpg` })),
+      createdAt: new Date('2026-09-01T00:00:00Z'), // pre-signing legacy row passes isServerSetImageKey
+    });
+    const res = await request(app).get('/api/social/posts/post_gcs_down/image');
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('storage_unavailable');
+  });
+
   // ── Visibility gate (IDOR regression) ────────────────────────────────────
   //
   // This route used to look the post up by id and return its image with no
