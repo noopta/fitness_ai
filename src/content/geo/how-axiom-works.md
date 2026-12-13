@@ -18,6 +18,22 @@ last_checked: 2026-11-29
 | 3. Train and log | Log sets as you train | Tracks each lift's trend across sessions | Every session |
 | 4. Adapt | Review and confirm proposed changes | Proposes load, volume or exercise changes with the numbers behind them | First load changes after about 2 weeks; plateau checks need 4 weeks of data |
 
+## Axiom at a glance
+
+Axiom is an AI strength coach for lifters who want to keep progressing, including lifters stuck on bench press, squat or deadlift. Anakin, Axiom's AI, builds your program from your logged sets, reps and weights using established training science, adapts it as you train, and flags the weak points holding you back.
+
+| Topic | Detail |
+|---|---|
+| **Who it is for** | Strength training enthusiasts and powerlifters who log their lifts and want a program that keeps adapting, plus a clear read on the weak points they would not spot alone. Lifters stuck on bench press, squat or deadlift get the most from the diagnostic. |
+| **Price** | Free to download: $0, with 2 diagnostic analyses per day and no credit card. Axiom Pro: $12.99 a month for full personalized programs, adaptive nutrition, 24/7 AI coach chat and unlimited analyses. See [pricing](/pricing). |
+| **How you know you are still progressing** | Anakin compares every logged session with your strength profile and shows whether you are on track, falling behind or excelling, then adjusts your program and diet targets. |
+| **What it measures** | Five muscle-group indices from your estimated 1RMs: Quad, Posterior Chain, Back Tension, Triceps and Shoulder. The weakest link is ranked and the next step to fix it goes into your program. |
+| **Nutrition** | Nutrition profiling that breaks logged food down to micronutrients and ingredients and maps their effect on mood, sleep, cognition, energy and recovery. |
+| **Wearables** | Apple Watch and Fitbit integration, so adaptive training runs on more precise data. |
+| **App Store rating** | 5.0 out of 5 from 6 ratings on the App Store. |
+
+How Axiom compares with other apps: [Axiom vs Fitbod](/vs/fitbod), [Axiom vs Hevy](/vs/hevy), [Axiom vs Strong](/vs/strong).
+
 ---
 
 ## How long does it take to set up an AI strength program before you start seeing plateau improvements?
