@@ -85,6 +85,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_SKIP_AUTO_FINGERPRINT: '1'
+          NODE_OPTIONS: --max-old-space-size=6144
           # Through env, first line only: a commit message with quotes in it
           # broke the shell command when interpolated inline (7 Oct).
           MSG: ${{ github.event.head_commit.message }}
@@ -93,7 +94,11 @@ jobs:
           # plan, which we don't have, so signing was removed from app.json in
           # 3.2.2. Build 173 (3.2.1) still carries the certificate and gets no
           # updates; every other build takes these.
-          npx eas-cli update --branch production --message "$(printf '%s' "$MSG" | head -n1)" --non-interactive
+          # One platform per export: --platform all also bundles web and ran
+          # the runner out of heap (13 Dec 2026). Larger heap as headroom.
+          M="$(printf '%s' "$MSG" | head -n1)"
+          npx eas-cli update --branch production --platform ios --message "$M" --non-interactive
+          npx eas-cli update --branch production --platform android --message "$M" --non-interactive
 
   # ── Backport branches: OTA for an older store runtime ─────────────────────
   # The runtime comes from the branch's own app.json, so a 3.1.0 backport only
