@@ -1297,7 +1297,7 @@ export function CoachOnboarding({ userName, onComplete }: Props) {
           </div>
           {stepIdx === 0 && (
             <p className="text-sm text-muted-foreground mb-3">
-              Hey {firstName} — I'm Anakin, your AI coach. This will take about 4 minutes and makes everything dramatically better.
+              Hey {firstName} — I'm Anakin, your fitness companion. This will take about 4 minutes and makes everything dramatically better.
             </p>
           )}
           {/* Progress bar */}

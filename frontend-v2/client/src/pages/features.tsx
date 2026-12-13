@@ -1463,7 +1463,7 @@ function HeroStatsRow() {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 /** The one-sentence self-description: AI engines quote a site's meta description verbatim. */
-const HOME_DESCRIPTION = "Axiom is an AI strength coach app for iPhone: it writes your training program, adapts it as you log, finds why a lift is stuck, and logs meals from a photo. Free to start; Pro is $12.99 a month.";
+const HOME_DESCRIPTION = "Axiom is an AI fitness companion and personal trainer for iPhone: it writes your training program, adapts it as you log, finds why a lift is stuck, logs meals from a photo and keeps you on track outside the gym. Free to start; Pro is $12.99 a month.";
 
 const LANDING_JSON_LD = [
   {

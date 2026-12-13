@@ -273,7 +273,7 @@ export function ChatTab({ coachData, initialPrompt, onInitialPromptConsumed }: C
         {
           role: 'assistant',
           content:
-            "Hi! I'm Anakin, your AI strength coach. Ask me anything about your training, recovery, nutrition, or programming.",
+            "Hi! I'm Anakin, your fitness companion. Ask me anything about your training, food, recovery or programming.",
         },
       ]);
     }

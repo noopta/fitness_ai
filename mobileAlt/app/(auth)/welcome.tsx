@@ -40,12 +40,12 @@ export default function WelcomeScreen() {
         <AxiomLogo size={44} />
       </View>
 
-      {/* ── Heading block: "Axiom" + "AI Coach" + tagline ── */}
+      {/* ── Heading block: "Axiom" + "Fitness Companion" + tagline ── */}
       <View style={styles.heroSection}>
         <Text style={styles.heroTitle}>Axiom</Text>
-        <Text style={styles.heroSubtitle}>AI Coach</Text>
+        <Text style={styles.heroSubtitle}>Fitness Companion</Text>
         <Text style={styles.heroTagline}>
-          Smarter than any trainer. Your{'\n'}personalized strength guide.
+          Your AI personal trainer, and more.{'\n'}In the gym and everywhere in between.
         </Text>
       </View>
 

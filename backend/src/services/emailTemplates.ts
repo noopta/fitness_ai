@@ -81,7 +81,7 @@ export function welcomeEmail(name: string | null | undefined, opts: WelcomeOptio
   const promoHtml = marketing ? `
 <p style="margin:22px 0 8px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#71717a;">What members use most</p>
 <ul style="margin:0 0 14px;padding-left:20px;">
-  <li style="margin:0 0 8px;"><strong>Anakin, your coach.</strong> Ask anything: swap an exercise, plan around an injury, or get a straight answer on your programming. It knows your logs.</li>
+  <li style="margin:0 0 8px;"><strong>Anakin, your fitness companion.</strong> An AI personal trainer that also helps outside the gym. Ask anything: swap an exercise, plan around an injury, sort out what to eat. It knows your logs.</li>
   <li style="margin:0 0 8px;"><strong>Adaptive progression.</strong> When your logs say a lift is ready to move, Axiom proposes the change, explains the reasoning, and asks before applying it.</li>
   <li style="margin:0 0 8px;"><strong>Form check.</strong> Film a set and get written feedback on what to fix.</li>
   <li style="margin:0 0 8px;"><strong>Nutrition that talks to your training.</strong> Log meals by photo or voice, and see how your eating lines up with your training goals.</li>
@@ -89,7 +89,7 @@ export function welcomeEmail(name: string | null | undefined, opts: WelcomeOptio
 </ul>` : '';
   const promoText = marketing ? [
     'What members use most:',
-    '- Anakin, your coach: ask anything, it knows your logs.',
+    '- Anakin, your fitness companion: an AI personal trainer that helps outside the gym too. Ask anything; it knows your logs.',
     '- Adaptive progression: proposes changes with reasoning, asks before applying.',
     '- Form check: film a set, get written feedback.',
     '- Nutrition that talks to your training: log meals by photo or voice.',
