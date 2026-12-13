@@ -30,6 +30,7 @@ import {
   boundNutrientMap,
   MAX_ENTRY_KCAL,
 } from '../services/nutritionShared.js';
+import { creditGate } from '../middleware/creditGate.js';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -275,7 +276,7 @@ const parseRecipeSchema = z.object({
 // ingredient list with per-ingredient macros. The client shows the result in
 // the builder for review/edits before POST /nutrition/recipes saves it.
 // Shares the free-tier daily AI quota with /parse-meal and /analyze-photo.
-router.post('/nutrition/recipes/parse', requireAuth, aiLimiter, async (req, res) => {
+router.post('/nutrition/recipes/parse', requireAuth, aiLimiter, creditGate('food_parse'), async (req, res) => {
   try {
     const data = parseRecipeSchema.parse(req.body);
     const userId = req.user!.id;

@@ -78,6 +78,7 @@ import { haptics } from '../haptics';
 import { sessionTitle, sessionCaption } from '../format';
 import { usePausedDiagnostic } from './pushed/analyze';
 import { MedicalDisclaimer } from '../../components/ui/MedicalDisclaimer';
+import { useCostHint } from '../credits';
 
 const C = v2.color;
 const plain = (t: string) => t.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
@@ -319,6 +320,8 @@ export function HomePage() {
   const [draftEdit, setDraftEdit] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const cmode = composerMode(latestAgentCards(thread.state), draftEdit);
+  // Credits: the reply's cost in the placeholder (free users with metering on only).
+  const chatHint = useCostHint('coach_chat');
   const findCard = (id: string): Card | undefined => allCards(thread.stateRef.current).find((c) => c.id === id);
   const editDraft = useCallback((c: Card) => { setDraftEdit(c.id); setText(c.draft?.body ?? ''); inputRef.current?.focus(); }, []);
   const handlers = useMemo<CardHandlers>(() => ({
@@ -671,7 +674,7 @@ export function HomePage() {
             onFocus={() => { setFocus(true); enterChat(); prepareTypingFeel(); }}
             onBlur={() => { setAnswering(false); onBlur(); }}
             onSubmitEditing={() => void send()}
-            placeholder={leaving ? '' : cmode.kind === 'ask' && answering ? 'Type your answer' : (attachPlaceholder(attach) ?? cmode.placeholder)}
+            placeholder={leaving ? '' : cmode.kind === 'ask' && answering ? 'Type your answer' : (attachPlaceholder(attach) ?? (chatHint && cmode.kind !== 'ask' ? `${cmode.placeholder} · ${chatHint}` : cmode.placeholder))}
             placeholderTextColor={C.placeholder}
             style={[styles.input, inputText]}
             returnKeyType="send"

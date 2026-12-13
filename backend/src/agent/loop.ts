@@ -225,6 +225,8 @@ export interface AgentTurnOptions {
   readOnly?: boolean;
   /** Appended to the system prompt for this turn (e.g. the needsSupport rule). */
   systemAddendum?: string;
+  /** Model override for this turn (credits: Pro fair-use soft cap routes to a cheaper model). */
+  model?: string;
 }
 
 // Phase 6 — sub-agent delegation. One level deep: the top-level agent can
@@ -315,19 +317,19 @@ export function withMessageCacheBreakpoints(messages: Anthropic.MessageParam[]):
 /** One model call; if the API rejects tool search, retry once without it. */
 async function createWithFallback(
   anthropic: Pick<Anthropic, 'messages'>,
-  params: { system: Anthropic.TextBlockParam[]; tools: AgentTool[]; messages: Anthropic.MessageParam[] },
+  params: { system: Anthropic.TextBlockParam[]; tools: AgentTool[]; messages: Anthropic.MessageParam[]; model?: string },
   stream: false,
 ): Promise<Anthropic.Message>;
 async function createWithFallback(
   anthropic: Pick<Anthropic, 'messages'>,
-  params: { system: Anthropic.TextBlockParam[]; tools: AgentTool[]; messages: Anthropic.MessageParam[]; onText: (d: string) => void },
+  params: { system: Anthropic.TextBlockParam[]; tools: AgentTool[]; messages: Anthropic.MessageParam[]; onText: (d: string) => void; model?: string },
   stream: true,
 ): Promise<Anthropic.Message>;
 async function createWithFallback(anthropic: Pick<Anthropic, 'messages'>, params: any, stream: boolean): Promise<Anthropic.Message> {
   const attempt = async () => {
     const effort = configuredEffort();
     const req: Record<string, unknown> = {
-      model: MODEL,
+      model: params.model || MODEL,
       max_tokens: MAX_TOKENS,
       system: params.system,
       tools: toolParams(params.tools),
@@ -502,7 +504,7 @@ export async function runAgentTurn(
   while (iterations < MAX_ITERATIONS && guard.modelCalls < MAX_MODEL_CALLS_PER_TURN) {
     iterations++;
     guard.modelCalls++;
-    const res = await createWithFallback(anthropic, { system, tools, messages }, false);
+    const res = await createWithFallback(anthropic, { system, tools, messages, model: opts.model }, false);
     addUsage(usage, res);
     // Record the assistant turn verbatim so tool_use ids line up with the
     // tool_result blocks we send next (tool-search blocks included).
@@ -683,6 +685,8 @@ export interface StreamOptions {
   turnId?: string;
   /** Appended to the system prompt for this turn (e.g. the needsSupport rule). */
   systemAddendum?: string;
+  /** Model override for this turn (credits: Pro fair-use soft cap). */
+  model?: string;
 }
 
 /**
@@ -789,7 +793,7 @@ export async function streamAgentTurn(
     guard.modelCalls++;
     onEvent({ type: 'status', phase: 'thinking' });
     const res = await createWithFallback(anthropic, {
-      system, tools, messages,
+      system, tools, messages, model: opts.model,
       onText: (delta: string) => {
         if (ttftMs === undefined && delta) ttftMs = Date.now() - turnStartMs;
         finalText += delta;

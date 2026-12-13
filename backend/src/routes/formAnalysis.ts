@@ -63,6 +63,8 @@ import {
   VIDEO_SLOT_WAIT_MS,
   VIDEO_BUSY_MESSAGE,
 } from '../services/videoUpload.js';
+import { checkCredits, chargeCredits, type CreditCheck } from '../services/credits/ledger.js';
+import { sendOutOfCredits } from '../middleware/creditGate.js';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -167,6 +169,10 @@ const formVideoPrecheck = async (req: any, res: any, next: any) => {
     req.formVideoTier = tier;
     const quota = await peekDailyQuota(req.user!.id, tier, FEATURE.FORM_VIDEO);
     if (!quota.allowed) return quotaExceeded(res, req.user!.id, quota);
+    // Credits: checked before the upload streams; charged only when the analysis completes.
+    const credits = await checkCredits({ ...req.user!, tier }, 'form_video');
+    if (sendOutOfCredits(res, credits)) return;
+    req.formVideoCredits = credits;
     next();
   } catch (err) {
     console.error('[form-analysis] precheck failed:', err);
@@ -295,6 +301,8 @@ router.post('/form-analysis/video', requireAuth, aiLimiter, formVideoPrecheck, u
             errorMessage: null,
           },
         });
+        const credits = (req as any).formVideoCredits as CreditCheck | undefined;
+        if (credits) void chargeCredits({ ...req.user!, tier }, credits);
         // Agent-first app: the result also lands in the chat as Anakin's turn.
         // v4 (flow H): the result is the turn — the summary as the text, the
         // evidence as receipts, and the card leads with the fault and its cue.

@@ -1,0 +1,73 @@
+// Credit metering — flag, prices and allowances (founder-approved design,
+// Dec 2026). Everything here is read from env on each call so a test (or an
+// ops flip + restart) sees the current value.
+//
+//   CREDITS_ENABLED=1            on for everyone
+//   CREDITS_USERS=a@b.com,uid    allowlist (ids and/or emails)
+//   CREDITS_PRO_SOFTCAP=1500     Pro fair use: credit-equivalents per cycle
+//                                before coach chat moves to CREDITS_SOFTCAP_MODEL
+//   CREDITS_SOFTCAP_MODEL=       cheaper coach model past the soft cap
+//                                (unset = keep the current model, just log)
+//
+// Flag off ⇒ every gate is a no-op and behaviour is identical to before.
+
+export type CreditFeature =
+  | 'coach_chat'
+  | 'food_photo'
+  | 'food_parse'
+  | 'form_video'
+  | 'program_rebuild'
+  | 'lift_diagnostic';
+
+/** Price per action, in credits. Manual logging, barcode scans, workout logging, charts and the first program build are free. */
+export const CREDIT_PRICES: Readonly<Record<CreditFeature, number>> = Object.freeze({
+  coach_chat: 2,
+  food_photo: 1,
+  food_parse: 1,
+  form_video: 5,
+  program_rebuild: 10,
+  lift_diagnostic: 10,
+});
+
+/** Free allowance per cycle (the cycle resets on the signup anniversary day). */
+export const FREE_ALLOWANCE = 40;
+/** One-time welcome bonus, spent first, gone after BONUS_DAYS from signup. */
+export const WELCOME_BONUS = 30;
+export const BONUS_DAYS = 7;
+
+function allowSet(): Set<string> {
+  return new Set((process.env.CREDITS_USERS ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean));
+}
+
+/** Is metering on for this user? Same shape as the other (id, email) flags. */
+export function creditsAvailableFor(userId: string, email?: string | null): boolean {
+  if (process.env.CREDITS_ENABLED === '1') return true;
+  const allow = allowSet();
+  if (!allow.size) return false;
+  if (allow.has(userId.toLowerCase())) return true;
+  return !!email && allow.has(email.toLowerCase());
+}
+
+/** True when the flag could be on for anyone (cheap pre-check for sweeps). */
+export function creditsOnAnywhere(): boolean {
+  return process.env.CREDITS_ENABLED === '1' || allowSet().size > 0;
+}
+
+/** Allowlisted emails (for the proactive sweep's user query). */
+export function creditsAllowlist(): string[] {
+  return [...allowSet()];
+}
+
+export function isProTier(tier: string | null | undefined): boolean {
+  return tier === 'pro' || tier === 'enterprise';
+}
+
+export function proSoftCap(): number {
+  const n = parseInt(process.env.CREDITS_PRO_SOFTCAP ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : 1500;
+}
+
+export function softCapModel(): string | null {
+  const m = (process.env.CREDITS_SOFTCAP_MODEL ?? '').trim();
+  return m || null;
+}

@@ -19,6 +19,7 @@ import { formAnalysisApi } from '../../src/lib/api';
 import { haptics } from '../../src/v2/haptics';
 import { qk } from '../../src/v2/data';
 import { track } from '../../src/v2/track';
+import { useCostHint } from '../../src/v2/credits';
 
 let vision: any = null;
 try { vision = require('react-native-vision-camera'); } catch { vision = null; }
@@ -47,6 +48,8 @@ export default function FormCheckScreen() {
   const initial = LIFTS.find((l) => l.toLowerCase() === String(params.lift ?? '').toLowerCase()) ?? 'Squat';
   const [lift, setLift] = useState<(typeof LIFTS)[number]>(initial);
   const [stage, setStage] = useState<'aim' | 'recording' | 'review' | 'uploading' | 'reading'>('aim');
+  // Credits: what the analysis costs (null unless a free user with metering on). A chat clip is analysed the same way.
+  const videoHint = useCostHint('form_video');
   const [clip, setClip] = useState<string | null>(null);
   const [secs, setSecs] = useState(0);
   const [keepStills, setKeepStills] = useState(false);
@@ -117,6 +120,8 @@ export default function FormCheckScreen() {
             <Pressable onPress={stage === 'recording' ? stop : start} disabled={!hasCam || !perm.hasPermission} style={[styles.shutter, (!hasCam || !perm.hasPermission) && { opacity: 0.4 }]} accessibilityLabel={stage === 'recording' ? 'Stop recording' : 'Start recording'}>
               <View style={stage === 'recording' ? styles.stopInner : styles.recInner} />
             </Pressable>
+            {/* Credits: what the analysis costs (free users with metering on only). */}
+            {stage === 'aim' && videoHint ? <Text style={[T.caption, { color: v2.color.darkMuted, marginTop: 10 }]}>{videoHint}</Text> : null}
           </View>
         </>
       ) : stage === 'review' ? (

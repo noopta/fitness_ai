@@ -53,6 +53,7 @@ import {
   VIDEO_SLOT_WAIT_MS,
   VIDEO_BUSY_MESSAGE,
 } from '../services/videoUpload.js';
+import { checkCredits, chargeCredits, creditUserFor, type CreditCheck, type OutOfCredits } from '../services/credits/ledger.js';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -90,6 +91,13 @@ const videoJobs = new Map<string, AbortController>();
 class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
+  }
+}
+
+/** A free account without enough credits for the verdict: answered 402 with the credits body. */
+class OutOfCreditsError extends Error {
+  constructor(public body: OutOfCredits) {
+    super(body.error);
   }
 }
 
@@ -308,6 +316,7 @@ async function serialized<T>(sessionId: string, fn: () => Promise<T>): Promise<T
 }
 
 function sendError(res: Response, err: unknown, label: string) {
+  if (err instanceof OutOfCreditsError) return res.status(402).json(err.body);
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   if (err instanceof z.ZodError) return res.status(400).json({ error: 'Invalid request', details: err.errors });
   console.error(`[lift-diagnostic] ${label}:`, err);
@@ -442,11 +451,19 @@ async function applyTurn(
             throw err;
           }
         }
+        // Credits: one lift_diagnostic per run (keyed by the session), charged once the verdict exists.
+        const creditUser = await creditUserFor(userId);
+        const credits: CreditCheck = creditUser
+          ? await checkCredits(creditUser, 'lift_diagnostic', { key: `lift_diagnostic:${session.id}` })
+          : { kind: 'off' };
+        if (credits.kind === 'insufficient') throw new OutOfCreditsError(credits.body);
         const tier = await freshTier(userId);
         const quota = await consumeDailyQuota(userId, tier, FEATURE.LIFT_DIAGNOSTIC);
         if (!quota.allowed) return { limitReached: true };
         try {
-          return { verdict: await generateVerdict(session, userId) };
+          const verdict = await generateVerdict(session, userId);
+          if (creditUser) await chargeCredits(creditUser, credits);
+          return { verdict };
         } catch (err) {
           await refundDailyQuota(userId, tier, FEATURE.LIFT_DIAGNOSTIC).catch(() => {});
           throw err;

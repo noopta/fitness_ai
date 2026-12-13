@@ -66,8 +66,14 @@ router.post('/coach/onboarding/build', requireAuth, aiLimiter, async (req, res) 
     // Generate through the existing program route's handler by an internal
     // request, so tier checks, RAG, reveal sources and caching all apply.
     const { generateProgramForUser } = await import('./coach.js');
+    // Credits: the first build (no saved program) is free; rebuilding through onboarding again costs program_rebuild.
+    const { programRebuildCheck, creditsPayForRebuild } = await import('../services/credits/program.js');
+    const { chargeCredits } = await import('../services/credits/ledger.js');
+    const { check: credits, user: creditUser } = await programRebuildCheck(userId);
+    if (credits.kind === 'insufficient') return res.status(402).json(credits.body);
     const gentle = answers.redFlagRoute === 'gentle';
     const result: any = await generateProgramForUser(userId, {
+      creditsPaid: creditsPayForRebuild(credits),
       goal: gentle ? `${goal} — gentle plan while a clinician clears the red flag` : goal,
       daysPerWeek: gentle ? Math.min(3, daysPerWeek) : daysPerWeek,
       durationWeeks,
@@ -84,6 +90,7 @@ router.post('/coach/onboarding/build', requireAuth, aiLimiter, async (req, res) 
       sources: result?.sources ?? [],
       program,
     });
+    if (creditUser) void chargeCredits(creditUser, credits);
   } catch (err: any) {
     if (err?.name === 'ZodError') return res.status(400).json({ error: 'Invalid request', details: err.errors });
     console.error('[onboarding/build]', err?.message ?? err);

@@ -14,6 +14,7 @@ import { parseJsonObjectColumn } from '../services/jsonColumn.js';
 import { bounded } from '../validation/physiologicalBounds.js';
 import { planLockedFor, stripPrescription, formatPlanAsText, legacyPlanView } from '../services/diagnosticPlan.js';
 import { parseSessionFlags } from '../services/sessionFlags.js';
+import { creditGate } from '../middleware/creditGate.js';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -456,7 +457,8 @@ router.post('/sessions/:id/messages', requireAuth, checkAnalysisRateLimit, async
 // requireAuth (was optionalAuth): checkAnalysisRateLimit keys off req.user, so
 // under optionalAuth an anonymous caller skipped the free-tier quota entirely
 // and got unlimited plan generation.
-router.post('/sessions/:id/generate', requireAuth, checkAnalysisRateLimit, async (req, res) => {
+// Credits: the legacy diagnostic's plan is one lift_diagnostic per session (idempotent by session id).
+router.post('/sessions/:id/generate', requireAuth, creditGate('lift_diagnostic', { key: (req) => `lift_diagnostic:${req.params.id}` }), checkAnalysisRateLimit, async (req, res) => {
   try {
     const { id } = req.params;
 

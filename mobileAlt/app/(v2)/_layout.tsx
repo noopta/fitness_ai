@@ -17,6 +17,7 @@ import { markV2Boot } from '../../src/v2/crashGuard';
 import { useAppleHealthAutoSync } from '../../src/health/useAppleHealthAutoSync';
 import { MomentPresenter } from '../../src/v2/moments/MomentPrompt';
 import { KeyboardDoneBar } from '../../src/components/ui/KeyboardDoneBar';
+import { OutOfCreditsSheet } from '../../src/v2/shell/OutOfCreditsSheet';
 
 export default function V2Layout() {
   const ready = useV2Fonts();
@@ -50,6 +51,8 @@ export default function V2Layout() {
       </Stack>
       {/* A log anywhere in the shell that earns a moment raises the congratulation + share prompt. */}
       <MomentPresenter />
+      {/* Credits: a 402 out_of_credits anywhere raises the Pro upgrade sheet (renders nothing otherwise). */}
+      <OutOfCreditsSheet />
       {/* The one "Done" strip on top of the keyboard for every v2 input (inputAccessoryViewID={KEYBOARD_DONE_ID}). */}
       <KeyboardDoneBar />
     </HomeVideoProvider>
