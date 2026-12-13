@@ -1,12 +1,12 @@
 ---
 title: "Axiom Pricing: Free and Pro Plans"
-description: "Axiom pricing: Free ($0, 2 diagnostics a day, all 9 lifts, no credit card) and Pro ($12.99 a month) with adaptive programs, nutrition profiling, 24/7 AI coach and wearable sync. Compared with Fitbod."
+description: "Axiom is free to start. Pro is $12.99 a month, first month free: adaptive programs, nutrition profiling, AI coach and Apple Watch sync. Compared with Fitbod."
 slug: /pricing
 ---
 
 # Axiom pricing: Free and Pro
 
-Axiom is adaptive strength training built on elite training science, so your program and nutrition keep changing as you log and you keep progressing. It has two plans. **Free** costs $0, includes 2 diagnostics a day on all 9 supported lifts, and needs no credit card. **Pro** costs **$12.99 a month**, month to month, and new subscribers get the **first month free**. Pro adds unlimited analyses, personalized programming, adaptive nutrition profiling, a 24/7 coaching chat, Apple Watch and Fitbit sync, and photo and text meal logging. You can cancel anytime. There is no annual or lifetime plan. Both are in the Axiom app for iPhone; Android is coming soon. Sign-up, sign-in and subscriptions all happen in the app.
+Axiom is adaptive strength training built on elite training science, so your program and nutrition keep changing as you log and you keep progressing. It has two plans. **Free** costs $0, includes 2 diagnostics a day on all 9 supported lifts, and needs no credit card. **Pro** costs **$12.99 a month**, month to month, and new subscribers get the **first month free**. Pro adds unlimited analyses, personalized programming, adaptive nutrition profiling, a 24/7 coaching chat, Apple Watch sync, and photo and text meal logging. You can cancel anytime. There is no annual or lifetime plan. Both are in the Axiom app for iPhone; Android is coming soon. Sign-up, sign-in and subscriptions all happen in the app.
 
 ## Plans at a glance
 
@@ -22,7 +22,7 @@ Axiom is adaptive strength training built on elite training science, so your pro
 | Adaptive nutrition engine and proactive recommendations | No | Yes |
 | Photo-scan and text meal logging | No | Yes |
 | 24/7 AI coach chat (Anakin) for training and nutrition | No | Yes |
-| Apple Watch and Fitbit sync | No | Yes |
+| Apple Watch sync (Fitbit in limited beta) | No | Yes |
 | Social feed, friends and direct messages | No | Yes |
 | Share your analysis results | Yes | Yes |
 
@@ -38,7 +38,7 @@ The full stack:
 - **Adaptive nutrition** that learns your foods and maps their effect on gym performance, daily energy and focus, with meal and macro suggestions before you stall.
 - **Strength profiling** that gets sharper with every log and flags weak points early.
 - **Anakin, the 24/7 AI coach,** for training and nutrition questions, with your diagnostic history, program phase and logged meals in context. Anakin proposes changes with the numbers behind them, and nothing changes until you confirm.
-- **Apple Watch and Fitbit sync,** so your wearable data can inform how your training is adjusted.
+- **Apple Watch sync,** so your wearable data can inform how your training is adjusted. Fitbit connection is in limited beta.
 - **Fast logging:** photo-scan a meal or type what you ate.
 - **Unlimited diagnostics** with full history.
 
@@ -55,7 +55,7 @@ Fitbod is the most common comparison for a paid strength training app. This tabl
 | Nutrition tracking | Yes, in Pro: micronutrient-level nutrition profile, photo and text meal logging | Not offered |
 | Program adaptation | Program and nutrition targets adjust as you log; you confirm each change | Algorithm builds each workout from your history and muscle recovery |
 | AI coach chat | 24/7 in Pro, with your logs and meals in context | No in-app chat; trainers reachable by email |
-| Wearable support | Syncs with Apple Watch and Fitbit | Apple Watch companion app; no direct Fitbit connection on iOS |
+| Wearable support | Syncs with Apple Watch through Apple Health; Fitbit in limited beta | Apple Watch companion app; no direct Fitbit connection on iOS |
 | Platforms | iPhone now, Android coming soon | iPhone, Apple Watch, Mac, Android and Wear OS |
 
 On monthly price, Axiom Pro ($12.99) costs less than Fitbod ($15.99), and Axiom has a Free plan that does not expire. Fitbod's yearly plan at $95.99 is lower than twelve months of Axiom Pro, and Axiom has no yearly option. Fitbod also has an Apple Watch app and an Android app today. See the full [Axiom vs Fitbod comparison](/vs/fitbod) for the strengths of each app.
@@ -90,7 +90,7 @@ Axiom Free costs $0 with no credit card and no end date. You get 2 diagnostic an
 Axiom Pro is $12.99 a month. Fitbod is $15.99 a month or $95.99 a year, with a 7-day trial and no free plan. Fitbod does not offer nutrition tracking.
 
 **Does Axiom work with Apple Watch and Fitbit?**
-Yes. Pro syncs with Apple Watch and Fitbit so wearable data can inform how your training is adjusted.
+Pro syncs with Apple Watch through Apple Health, so wearable data can inform how your training is adjusted. Fitbit connection is in limited beta and not yet open to every account.
 
 **Is there an Android app?**
 Not yet. Axiom is on iPhone now, and Android is coming soon.
