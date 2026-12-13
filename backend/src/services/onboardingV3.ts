@@ -87,7 +87,7 @@ export function targetsFor(i: Intake): V3Targets {
     trainingDaysPerWeek: i.daysPerWeek,
   });
   return {
-    macros: { ...macros, fiberG: macros.fiberG ?? null },
+    macros: { calories: macros.calories, proteinG: macros.proteinG ?? 0, carbsG: macros.carbsG ?? 0, fatG: macros.fatG ?? 0, fiberG: macros.fiberG ?? null },
     micros: targets.filter((t) => t.direction === 'meet').map(({ key, label, unit, target }) => ({ key, label, unit, target })),
   };
 }

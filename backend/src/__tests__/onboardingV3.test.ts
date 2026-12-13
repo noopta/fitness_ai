@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 
-const user = { findUnique: vi.fn(async () => ({ acceptedTermsAt: null })), update: vi.fn(async () => ({})) };
+const user = { findUnique: vi.fn(async (_a?: any): Promise<any> => ({ acceptedTermsAt: null })), update: vi.fn(async (_a?: any): Promise<any> => ({})) };
 vi.mock('@prisma/client', () => ({ PrismaClient: vi.fn(function (this: any) { this.user = user; }) }));
 vi.mock('../middleware/requireAuth.js', () => ({ requireAuth: (req: any, _res: any, next: any) => { req.user = { id: 'u1', email: 'a@b.co', tier: 'free' }; next(); } }));
 vi.mock('../middleware/rateLimiter.js', () => ({ aiLimiter: (_req: any, _res: any, next: any) => next() }));
@@ -86,7 +86,7 @@ describe('POST /onboarding/v3/complete', () => {
     expect(r.body.programReady).toBe(true);
     expect(r.body.phases).toHaveLength(2);
     expect(r.body.totalWeeks).toBe(12);
-    const data: any = user.update.mock.calls[0][0].data;
+    const data: any = (user.update.mock.calls[0] as any)[0].data;
     expect(data.coachOnboardingDone).toBe(true);
     expect(data.heightCm).toBe(168);
     expect(data.acceptedTermsAt).toBeInstanceOf(Date);
@@ -112,7 +112,7 @@ describe('POST /onboarding/v3/complete', () => {
   it('keeps an existing Terms acceptance', async () => {
     user.findUnique.mockResolvedValueOnce({ acceptedTermsAt: new Date('2026-10-01') } as any);
     await request(app).post('/api/onboarding/v3/complete').send({ intake, trainMode: 'freestyle', dietMode: 'log' });
-    expect('acceptedTermsAt' in user.update.mock.calls[0][0].data).toBe(false);
+    expect('acceptedTermsAt' in (user.update.mock.calls[0] as any)[0].data).toBe(false);
   });
 });
 
