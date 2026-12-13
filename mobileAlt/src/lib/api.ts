@@ -1681,3 +1681,15 @@ export const formAnalysisApi = {
     }
   },
 };
+
+// Onboarding v3 ("Halo") — backend/src/routes/onboardingV3.ts.
+export const onboardingV3Api = {
+  targets: (intake: Record<string, unknown>): Promise<{ macros: { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null }; micros: { key: string; label: string; unit: string; target: number }[] }> =>
+    apiFetch('/onboarding/v3/targets', { method: 'POST', body: JSON.stringify({ intake }) }),
+  complete: (body: { intake: Record<string, unknown>; trainMode: 'plan' | 'freestyle'; dietMode: 'plan' | 'log'; lastLift?: { name: string; weightKg: number; reps: number } | null }): Promise<{
+    kind: string; trainMode: 'plan' | 'freestyle'; dietMode: 'plan' | 'log'; programReady: boolean; programError: 'upgrade' | 'failed' | null;
+    phases: { name: string; weeks: number; focus: string }[]; totalWeeks: number; reasons: string[];
+    targets: { macros: { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null }; micros: { key: string; label: string; unit: string; target: number }[] };
+    targetsSaved: boolean;
+  }> => apiFetch('/onboarding/v3/complete', { method: 'POST', body: JSON.stringify(body), timeoutMs: LONG_TIMEOUT_MS }),
+};

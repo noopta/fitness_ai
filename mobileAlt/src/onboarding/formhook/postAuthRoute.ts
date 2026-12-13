@@ -31,7 +31,7 @@ import { TRAINER_HOME, loadTrainerMode } from '../../features/personal-training/
  */
 export async function postAuthDestination(
   user: { coachOnboardingDone?: boolean; dateOfBirth?: string | null } | null | undefined,
-  features?: { onboardingFormHook?: boolean; diagnosticFirstOnboarding?: boolean; liftDiagnosticConversation?: boolean; uiV2?: boolean; directEntryPaywall?: boolean; freestyle?: boolean; logAdaptation?: boolean; phaseInference?: boolean; mealPhotoV2?: boolean },
+  features?: { onboardingFormHook?: boolean; diagnosticFirstOnboarding?: boolean; liftDiagnosticConversation?: boolean; uiV2?: boolean; directEntryPaywall?: boolean; freestyle?: boolean; logAdaptation?: boolean; phaseInference?: boolean; mealPhotoV2?: boolean; onboardingV3?: boolean },
 ): Promise<string> {
   if (!user) return '/(auth)/welcome';
   // Signed in as a personal trainer: the dashboard, ahead of every athlete
@@ -45,6 +45,9 @@ export async function postAuthDestination(
   // funnel flag so the v1 funnels never fire for a v2 user.
   // With the direct-entry paywall on, new v2 users skip the onboarding too and
   // land on Home; features are Pro-gated there (src/v2/shell/proGate.ts).
+  // Onboarding v3 (Halo): the server sets this only for a new account that
+  // hasn't onboarded, so it can't pull an existing user back into a first run.
+  if (features?.uiV2 && !v2SuppressedSync() && features.onboardingV3 && !user.coachOnboardingDone) return '/(v2)/start';
   if (features?.uiV2 && !v2SuppressedSync()) return user.coachOnboardingDone || features.directEntryPaywall ? '/(v2)' : '/(v2)/onboarding';
   if (user.coachOnboardingDone) return '/(tabs)';
   // Classic paywall (server flag): new users go straight into the app. The coach
