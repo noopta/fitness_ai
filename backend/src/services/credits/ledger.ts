@@ -9,7 +9,7 @@
 
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { CREDIT_PRICES, type CreditFeature, creditsAvailableFor, isProTier, proSoftCap, softCapModel } from './config.js';
+import { CREDIT_PRICES, type CreditFeature, creditsAvailableFor, isProTier, proSoftCap, softCapModel, WALLET_KEY, CREDIT_PACKS } from './config.js';
 import { computeBalance, type BalanceView } from './math.js';
 
 let prisma: any = new PrismaClient();
@@ -24,14 +24,32 @@ async function signupAt(userId: string): Promise<Date> {
   return row?.createdAt ? new Date(row.createdAt) : new Date();
 }
 
-export async function balanceFor(userId: string, now: Date = new Date()): Promise<BalanceView> {
+/** Bought credits left (sum of wallet rows; refunds can push it below 0, shown as 0). */
+export async function walletBalance(userId: string): Promise<number> {
+  const agg = await prisma.creditLedger.aggregate({ where: { userId, cycleKey: WALLET_KEY }, _sum: { delta: true } });
+  return agg?._sum?.delta ?? 0;
+}
+
+export interface FullBalance extends BalanceView {
+  /** Bought credits left in the wallet (never resets). Included in `balance`. */
+  purchased: number;
+  /** The monthly part alone (bonus + allowance + grants), spent before the wallet. */
+  cycleBalance: number;
+}
+
+export async function balanceFor(userId: string, now: Date = new Date()): Promise<FullBalance> {
   const anchor = await signupAt(userId);
   const key = computeBalance(anchor, now, []).cycleKey;
-  const rows = await prisma.creditLedger.findMany({
-    where: { userId, cycleKey: key },
-    select: { delta: true, cost: true, createdAt: true },
-  });
-  return computeBalance(anchor, now, rows.map((r: any) => ({ delta: r.delta, cost: r.cost, createdAt: new Date(r.createdAt) })));
+  const [rows, wallet] = await Promise.all([
+    prisma.creditLedger.findMany({
+      where: { userId, cycleKey: key },
+      select: { delta: true, cost: true, createdAt: true },
+    }),
+    walletBalance(userId),
+  ]);
+  const view = computeBalance(anchor, now, rows.map((r: any) => ({ delta: r.delta, cost: r.cost, createdAt: new Date(r.createdAt) })));
+  const purchased = Math.max(0, wallet);
+  return { ...view, cycleBalance: view.balance, purchased, balance: view.balance + purchased };
 }
 
 export interface OutOfCredits {
@@ -90,21 +108,35 @@ export async function chargeCredits(user: CreditUser, check: CreditCheck, now: D
   if (check.kind !== 'pro' && check.kind !== 'charge') return false;
   if (check.kind === 'charge' && check.alreadyCharged) return false;
   try {
-    const anchor = await signupAt(user.id);
-    const cycleKey = computeBalance(anchor, now, []).cycleKey;
     const pro = check.kind === 'pro';
-    await prisma.creditLedger.create({
-      data: {
+    const view = await balanceFor(user.id, now);
+    const cycleKey = view.cycleKey;
+    // The monthly part pays first; whatever it can't cover comes out of the wallet.
+    const fromCycle = pro ? 0 : Math.min(check.cost, view.cycleBalance);
+    const fromWallet = pro ? 0 : check.cost - fromCycle;
+    const rows: any[] = [{
+      userId: user.id,
+      delta: pro ? 0 : -fromCycle,
+      cost: check.cost,
+      feature: check.feature,
+      tier: user.tier,
+      cycleKey,
+      idempotencyKey: check.key,
+      createdAt: now,
+    }];
+    if (fromWallet > 0) {
+      rows.push({
         userId: user.id,
-        delta: pro ? 0 : -check.cost,
-        cost: check.cost,
+        delta: -fromWallet,
+        cost: 0,
         feature: check.feature,
         tier: user.tier,
-        cycleKey,
-        idempotencyKey: check.key,
+        cycleKey: WALLET_KEY,
+        idempotencyKey: `${check.key}:wallet`,
         createdAt: now,
-      },
-    });
+      });
+    }
+    await prisma.$transaction(rows.map((data) => prisma.creditLedger.create({ data })));
     return true;
   } catch (err: any) {
     // Unique violation = this key was charged by a concurrent request: fine.
@@ -133,17 +165,21 @@ export interface CreditsView {
   prices: Record<CreditFeature, number>;
   /** Pro only: credit-equivalents used this cycle (fair-use meter). */
   used?: number;
+  /** Bought credits left (included in balance). */
+  purchased: number;
+  /** One-time packs on sale: App Store product id → credits. */
+  packs: Record<string, number>;
 }
 
 /** GET /api/credits payload. */
 export async function creditsView(user: CreditUser, now: Date = new Date()): Promise<CreditsView> {
   const prices = { ...CREDIT_PRICES };
   if (!creditsAvailableFor(user.id, user.email)) {
-    return { enabled: false, tier: user.tier, balance: null, allowance: 0, bonus: 0, bonusExpiresAt: null, resetsAt: null, prices };
+    return { enabled: false, tier: user.tier, balance: null, allowance: 0, bonus: 0, bonusExpiresAt: null, resetsAt: null, prices, purchased: 0, packs: {} };
   }
   const view = await balanceFor(user.id, now);
   if (isProTier(user.tier)) {
-    return { enabled: true, tier: user.tier, balance: null, allowance: 0, bonus: 0, bonusExpiresAt: null, resetsAt: view.resetsAt.toISOString(), prices, used: view.used };
+    return { enabled: true, tier: user.tier, balance: null, allowance: 0, bonus: 0, bonusExpiresAt: null, resetsAt: view.resetsAt.toISOString(), prices, used: view.used, purchased: view.purchased, packs: {} };
   }
   return {
     enabled: true,
@@ -154,7 +190,45 @@ export async function creditsView(user: CreditUser, now: Date = new Date()): Pro
     bonusExpiresAt: view.bonusExpiresAt?.toISOString() ?? null,
     resetsAt: view.resetsAt.toISOString(),
     prices,
+    purchased: view.purchased,
+    packs: { ...CREDIT_PACKS },
   };
+}
+
+/**
+ * Grant a verified pack purchase into the wallet. Idempotent per App Store
+ * transaction: a retried verify (or a restore) never grants twice.
+ */
+export async function grantPack(userId: string, productId: string, transactionId: string, tier: string): Promise<{ granted: boolean; credits: number }> {
+  const credits = CREDIT_PACKS[productId];
+  if (!credits) return { granted: false, credits: 0 };
+  try {
+    await prisma.creditLedger.create({
+      data: { userId, delta: credits, cost: 0, feature: 'purchase', tier, cycleKey: WALLET_KEY, idempotencyKey: `iap:${transactionId}` },
+    });
+    return { granted: true, credits };
+  } catch (err: any) {
+    if (err?.code === 'P2002') return { granted: false, credits };
+    throw err;
+  }
+}
+
+/**
+ * Apple refunded or revoked a pack: take the credits back out of the wallet
+ * (the wallet may go below 0 if they were already spent; it shows as 0).
+ */
+export async function revokePack(transactionId: string): Promise<boolean> {
+  const grant = await prisma.creditLedger.findFirst({ where: { idempotencyKey: `iap:${transactionId}`, cycleKey: WALLET_KEY } });
+  if (!grant) return false;
+  try {
+    await prisma.creditLedger.create({
+      data: { userId: grant.userId, delta: -grant.delta, cost: 0, feature: 'refund', tier: grant.tier, cycleKey: WALLET_KEY, idempotencyKey: `iap-refund:${transactionId}` },
+    });
+    return true;
+  } catch (err: any) {
+    if (err?.code === 'P2002') return false;
+    throw err;
+  }
 }
 
 /** id + email + fresh tier, for code paths that only have a userId. */

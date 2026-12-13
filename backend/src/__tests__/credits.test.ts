@@ -24,10 +24,12 @@ function fakeDb(users: Record<string, { id: string; email: string; tier: string;
   const rows: Row[] = [];
   return {
     rows,
+    $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops),
     user: { findUnique: async ({ where }: any) => users[where.id] ?? null },
     creditLedger: {
       findMany: async ({ where }: any) => rows.filter((r) => r.userId === where.userId && r.cycleKey === where.cycleKey),
-      findFirst: async ({ where }: any) => rows.find((r) => r.userId === where.userId && r.idempotencyKey === where.idempotencyKey) ?? null,
+      findFirst: async ({ where }: any) => rows.find((r) => Object.entries(where).every(([k, v]) => (r as any)[k] === v)) ?? null,
+      aggregate: async ({ where }: any) => ({ _sum: { delta: rows.filter((r) => r.userId === where.userId && r.cycleKey === where.cycleKey).reduce((a, r) => a + r.delta, 0) } }),
       create: async ({ data }: any) => {
         if (rows.some((r) => r.userId === data.userId && r.idempotencyKey === data.idempotencyKey)) throw Object.assign(new Error('unique'), { code: 'P2002' });
         const row = { id: String(rows.length + 1), ...data };
@@ -304,5 +306,71 @@ describe('G5 · free users with credits get the morning read once a week', () =>
   });
   it('Pro is untouched by G5', () => {
     expect(gateCandidate({ ...base(), tier: 'pro', recent: [sent('2026-10-29T07:00:00Z')] }, now).reason).not.toBe('free_weekly');
+  });
+});
+
+
+// ── Credit packs (App Store consumables) ─────────────────────────────────────
+describe('credit packs — wallet never resets, spent last, refundable', () => {
+  let db: ReturnType<typeof fakeDb>;
+  const PACK = 'io.axiomtraining.app.credits.100';
+  beforeEach(() => { db = fakeDb({ [FREE.id]: FREE, [PRO.id]: PRO }); ledger.setCreditsPrismaForTests(db); process.env.CREDITS_ENABLED = '1'; });
+
+  it('grants once per App Store transaction (retries and restores never double-grant)', async () => {
+    expect(await ledger.grantPack(FREE.id, PACK, 'tx-1', 'free')).toEqual({ granted: true, credits: 100 });
+    expect(await ledger.grantPack(FREE.id, PACK, 'tx-1', 'free')).toEqual({ granted: false, credits: 100 });
+    expect(await ledger.grantPack(FREE.id, 'io.axiomtraining.app.pro.monthly', 'tx-2', 'free')).toEqual({ granted: false, credits: 0 });
+    const view = await ledger.creditsView(FREE, NOW);
+    expect(view).toMatchObject({ balance: 140, purchased: 100 });
+    expect(view.packs).toEqual({ [PACK]: 100 });
+  });
+
+  it('monthly allowance pays first; the wallet covers only what it cannot', async () => {
+    await ledger.grantPack(FREE.id, PACK, 'tx-1', 'free');
+    for (let i = 0; i < 19; i++) await ledger.chargeCredits(FREE, await ledger.checkCredits(FREE, 'coach_chat', { now: NOW }), NOW);
+    expect(await ledger.creditsView(FREE, NOW)).toMatchObject({ balance: 102, purchased: 100 });
+    // 2 allowance credits left; a 5-credit form video takes 2 from the month and 3 from the wallet.
+    await ledger.chargeCredits(FREE, await ledger.checkCredits(FREE, 'form_video', { now: NOW }), NOW);
+    expect(await ledger.creditsView(FREE, NOW)).toMatchObject({ balance: 97, purchased: 97 });
+    const walletRow = db.rows.find((r) => r.cycleKey === 'wallet' && r.delta < 0)!;
+    expect(walletRow).toMatchObject({ delta: -3, cost: 0, feature: 'form_video' });
+  });
+
+  it('bought credits survive the monthly reset', async () => {
+    await ledger.grantPack(FREE.id, PACK, 'tx-1', 'free');
+    for (let i = 0; i < 25; i++) await ledger.chargeCredits(FREE, await ledger.checkCredits(FREE, 'coach_chat', { now: NOW }), NOW);
+    expect(await ledger.creditsView(FREE, NOW)).toMatchObject({ purchased: 90, balance: 90 });
+    const nextCycle = new Date(NOW.getTime() + 40 * 86_400_000);
+    expect(await ledger.creditsView(FREE, nextCycle)).toMatchObject({ purchased: 90, balance: 130 });
+  });
+
+  it('with an empty month, a free user with a pack is not refused', async () => {
+    for (let i = 0; i < 20; i++) await ledger.chargeCredits(FREE, await ledger.checkCredits(FREE, 'coach_chat', { now: NOW }), NOW);
+    expect((await ledger.checkCredits(FREE, 'coach_chat', { now: NOW })).kind).toBe('insufficient');
+    await ledger.grantPack(FREE.id, PACK, 'tx-1', 'free');
+    expect((await ledger.checkCredits(FREE, 'coach_chat', { now: NOW })).kind).toBe('charge');
+  });
+
+  it('a refund takes the credits back once; the shown balance never goes below 0', async () => {
+    await ledger.grantPack(FREE.id, PACK, 'tx-1', 'free');
+    for (let i = 0; i < 70; i++) await ledger.chargeCredits(FREE, await ledger.checkCredits(FREE, 'coach_chat', { now: NOW }), NOW);
+    expect(await ledger.revokePack('tx-1')).toBe(true);
+    expect(await ledger.revokePack('tx-1')).toBe(false);
+    expect(await ledger.revokePack('unknown')).toBe(false);
+    expect(await ledger.creditsView(FREE, NOW)).toMatchObject({ purchased: 0, balance: 0 });
+  });
+});
+
+describe('packRejection — only real, live, in-app packs grant', async () => {
+  vi.mock('../services/posthogClient.js', () => ({ default: { capture: () => {}, captureException: () => {} } }));
+  const { packRejection } = await import('../routes/appleIap.js');
+  const ok = { productId: 'io.axiomtraining.app.credits.100', bundleId: 'io.axiomtraining.app', environment: 'Production' };
+  it('accepts a production pack, refuses everything else', () => {
+    expect(packRejection(ok, true)).toBeNull();
+    expect(packRejection({ ...ok, productId: 'io.axiomtraining.app.pro.monthly' }, true)?.code).toBe('not_a_pack');
+    expect(packRejection({ ...ok, bundleId: 'com.other' }, true)?.code).toBe('wrong_app');
+    expect(packRejection({ ...ok, revocationDate: 1 }, true)?.code).toBe('revoked');
+    expect(packRejection({ ...ok, environment: 'Sandbox' }, true)?.code).toBe('sandbox_purchase');
+    expect(packRejection({ ...ok, environment: 'Sandbox' }, false)).toBeNull();
   });
 });

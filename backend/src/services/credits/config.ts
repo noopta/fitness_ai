@@ -71,3 +71,14 @@ export function softCapModel(): string | null {
   const m = (process.env.CREDITS_SOFTCAP_MODEL ?? '').trim();
   return m || null;
 }
+
+/**
+ * One-time credit packs (App Store consumables). Bought credits live in a
+ * wallet that never resets and is spent LAST — after the welcome bonus and the
+ * monthly allowance. Product id → credits granted.
+ */
+export const CREDIT_PACKS: Readonly<Record<string, number>> = Object.freeze({
+  'io.axiomtraining.app.credits.100': 100,
+});
+/** cycleKey of wallet rows (purchases, refunds, and the part of a charge the wallet paid). */
+export const WALLET_KEY = 'wallet';

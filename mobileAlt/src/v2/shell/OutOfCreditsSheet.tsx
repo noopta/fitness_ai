@@ -1,7 +1,8 @@
 // "Out of credits" sheet: any 402 { code: 'out_of_credits' } (chat, photo,
 // form check, diagnostic, program rebuild) raises it via lib/creditEvents.
-// One action: the existing paywall, framed as unlimited coaching. Overlay,
-// not a Modal (v2 sheet pattern); no inputs, so no keyboard handling.
+// Two ways out: Pro (the existing paywall, framed as unlimited coaching) or a
+// one-time credit pack (iOS, when the store returns a price). Overlay, not a
+// Modal (v2 sheet pattern); no inputs, so no keyboard handling.
 
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
@@ -11,18 +12,43 @@ import { Pressable } from '../primitives/Pressable';
 import { TextAction } from '../primitives/TextAction';
 import { v2, T } from '../theme';
 import { onOutOfCredits, type OutOfCreditsBody } from '../../lib/creditEvents';
-import { resetsLabel } from '../credits';
+import { resetsLabel, refreshCredits } from '../credits';
+import { fetchCreditPackPrice, buyCreditPack, settlePendingCreditPacks } from '../../lib/iap';
+import { emitCreditsChanged } from '../../lib/creditEvents';
+import { posthog } from '../../lib/analytics';
 import { trackScreen } from '../../lib/analytics';
 
 export function OutOfCreditsSheet() {
   const [body, setBody] = useState<OutOfCreditsBody | null>(null);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  useEffect(() => onOutOfCredits((b) => { setBody(b); trackScreen('v2.credits.out'); }), []);
+  const [packPrice, setPackPrice] = useState<string | null>(null);
+  const [buying, setBuying] = useState(false);
+  const [packError, setPackError] = useState<string | null>(null);
+  useEffect(() => onOutOfCredits((b) => { setBody(b); setPackError(null); trackScreen('v2.credits.out'); }), []);
+  // A pack paid for but never granted (app killed mid-purchase) is granted on the next launch.
+  useEffect(() => { settlePendingCreditPacks().then((n) => { if (n > 0) { emitCreditsChanged(); refreshCredits(); } }); }, []);
+  useEffect(() => { if (body && !packPrice) fetchCreditPackPrice().then(setPackPrice); }, [body, packPrice]);
   if (!body) return null;
   const resets = resetsLabel(body.resetsAt);
   const close = () => setBody(null);
   const upgrade = () => { close(); router.push({ pathname: '/(v2)/paywall', params: { gate: '1', credits: '1' } } as any); };
+  const buyPack = async () => {
+    if (buying) return;
+    setBuying(true); setPackError(null);
+    posthog.capture('credit_pack_tapped', { cost: body.cost, balance: body.balance });
+    try {
+      await buyCreditPack();
+      emitCreditsChanged(); await refreshCredits();
+      close();
+    } catch (err: any) {
+      // A cancelled purchase isn't an error worth showing.
+      const msg = String(err?.code ?? err?.message ?? '');
+      if (!/cancel/i.test(msg)) setPackError('That didn’t go through. You weren’t charged twice; try again in a moment.');
+    } finally {
+      setBuying(false);
+    }
+  };
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: v2.color.scrim }]} onPress={close} accessibilityLabel="Close" />
@@ -34,6 +60,13 @@ export function OutOfCreditsSheet() {
         </Text>
         <Text style={[T.caption, { marginTop: 8 }]}>Logging food and workouts by hand, barcode scans and your charts stay free.</Text>
         <TextAction solid onPress={upgrade} style={{ marginTop: 24 }}>See Pro</TextAction>
+        {packPrice ? (
+          <TextAction arrow={false} size={15} onPress={buyPack} style={{ marginTop: 16, alignSelf: 'center' }}>
+            {buying ? 'Buying…' : `Or buy 100 credits · ${packPrice}`}
+          </TextAction>
+        ) : null}
+        {packError ? <Text style={[T.caption, { marginTop: 8, textAlign: 'center' }]}>{packError}</Text> : null}
+        {packPrice ? <Text style={[T.caption, { marginTop: 6, textAlign: 'center' }]}>Bought credits never expire.</Text> : null}
         <TextAction muted arrow={false} size={15} onPress={close} style={{ marginTop: 16, alignSelf: 'center' }}>Not now</TextAction>
       </View>
     </View>
