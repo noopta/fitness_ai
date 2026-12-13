@@ -150,7 +150,7 @@ export default function RegisterScreen() {
           <Text style={styles.subtitle}>
             {userCount && userCount > 0
               ? `Join ${userCount.toLocaleString()} strength athletes.`
-              : 'Start your AI coaching journey'}
+              : 'Meet Anakin, your fitness companion'}
           </Text>
 
           {/* Apple Sign In — iOS only */}

@@ -123,7 +123,7 @@ export function HeroV2({ statsRow }: Props) {
                   textWrap: "pretty" as any,
                 }}
               >
-                Axiom tracks your training and nutrition as a system, building deep profiles our AI uses to proactively spot weakpoints, adapt your program, and push you toward your genetic potential.
+                Anakin, Axiom's AI fitness companion and personal trainer, tracks your training and nutrition as a system, building deep profiles our AI uses to proactively spot weakpoints, adapt your program, and push you toward your genetic potential.
               </p>
 
               {/* App-only acquisition: the store badges are the primary CTA. */}
