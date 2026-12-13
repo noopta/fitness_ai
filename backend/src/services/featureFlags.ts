@@ -280,3 +280,10 @@ export function proactiveAvailableFor(userId: string, email?: string | null): bo
 export function proactiveDryRun(): boolean { return process.env.PROACTIVE_V2_DRY_RUN === '1'; }
 /** Photos in chat (flow E). On with the agent unless explicitly '0'. */
 export function chatPhotosEnabled(): boolean { return process.env.CHAT_PHOTOS_ENABLED !== '0'; }
+
+/**
+ * Onboarding v3 ("Halo", Dec 2026): the guided first run — intake, last
+ * workout, plan-or-freestyle for training and food, first meal with its
+ * micronutrients, plan reveal. Global '1' or a per-user allowlist.
+ */
+export const onboardingV3AvailableFor = flagFor('ONBOARDING_V3_ENABLED', 'ONBOARDING_V3_USERS');

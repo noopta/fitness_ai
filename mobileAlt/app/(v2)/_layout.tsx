@@ -45,6 +45,7 @@ export default function V2Layout() {
         <Stack.Screen name="formcheck" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
         <Stack.Screen name="diagnose" options={{ gestureEnabled: false }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="start" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="paywall" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="moment" options={{ animation: 'slide_from_bottom' }} />
       </Stack>
