@@ -8,6 +8,8 @@ const mealEntry = { count: vi.fn(async (_a?: any) => 0) };
 const workoutLog = { count: vi.fn(async (_a?: any) => 0) };
 const agentMessage = { count: vi.fn(async (_a?: any) => 0) };
 vi.mock('@prisma/client', () => ({ PrismaClient: vi.fn(function (this: any) { this.user = user; this.mealEntry = mealEntry; this.workoutLog = workoutLog; this.agentMessage = agentMessage; }) }));
+let testAccount = false;
+vi.mock('../services/featureFlags.js', () => ({ isOnboardingTestAccount: () => testAccount }));
 vi.mock('../middleware/requireAuth.js', () => ({ requireAuth: (req: any, _res: any, next: any) => { req.user = { id: 'u1', email: 'a@b.co', tier: 'free' }; next(); } }));
 
 const { gettingStarted, choseFreestyle, GETTING_STARTED_DAYS } = await import('../services/gettingStarted.js');
@@ -65,6 +67,16 @@ describe('GET /getting-started', () => {
     expect(r.body.done).toBe(2);
     expect((mealEntry.count.mock.calls[0] as any)[0]).toEqual({ where: { userId: 'u1' } });
     expect((agentMessage.count.mock.calls[0] as any)[0]).toEqual({ where: { userId: 'u1', role: 'user' } });
+  });
+
+  it('treats the onboarding test account as just signed up', async () => {
+    const old = new Date('2026-09-20T00:00:00Z');
+    user.findUnique.mockResolvedValueOnce({ createdAt: old, savedProgram: null, coachProfile: null, expoPushToken: null });
+    expect((await request(app).get('/api/getting-started')).body.show).toBe(false);
+    testAccount = true;
+    user.findUnique.mockResolvedValueOnce({ createdAt: old, savedProgram: null, coachProfile: null, expoPushToken: null });
+    expect((await request(app).get('/api/getting-started')).body.show).toBe(true);
+    testAccount = false;
   });
 
   it('404s for a missing user', async () => {
