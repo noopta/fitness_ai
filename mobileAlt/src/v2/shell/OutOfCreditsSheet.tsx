@@ -1,7 +1,8 @@
 // "Out of credits" sheet: any 402 { code: 'out_of_credits' } (chat, photo,
 // form check, diagnostic, program rebuild) raises it via lib/creditEvents.
 // Two ways out: Pro (the existing paywall, framed as unlimited coaching) or a
-// one-time credit pack (iOS, when the store returns a price). Overlay, not a
+// one-time credit pack (iOS, when the store returns a price), and on the US
+// App Store also the same pack by card / Apple Pay through Stripe. Overlay, not a
 // Modal (v2 sheet pattern); no inputs, so no keyboard handling.
 
 import React, { useEffect, useState } from 'react';
@@ -12,8 +13,9 @@ import { Pressable } from '../primitives/Pressable';
 import { TextAction } from '../primitives/TextAction';
 import { v2, T } from '../theme';
 import { onOutOfCredits, type OutOfCreditsBody } from '../../lib/creditEvents';
-import { resetsLabel, refreshCredits } from '../credits';
-import { fetchCreditPackPrice, buyCreditPack, settlePendingCreditPacks } from '../../lib/iap';
+import { resetsLabel, refreshCredits, useCredits } from '../credits';
+import { fetchCreditPackPrice, buyCreditPack, settlePendingCreditPacks, isUSAppStore } from '../../lib/iap';
+import { buyCreditsWithCard } from '../../lib/cardCredits';
 import { emitCreditsChanged } from '../../lib/creditEvents';
 import { posthog } from '../../lib/analytics';
 import { trackScreen } from '../../lib/analytics';
@@ -25,6 +27,11 @@ export function OutOfCreditsSheet() {
   const [packPrice, setPackPrice] = useState<string | null>(null);
   const [buying, setBuying] = useState(false);
   const [packError, setPackError] = useState<string | null>(null);
+  const credits = useCredits();
+  const [usStore, setUsStore] = useState(false);
+  const [cardBusy, setCardBusy] = useState(false);
+  useEffect(() => { void isUSAppStore().then(setUsStore); }, []);
+  const cardPrice = credits?.cardPack && usStore ? (credits.cardPackPrice ?? null) : null;
   useEffect(() => onOutOfCredits((b) => { setBody(b); setPackError(null); trackScreen('v2.credits.out'); }), []);
   // A pack paid for but never granted (app killed mid-purchase) is granted on the next launch.
   useEffect(() => { settlePendingCreditPacks().then((n) => { if (n > 0) { emitCreditsChanged(); refreshCredits(); } }); }, []);
@@ -49,6 +56,21 @@ export function OutOfCreditsSheet() {
       setBuying(false);
     }
   };
+  const buyWithCard = async () => {
+    if (cardBusy) return;
+    setCardBusy(true); setPackError(null);
+    posthog.capture('credit_pack_card_tapped', { cost: body.cost, balance: body.balance });
+    try {
+      const r = await buyCreditsWithCard();
+      emitCreditsChanged(); await refreshCredits();
+      if (r === 'granted') close();
+      else if (r === 'pending') setPackError('Payment received. Your credits will show up in a moment.');
+    } catch (err: any) {
+      setPackError(err?.message ? String(err.message) : 'That didn’t go through. Try again in a moment.');
+    } finally {
+      setCardBusy(false);
+    }
+  };
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: v2.color.scrim }]} onPress={close} accessibilityLabel="Close" />
@@ -65,8 +87,13 @@ export function OutOfCreditsSheet() {
             {buying ? 'Buying…' : `Or buy 100 credits · ${packPrice}`}
           </TextAction>
         ) : null}
+        {cardPrice ? (
+          <TextAction arrow={false} size={15} onPress={buyWithCard} style={{ marginTop: 16, alignSelf: 'center' }}>
+            {cardBusy ? 'Opening checkout…' : `Buy 100 credits by card or Apple Pay · ${cardPrice}`}
+          </TextAction>
+        ) : null}
         {packError ? <Text style={[T.caption, { marginTop: 8, textAlign: 'center' }]}>{packError}</Text> : null}
-        {packPrice ? <Text style={[T.caption, { marginTop: 6, textAlign: 'center' }]}>Bought credits never expire.</Text> : null}
+        {packPrice || cardPrice ? <Text style={[T.caption, { marginTop: 6, textAlign: 'center' }]}>Bought credits never expire.</Text> : null}
         <TextAction muted arrow={false} size={15} onPress={close} style={{ marginTop: 16, alignSelf: 'center' }}>Not now</TextAction>
       </View>
     </View>

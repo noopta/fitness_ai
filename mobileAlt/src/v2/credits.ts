@@ -19,6 +19,9 @@ export interface CreditsState {
   bonusExpiresAt: string | null;
   resetsAt: string | null;
   prices: Record<CreditFeature, number>;
+  /** A Stripe card pack is configured on the server (shown on the US App Store only). */
+  cardPack?: boolean;
+  cardPackPrice?: string;
 }
 
 let current: CreditsState | null = null;

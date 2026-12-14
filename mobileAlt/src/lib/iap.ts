@@ -15,6 +15,7 @@ import {
   requestPurchase,
   getAvailablePurchases,
   finishTransaction,
+  getStorefrontIOS,
   purchaseUpdatedListener,
   purchaseErrorListener,
   type ProductSubscription,
@@ -169,6 +170,24 @@ export async function verifyAppleReceipt(purchase: Purchase): Promise<void> {
 
   await finishTransaction({ purchase, isConsumable: false });
   iapLog('finishTransaction — done');
+}
+
+// ─── Storefront ──────────────────────────────────────────────────────────────
+/**
+ * True on the United States App Store storefront, where Guideline 3.1.1(a)
+ * lets an app link out to a web checkout. Any error reads as false, so the
+ * card option stays hidden everywhere we can't confirm the storefront.
+ */
+export async function isUSAppStore(): Promise<boolean> {
+  if (Platform.OS !== 'ios') return false;
+  try {
+    if (!(await initIAP())) return false;
+    const cc = String((await getStorefrontIOS()) ?? '').trim().toUpperCase();
+    return cc === 'USA' || cc === 'US';
+  } catch (err: any) {
+    iapWarn('isUSAppStore failed:', err?.message ?? String(err));
+    return false;
+  }
 }
 
 // ─── Credit packs (consumable) ─────────────────────────────────────────────────
