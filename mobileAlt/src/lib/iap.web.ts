@@ -27,3 +27,5 @@ export const CREDIT_PACK_ID = 'io.axiomtraining.app.credits.100';
 export async function fetchCreditPackPrice(): Promise<string | null> { return null; }
 export async function buyCreditPack(): Promise<{ balance?: number; credits?: number }> { throw new Error('Credit packs are sold in the iOS app.'); }
 export async function settlePendingCreditPacks(): Promise<number> { return 0; }
+
+export async function isUSAppStore(): Promise<boolean> { return false; }

@@ -7,6 +7,9 @@ import { recordCommission, getOrCreateAffiliateCoupon, renewalCommissionBaseCent
 import posthog from '../services/posthogClient.js';
 import { safeReturnPath } from '../services/checkoutReturn.js';
 import { REFERRAL_TRIAL_DAYS } from '../services/referralOffer.js';
+import { packCheckoutGrant, refundedPaymentIntent, stripePackPriceId, stripePackTxId, PACK_KIND, STRIPE_PACK_PRODUCT } from '../services/credits/stripePack.js';
+import { grantPack, revokePack } from '../services/credits/ledger.js';
+import { creditsAvailableFor, isProTier } from '../services/credits/config.js';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'https://axiomtraining.io';
 
@@ -195,6 +198,21 @@ router.post('/payments/webhook', async (req, res) => {
         (event.data.object as any).id,
         { expand: ['total_details.breakdown', 'line_items'] }
       ) as any;
+      // Credit pack (Stripe Checkout, mode=payment): grant into the wallet and
+      // stop. Never touches the tier, so it can't create or change Pro.
+      if ((session.metadata as any)?.kind === PACK_KIND) {
+        const pack = packCheckoutGrant(session);
+        if (!pack.ok) {
+          console.error(`[stripe] credit pack checkout ${session.id} NOT granted: ${pack.reason}`);
+        } else {
+          const u = await prisma.user.findUnique({ where: { id: pack.userId }, select: { tier: true } });
+          const { granted, credits } = await grantPack(pack.userId, pack.productId, stripePackTxId(pack.paymentIntent), u?.tier ?? 'free');
+          console.log(`[stripe] credit pack ${granted ? 'granted' : 'already granted'}: ${credits} credits to ${pack.userId} (${pack.paymentIntent})`);
+          if (granted) posthog.capture({ distinctId: pack.userId, event: 'credit_pack_purchased', properties: { product_id: pack.productId, credits, provider: 'stripe' } });
+        }
+        if (eventId) { inFlightEvents.delete(eventId); handledEvents.set(eventId, Date.now() + EVENT_TTL_MS); }
+        return res.json({ received: true });
+      }
       // Our own sessions carry metadata.userId (set server-side);
       // client_reference_id can also arrive from a public Payment Link URL.
       const userId = (session.metadata as any)?.userId || session.client_reference_id;
@@ -300,6 +318,14 @@ router.post('/payments/webhook', async (req, res) => {
           event: 'subscription_canceled',
           properties: { provider: 'stripe' },
         });
+      }
+    } else if (event.type === 'charge.refunded') {
+      // A fully refunded credit-pack payment takes its credits back (no-op
+      // for anything that wasn't a pack: revokePack finds no grant).
+      const pi = refundedPaymentIntent(event.data.object);
+      if (pi) {
+        const revoked = await revokePack(stripePackTxId(pi));
+        if (revoked) console.log(`[stripe] credit pack refunded, credits revoked (${pi})`);
       }
     } else if (event.type === 'invoice.payment_failed') {
       const invoice = event.data.object;
@@ -438,6 +464,50 @@ router.post('/payments/create-subscription-intent', requireAuth, async (req, res
 
 // POST /api/payments/create-checkout — dynamic Stripe Checkout Session (web + mobile)
 // Supports optional referral code (affiliate discount coupon applied automatically)
+// POST /api/payments/credits/checkout — a 100-credit pack through Stripe
+// Checkout (card, Apple Pay, Google Pay). The iPhone app offers it on the US
+// storefront only; credits land in the same wallet as an App Store pack.
+router.post('/payments/credits/checkout', requireAuth, async (req, res) => {
+  try {
+    const priceId = stripePackPriceId();
+    if (!priceId) return res.status(503).json({ error: 'Card payments for credits aren’t available yet', code: 'pack_unavailable' });
+    const { platform } = req.body as { platform?: string };
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: { email: true, name: true, tier: true, stripeCustomerId: true },
+    });
+    if (!user) return res.status(404).json({ error: 'Not found' });
+    if (isProTier(user.tier)) return res.status(400).json({ error: 'Pro already includes unlimited use', code: 'already_pro' });
+    if (!creditsAvailableFor(req.user!.id, user.email)) return res.status(400).json({ error: 'Credits aren’t on for this account', code: 'credits_off' });
+
+    let customerId = user.stripeCustomerId;
+    if (!customerId) {
+      const customer = await stripe.customers.create({ email: user.email ?? undefined, name: user.name ?? undefined, metadata: { userId: req.user!.id } });
+      customerId = customer.id;
+      await prisma.user.update({ where: { id: req.user!.id }, data: { stripeCustomerId: customerId } });
+    }
+    const publicApi = process.env.PUBLIC_API_URL || 'https://api.airthreads.ai/api';
+    const returnUrls = platform === 'mobile'
+      ? { success_url: `${publicApi}/payments/return?status=success`, cancel_url: `${publicApi}/payments/return?status=cancelled` }
+      : { success_url: `${FRONTEND_URL}/?credits=success`, cancel_url: `${FRONTEND_URL}/?credits=cancelled` };
+    const metadata = { userId: req.user!.id, kind: PACK_KIND, productId: STRIPE_PACK_PRODUCT };
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      customer: customerId,
+      line_items: [{ price: priceId, quantity: 1 }],
+      client_reference_id: req.user!.id,
+      metadata,
+      payment_intent_data: { metadata },
+      ...returnUrls,
+    });
+    posthog.capture({ distinctId: req.user!.id, event: 'credit_pack_checkout_started', properties: { provider: 'stripe', platform: platform ?? 'web' } });
+    res.json({ url: session.url });
+  } catch (err: any) {
+    console.error('Credit pack checkout error:', err);
+    res.status(500).json({ error: 'Couldn’t start checkout' });
+  }
+});
+
 router.post('/payments/create-checkout', requireAuth, async (req, res) => {
   try {
     const { referralCode, platform, returnPath } = req.body as { referralCode?: string; platform?: string; returnPath?: string };
