@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { v2, T } from '../theme';
 import { Mark } from '../primitives/Mark';
 import { useShell } from './ShellContext';
+import { CreditMeter } from './CreditMeter';
 
 interface Props {
   title: string;
@@ -44,6 +45,8 @@ export function Header({ title, titleOpacity, markOpacity, dark, caption, right 
           <Animated.Text style={[T.captionStrong, { color: dark ? v2.color.darkMuted : v2.color.muted }, t]}>{title}</Animated.Text>
         ) : null}
         <View style={{ flex: 1 }} />
+        {/* Credits balance: free users with metering on only (renders nothing otherwise). */}
+        <CreditMeter dark={dark} />
         {caption ? <Text style={[T.caption, { color: dark ? v2.color.darkMuted : v2.color.muted }]}>{caption}</Text> : null}
         {right && !isHome ? <Animated.View style={t}>{right}</Animated.View> : null}
       </View>

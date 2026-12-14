@@ -1022,7 +1022,13 @@ export const PROGRAM_TOOLS = [
           // Their intake answers ride on the goal line the generator puts in the prompt.
           const notes = str(input.notes);
           const goalLine = [split || level ? brief : baseGoal, notes ? `client's answers: ${notes}` : ''].filter(Boolean).join(' — ');
-          generated = await generateProgramForUser(userId, { goal: goalLine || baseGoal, daysPerWeek, durationWeeks, bodyCompositionGoal: input.bodyCompositionGoal as any, save: false });
+          // Credits: a rebuild costs program_rebuild (charged once it's generated); short of credits = the Pro card.
+          const { programRebuildCheck, creditsPayForRebuild } = await import('../../services/credits/program.js');
+          const { chargeCredits } = await import('../../services/credits/ledger.js');
+          const { check: credits, user: creditUser } = await programRebuildCheck(userId);
+          if (credits.kind === 'insufficient') return { proOnly: true, outOfCredits: true, daysPerWeek, durationWeeks, goal: baseGoal ?? null };
+          generated = await generateProgramForUser(userId, { goal: goalLine || baseGoal, daysPerWeek, durationWeeks, bodyCompositionGoal: input.bodyCompositionGoal as any, save: false, creditsPaid: creditsPayForRebuild(credits) });
+          if (creditUser) await chargeCredits(creditUser, credits);
         }
         const program = { ...generated, goal: goalChange ? (generated?.goal || askedGoal) : (keepGoal ?? (split || level ? baseGoal ?? generated?.goal : generated?.goal)) };
         const phases = (program?.phases ?? []).map((ph: any) => `${ph.phaseName} (${ph.durationWeeks} wk)`);
@@ -1047,7 +1053,7 @@ export const PROGRAM_TOOLS = [
     card: (_i, r) => {
       if (r.emptyIntake) return buildChoiceCard();
       if (r.error || r.needsAnswers) return null;
-      if (r.proOnly) return { fn: 'PRG-04', pattern: 'proposal', rule: 'propose', pro: true, meta: { label: 'New program · Pro' }, rows: [{ key: 'Goal', value: String(r.goal ?? '—').slice(0, 60) }, { key: 'Length', value: `${r.durationWeeks} weeks` }, { key: 'Days', value: `${r.daysPerWeek} a week` }], actions: [{ id: 'pro', label: 'Unlock with Pro', kind: 'primary', client: { action: 'purchase' } }] };
+      if (r.proOnly) return { fn: 'PRG-04', pattern: 'proposal', rule: 'propose', pro: true, meta: { label: r.outOfCredits ? 'New program · out of credits' : 'New program · Pro' }, rows: [{ key: 'Goal', value: String(r.goal ?? '—').slice(0, 60) }, { key: 'Length', value: `${r.durationWeeks} weeks` }, { key: 'Days', value: `${r.daysPerWeek} a week` }], actions: [{ id: 'pro', label: 'Unlock with Pro', kind: 'primary', client: { action: 'purchase' } }] };
       const p = r.program;
       return {
         fn: 'PRG-04', pattern: 'proposal', rule: 'propose', meta: { label: `Proposed · ${p.durationWeeks ?? r.durationWeeks}-week program`, open: { page: 'programreview' } },

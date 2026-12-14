@@ -187,6 +187,7 @@ model User {
   // logging + lift diagnostic still use their dedicated User counters). Pro
   // tier bypasses these entirely.
   featureUsage             FeatureUsage[]
+  creditLedger             CreditLedger[]
   // Stored workout-form video analyses so users can revisit past critiques.
   formAnalyses             FormAnalysis[]
   referredByCode           String?
@@ -628,6 +629,28 @@ model GeneratedPlan {
 // Feature names are plain strings keyed in the route layer; using a string
 // instead of an enum keeps schema additions free when we add features.
 // `day` is YYYY-MM-DD in UTC — the calendar day the calls were made.
+// Credit metering (feature/credits-2026-12, behind CREDITS_ENABLED / CREDITS_USERS).
+// Append-only: one row per metered action. Free-tier charges carry a negative
+// `delta`; Pro usage is recorded with delta 0 and its credit-equivalent `cost`
+// (fair-use soft cap). Positive deltas are manual grants. The balance is
+// derived from the current cycle's rows (services/credits/math.ts) — there is
+// no stored balance to drift.
+model CreditLedger {
+  id             String   @id @default(uuid())
+  userId         String
+  delta          Int
+  cost           Int      @default(0)
+  feature        String   // coach_chat | food_photo | food_parse | form_video | program_rebuild | lift_diagnostic | grant
+  tier           String
+  cycleKey       String   // YYYY-MM-DD (UTC) start of the user's credit cycle
+  idempotencyKey String
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, cycleKey])
+}
+
 model FeatureUsage {
   id        String   @id @default(uuid())
   userId    String

@@ -9,6 +9,8 @@
 //       in chat are exempt
 //   G3  safety skips the cap and mutes, but not quiet hours unless acute
 //   G4  free users get nothing in chat — safety reaches them as a screen line
+//   G5  credits (CREDITS_ENABLED): a free user who can chat gets the morning
+//       read at most once a week (one local day in any 7); safety stays G4
 
 import { FREQUENCY_CAP, inQuietHours, topicMuted, type ProactivePrefs } from './prefs.js';
 import { localDate } from '../companion/time.js';
@@ -39,6 +41,8 @@ export interface GateInput {
   area?: 'training' | 'fuel';
   /** A safety reading that suggests acute risk: quiet hours don't hold it. */
   acute?: boolean;
+  /** Credits on for this free user: they can chat, so they get the weekly morning read (G5). */
+  creditsChat?: boolean;
 }
 
 export interface GateResult { allow: boolean; reason: string; closeThread?: boolean }
@@ -58,7 +62,12 @@ const delivered = (e: RecentEvent) => e.channel === 'chat' || e.channel === 'pus
 export function gateCandidate(i: GateInput, now = new Date()): GateResult {
   const t = now.getTime();
   // G4 — free accounts: nothing in chat (there is nothing to reply in). Safety is shown on a screen instead.
-  if (!isPro(i.tier)) return i.kind === 'safety' ? { allow: true, reason: 'safety: screen line for a free user' } : { allow: false, reason: 'free_tier' };
+  if (!isPro(i.tier) && (!i.creditsChat || i.kind === 'safety')) return i.kind === 'safety' ? { allow: true, reason: 'safety: screen line for a free user' } : { allow: false, reason: 'free_tier' };
+  // G5 — free with credits: one morning a week. Items on the same local day (the rest of this read) still go.
+  if (!isPro(i.tier) && i.creditsChat) {
+    const otherDay = i.recent.some((e) => delivered(e) && e.kind !== 'safety' && t - Date.parse(e.createdAt) < 7 * DAY && localDate(i.tz ?? null, e.createdAt) !== i.localDate);
+    if (otherDay) return { allow: false, reason: 'free_weekly' };
+  }
 
   if (i.kind === 'safety') {
     // Skips the cap and mutes. Quiet hours still hold unless the reading suggests acute risk.

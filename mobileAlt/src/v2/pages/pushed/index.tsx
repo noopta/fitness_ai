@@ -19,6 +19,7 @@ import { useUnits } from '../../../context/UnitsContext';
 import { useAuth } from '../../../context/AuthContext';
 import { PromptSheet } from '../../primitives/Sheet';
 import { AccountPage, DeleteAccountPage } from './account';
+import { GettingStartedPage } from './gettingStarted';
 import { MealEditPage } from './mealEdit';
 import { ImportProgramPage } from './importProgram';
 import { CheckinPage } from './checkin';
@@ -64,6 +65,7 @@ export function PushedPageFor({ pageKey, params }: { pageKey: string; params: Re
     case 'mic': return <NutrientPage nkey={arg} />;
     case 'workouts': return <WorkoutsPage />;
     case 'account': return <AccountPage />;
+    case 'getstarted': return <GettingStartedPage />;
     case 'deleteaccount': return <DeleteAccountPage />;
     case 'checkin': return <CheckinPage />;
     // Wave 2 (handoff H-01, T-04–T-10).

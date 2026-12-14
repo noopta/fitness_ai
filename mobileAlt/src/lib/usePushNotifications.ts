@@ -127,6 +127,17 @@ export function usePushNotifications(isAuthenticated: boolean) {
   }, [isAuthenticated]);
 }
 
+/**
+ * Ask for permission (if not decided yet), then register the push token with
+ * the server. Returns true once a token is on file. Used by the Home
+ * getting-started checklist; the launch hook above does the same silently.
+ */
+export async function enablePushNotifications(): Promise<boolean> {
+  const token = await registerForPushNotifications();
+  if (!token) return false;
+  try { await authApi.registerPushToken(token); return true; } catch (err) { log.warn('[push] Failed to register token:', err); return false; }
+}
+
 async function registerForPushNotifications(): Promise<string | null> {
   // Push notifications are not supported on web or simulators
   if (Platform.OS === 'web') return null;

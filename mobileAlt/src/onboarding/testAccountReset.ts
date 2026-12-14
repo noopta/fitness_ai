@@ -39,12 +39,13 @@ const FIRST_RUN_KEYS = [
   'axiom_equipment',
   'axiom_constraints',
   // First-run interstitials a new user would still see.
-  'whatsNew:lastSeenVersion',
   '@tt_consent_seen',
 ];
 
 /** Coach-mark tour keys are dynamic (`coachmark:<tourId>`), so sweep by prefix. */
 const COACHMARK_PREFIX = 'coachmark:';
+/** "Hide this list" on the Home getting-started checklist (`gettingStarted.hidden.v1:<userId>`). */
+const GETTING_STARTED_PREFIX = 'gettingStarted.hidden';
 
 /**
  * Clear every device-local flag that would let this phone skip onboarding.
@@ -56,7 +57,7 @@ const COACHMARK_PREFIX = 'coachmark:';
 export async function clearLocalOnboardingState(): Promise<void> {
   try {
     const all = await AsyncStorage.getAllKeys();
-    const coachmarks = all.filter((k) => k.startsWith(COACHMARK_PREFIX));
+    const coachmarks = all.filter((k) => k.startsWith(COACHMARK_PREFIX) || k.startsWith(GETTING_STARTED_PREFIX));
     await AsyncStorage.multiRemove([...FIRST_RUN_KEYS, ...coachmarks]);
   } catch {
     /* ignore — see above */

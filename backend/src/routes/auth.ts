@@ -33,6 +33,7 @@ import {
 import { moderateText, moderateImageBase64, checkReservedName } from '../services/moderationService.js';
 import { authLimiter, otpLimiter, registerLimiter, outboundNotifyLimiter } from '../middleware/rateLimiter.js';
 import { buildUserDataExport } from '../services/dataExportService.js';
+import { creditsAvailableFor } from '../services/credits/config.js';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -1131,6 +1132,8 @@ router.get('/auth/me', requireAuth, async (req, res) => {
         awayDigest: awayDigestAvailableFor(user.id, user.email),
         swapV2: swapV2AvailableFor(user.id, user.email),
         barcodePortion: barcodePortionAvailableFor(user.id, user.email),
+        // Credit metering: free accounts reach Pro-only features, metered (GET /api/credits).
+        credits: creditsAvailableFor(user.id, user.email),
       },
     });
   } catch (err) {
@@ -1498,6 +1501,7 @@ async function deleteUserAccount(userId: string, reason: 'user_request' | 'under
     await tryDelete('completedProgram', () => t.completedProgram.deleteMany({ where: { userId } }));
     await tryDelete('formAnalysis', () => t.formAnalysis.deleteMany({ where: { userId } }));
     await tryDelete('featureUsage', () => t.featureUsage.deleteMany({ where: { userId } }));
+    await tryDelete('creditLedger', () => t.creditLedger.deleteMany({ where: { userId } }));
     await tryDelete('savedArticle', () => t.savedArticle.deleteMany({ where: { userId } }));
     await tryDelete('userFeedView', () => t.userFeedView.deleteMany({ where: { userId } }));
     await tryDelete('agentMemoryFact', () => t.agentMemoryFact.deleteMany({ where: { userId } }));

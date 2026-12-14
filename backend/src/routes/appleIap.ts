@@ -25,6 +25,8 @@ import { PrismaClient } from '@prisma/client';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { invalidateAuthCache } from '../middleware/authSessionCache.js';
 import posthog from '../services/posthogClient.js';
+import { CREDIT_PACKS } from '../services/credits/config.js';
+import { grantPack, revokePack, balanceFor } from '../services/credits/ledger.js';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -404,6 +406,48 @@ router.post('/payments/apple-iap/verify', requireAuth, async (req, res) => {
   }
 });
 
+// ─── POST /api/payments/apple-iap/credits ────────────────────────────────────
+// A one-time credit pack (consumable). Verified with Apple like the Pro route,
+// then granted into the user's wallet once per App Store transaction. The app
+// finishes (consumes) the StoreKit transaction only after this returns 200, so
+// a failed call is retried on next launch and never loses a purchase.
+
+/** Why a pack transaction can't be granted, or null when it can. */
+export function packRejection(tx: Pick<ASAPITransaction, 'productId' | 'bundleId' | 'revocationDate' | 'environment'>, isProd = IS_PROD): { error: string; code: string } | null {
+  if (!CREDIT_PACKS[tx.productId]) return { error: 'That purchase is not a credit pack', code: 'not_a_pack' };
+  if (tx.bundleId && tx.bundleId !== APPLE_BUNDLE_ID) return { error: 'That purchase is for another app', code: 'wrong_app' };
+  if (tx.revocationDate) return { error: 'That purchase was refunded', code: 'revoked' };
+  if (isSandboxInProduction(tx, isProd)) {
+    return { error: 'This was an App Store test purchase (TestFlight or a sandbox account), so no money was charged and it cannot add credits in the live app.', code: 'sandbox_purchase' };
+  }
+  return null;
+}
+
+router.post('/payments/apple-iap/credits', requireAuth, async (req, res) => {
+  const { transactionId } = req.body as { transactionId?: string };
+  if (!transactionId || typeof transactionId !== 'string') return res.status(400).json({ error: 'transactionId is required' });
+  try {
+    const tx = await fetchTransaction(transactionId);
+    const rejection = packRejection(tx);
+    if (rejection) {
+      console.warn(`Apple IAP: pack not granted for user ${req.user!.id}`, { transactionId, productId: tx.productId, code: rejection.code });
+      return res.status(402).json(rejection);
+    }
+    // Grant against Apple's own transaction id, not the one the client sent.
+    const { granted, credits } = await grantPack(req.user!.id, tx.productId, tx.transactionId, req.user!.tier ?? 'free');
+    const view = await balanceFor(req.user!.id);
+    if (granted) {
+      console.log(`Apple IAP: granted ${credits} credits to user ${req.user!.id}`, { transactionId: tx.transactionId, environment: tx.environment });
+      posthog.capture({ distinctId: req.user!.id, event: 'credit_pack_purchased', properties: { product_id: tx.productId, credits, environment: tx.environment } });
+    }
+    return res.json({ success: true, granted, credits, balance: view.balance, purchased: view.purchased });
+  } catch (err: any) {
+    posthog.captureException(err, req.user!.id);
+    console.error('Apple IAP credit pack error:', err);
+    return res.status(500).json({ error: 'Purchase verification failed. Please try again.' });
+  }
+});
+
 // ─── POST /api/payments/apple-iap/notifications ──────────────────────────────
 // App Store Server Notifications V2 — keeps tier in sync on renewal/cancellation.
 // Apple signs the payload as a JWS with an x5c chain rooted in Apple Root CA -
@@ -447,8 +491,10 @@ router.post('/payments/apple-iap/notifications', async (req, res) => {
     // than trusting the outer envelope to vouch for its contents.
     let originalTransactionId: string | null = null;
     let txEnvironment: string | null = data?.environment ?? null;
+    let txTransactionId: string | null = null;
+    let txProductId: string | null = null;
     if (data?.signedTransactionInfo) {
-      const txPayload = verifyAppleJWS<{ originalTransactionId?: string; environment?: string; bundleId?: string }>(
+      const txPayload = verifyAppleJWS<{ originalTransactionId?: string; transactionId?: string; productId?: string; environment?: string; bundleId?: string }>(
         data.signedTransactionInfo,
       );
       if (!txPayload) {
@@ -460,6 +506,8 @@ router.post('/payments/apple-iap/notifications', async (req, res) => {
         return res.status(401).json({ error: 'Transaction is not for this app' });
       }
       originalTransactionId = txPayload.originalTransactionId ?? null;
+      txTransactionId = txPayload.transactionId ?? null;
+      txProductId = txPayload.productId ?? null;
       txEnvironment = txPayload.environment ?? txEnvironment;
     }
     originalTransactionId ??= data?.originalTransactionId ?? null;
@@ -472,6 +520,16 @@ router.post('/payments/apple-iap/notifications', async (req, res) => {
     }
 
     console.log(`Apple notification: ${notificationType}${subtype ? '/' + subtype : ''}`, { originalTransactionId });
+
+    // A refunded / revoked credit pack takes its credits back. Packs never
+    // touch the Pro tier, so stop here.
+    if (txProductId && CREDIT_PACKS[txProductId]) {
+      if ((notificationType === 'REFUND' || notificationType === 'REVOKE') && txTransactionId) {
+        const revoked = await revokePack(txTransactionId);
+        console.log(`Apple IAP: credit pack ${notificationType.toLowerCase()} tx=${txTransactionId} revoked=${revoked}`);
+      }
+      return res.json({ ok: true });
+    }
 
     if (!originalTransactionId) return res.json({ ok: true });
 

@@ -212,7 +212,7 @@ interface AuthContextType {
    */
   getLatestUser: () => AuthUser | null;
   /** Server-owned feature flags, readable synchronously. Defaults to all-off. */
-  getFeatures: () => { onboardingFormHook: boolean; diagnosticFirstOnboarding: boolean; liftDiagnosticConversation: boolean; onboardingTestAccount: boolean; uiV2: boolean; directEntryPaywall: boolean; personalTraining: boolean; freestyle: boolean; logAdaptation: boolean; phaseInference: boolean; mealPhotoV2: boolean; webFoodSearch: boolean; wearables: boolean; logReview: boolean; awayDigest: boolean; swapV2: boolean; barcodePortion: boolean; proactive: boolean; onboardingV3: boolean };
+  getFeatures: () => { onboardingFormHook: boolean; diagnosticFirstOnboarding: boolean; liftDiagnosticConversation: boolean; onboardingTestAccount: boolean; uiV2: boolean; directEntryPaywall: boolean; personalTraining: boolean; freestyle: boolean; logAdaptation: boolean; phaseInference: boolean; mealPhotoV2: boolean; webFoodSearch: boolean; wearables: boolean; logReview: boolean; awayDigest: boolean; swapV2: boolean; barcodePortion: boolean; proactive: boolean; onboardingV3: boolean; credits: boolean };
   /**
    * Finish an auth flow that arrived via deep link (e.g., the Android Google
    * sign-in path where Chrome Custom Tabs hands off the axiom:// redirect to
@@ -256,7 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // that are on for everyone (the new UI since 11 Oct, direct entry since
   // 4 Oct): off-by-default there showed the classic app whenever /auth/me was
   // slow. The server's kill switch still wins as soon as /auth/me lands.
-  const featuresRef = useRef<{ onboardingFormHook: boolean; diagnosticFirstOnboarding: boolean; liftDiagnosticConversation: boolean; onboardingTestAccount: boolean; uiV2: boolean; directEntryPaywall: boolean; personalTraining: boolean; freestyle: boolean; logAdaptation: boolean; phaseInference: boolean; mealPhotoV2: boolean; webFoodSearch: boolean; wearables: boolean; logReview: boolean; awayDigest: boolean; swapV2: boolean; barcodePortion: boolean; proactive: boolean; onboardingV3: boolean }>({
+  const featuresRef = useRef<{ onboardingFormHook: boolean; diagnosticFirstOnboarding: boolean; liftDiagnosticConversation: boolean; onboardingTestAccount: boolean; uiV2: boolean; directEntryPaywall: boolean; personalTraining: boolean; freestyle: boolean; logAdaptation: boolean; phaseInference: boolean; mealPhotoV2: boolean; webFoodSearch: boolean; wearables: boolean; logReview: boolean; awayDigest: boolean; swapV2: boolean; barcodePortion: boolean; proactive: boolean; onboardingV3: boolean; credits: boolean }>({
     onboardingFormHook: false,
     diagnosticFirstOnboarding: false,
     directEntryPaywall: true,
@@ -280,6 +280,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     proactive: false,
     // Onboarding v3 (Halo): the server sends true only for new, not-yet-onboarded accounts.
     onboardingV3: false,
+    // Credit metering (server CREDITS_ENABLED / CREDITS_USERS): off = Pro gates as before.
+    credits: false,
   });
   const commitFeatures = useCallback((f: any) => {
     featuresRef.current = {
@@ -303,6 +305,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       barcodePortion: f?.barcodePortion === true,
       proactive: f?.proactive === true,
       onboardingV3: f?.onboardingV3 === true,
+      credits: f?.credits === true,
     };
   }, []);
   const getFeatures = useCallback(() => featuresRef.current, []);

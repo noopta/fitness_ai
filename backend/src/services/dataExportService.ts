@@ -120,7 +120,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     posts, comments, reactions, friendships, sentMessages,
     diagnosticMessages, agentConversations, agentMessages, wellnessCheckins, activityLogs,
     scheduleOverrides, adaptationProposals, diagnosticTurns, agentMemory, agentMemoryFacts, athleteProfiles, agentCards, agentChanges,
-    groupMemberships, groupMessages, partnerWorkoutsRaw, savedArticles, featureUsage, institutionMemberships,
+    groupMemberships, groupMessages, partnerWorkoutsRaw, savedArticles, featureUsage, creditLedger, institutionMemberships,
     ptClientProfiles, ptIntakes, ptGoals, ptMeasurements, ptContraindications, ptNutritionTargets,
     ptPrograms, ptCheckIns, ptReports, ptBookings, ptClientPlans, ptNotes, ptProgressPhotos, ptProspects,
     companionPlaces, companionCalendar, companionSupplies, companionConsents, companionEvents, companionRuns,
@@ -182,6 +182,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     })),
     safeMany('savedArticle', () => p.savedArticle.findMany({ where: { userId } })),
     safeMany('featureUsage', () => p.featureUsage.findMany({ where: { userId } })),
+    safeMany('creditLedger', () => p.creditLedger.findMany({ where: { userId } })),
     safeMany('institutionMember', () => p.institutionMember.findMany({ where: { userId } })),
 
     // Trainer-held records about this user as a client (clientId = their user id).
@@ -231,7 +232,7 @@ export async function buildUserDataExport(userId: string): Promise<UserDataExpor
     },
     nutrition: { mealEntries, nutritionLogs, nutritionPlans, savedFoods, recipes },
     social: { posts, comments, reactions, friendships, sentMessages, groupMemberships, groupMessages, partnerWorkouts, institutionMemberships },
-    coaching: { diagnosticMessages, agentConversations, agentMessages, agentMemory, agentMemoryFacts, athleteProfiles, agentCards, agentChanges, wellnessCheckins, activityLogs, savedArticles, featureUsage },
+    coaching: { diagnosticMessages, agentConversations, agentMessages, agentMemory, agentMemoryFacts, athleteProfiles, agentCards, agentChanges, wellnessCheckins, activityLogs, savedArticles, featureUsage, creditLedger },
     companion: { places: companionPlaces, calendarWindows: companionCalendar, supplies: companionSupplies, consents: companionConsents, events: companionEvents, runs: companionRuns },
     heldByTrainers: {
       clientProfiles: ptClientProfiles, intakes: ptIntakes, goals: ptGoals, measurements: ptMeasurements,

@@ -8,6 +8,7 @@
 
 import { fetch as expoFetch } from 'expo/fetch';
 import { apiFetch, getToken, API_BASE, LONG_TIMEOUT_MS } from '../lib/api';
+import { isOutOfCredits, emitOutOfCredits } from '../lib/creditEvents';
 import { createSseParser, parseJsonFrame, type StreamEvent, type Receipt as CoreReceipt, type Card } from '@axiom/agent-ui-core';
 
 /** What a tap can carry besides its action id: a typed confirm, a segmented choice, a batch card's ticks and dates. */
@@ -226,7 +227,11 @@ export const v2Api = {
     if (!res.ok) {
       let msg = `HTTP ${res.status}`;
       let code: string | undefined;
-      try { const j = await res.json(); if (j?.error) msg = j.error; if (typeof j?.code === 'string') code = j.code; } catch { /* keep */ }
+      try {
+        const j = await res.json(); if (j?.error) msg = j.error; if (typeof j?.code === 'string') code = j.code;
+        // Credits: 402 out_of_credits opens the upgrade sheet.
+        if (isOutOfCredits(res.status, j)) emitOutOfCredits(j);
+      } catch { /* keep */ }
       // The server answered and refused (limit, auth, validation): the turn never ran.
       // `code`: 403 'pro_required' (free account), 503 'limit_unavailable' (quota check down).
       throw Object.assign(new Error(msg), { status: res.status, code });
