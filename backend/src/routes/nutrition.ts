@@ -58,6 +58,8 @@ import { getLookupJob, startLookupJob } from '../services/food/lookupJobs.js';
 import { parseTypedMeal } from '../services/food/typedMeal.js';
 import { TEXT_LOOKUP_ENABLED, sourceLabel, domainOf } from '../services/food/brandedLookup.js';
 import { userFoodHints, userPastMeals } from '../services/food/userFoodHints.js';
+import { creditGate, sendOutOfCredits } from '../middleware/creditGate.js';
+import { checkCredits, chargeCredits, type CreditCheck } from '../services/credits/ledger.js';
 
 
 const router = Router();
@@ -327,7 +329,8 @@ export function serializeWebProduct(code: string, p: WebProduct) {
   };
 }
 
-router.get('/nutrition/barcode/:code/web', requireAuth, async (req, res) => {
+// Credits: an AI web lookup costs food_parse (1); a cached answer is free, a miss is never charged.
+router.get('/nutrition/barcode/:code/web', requireAuth, creditGate('food_parse', { skip: (req) => !!cachedWebLookup(String(req.params.code ?? '').trim()) }), async (req, res) => {
   const code = String(req.params.code ?? '').trim();
   if (!/^[0-9]{6,14}$/.test(code)) return res.status(400).json({ error: 'Invalid barcode format' });
   if (!webFoodSearchAvailableFor(req.user!.id, req.user!.email)) return res.status(404).json({ error: 'Web search unavailable' });
@@ -403,7 +406,7 @@ function num(v: unknown): number | null {
 // The user photographs the nutrition panel, we read it, and the result is
 // cached globally so the next person to scan that product gets it instantly.
 // This is the only way to build coverage for products OpenFoodFacts lacks.
-router.post('/nutrition/barcode/:code/label', requireAuth, aiLimiter, async (req, res) => {
+router.post('/nutrition/barcode/:code/label', requireAuth, aiLimiter, creditGate('food_photo'), async (req, res) => {
   const code = String(req.params.code ?? '').trim();
   if (!/^[0-9]{6,14}$/.test(code)) {
     return res.status(400).json({ error: 'Invalid barcode format' });
@@ -726,7 +729,7 @@ router.post('/nutrition/suggest-meals', requireAuth, aiLimiter, async (req, res)
 });
 
 // POST /api/nutrition/parse-meal - Parse free-text meal description into macros
-router.post('/nutrition/parse-meal', requireAuth, aiLimiter, async (req, res) => {
+router.post('/nutrition/parse-meal', requireAuth, aiLimiter, creditGate('food_parse'), async (req, res) => {
   try {
     const parseStarted = Date.now();
     const { description } = req.body;
@@ -937,7 +940,11 @@ router.post('/nutrition/analyze-photo', requireAuth, aiLimiter, async (req, res)
     // scan; an add-photo call is free only when it extends a recent scan of
     // this user's (verified by item id — see mealPhotoCache.ts).
     const addPhotoGrant = existingItems.length ? consumeAddPhotoGrant(userId, existingItems) : null;
+    // Credits: one food_photo per scan; an add-photo extending a recent scan is free.
+    let credits: CreditCheck = { kind: 'off' };
     if (!addPhotoGrant) {
+      credits = await checkCredits(req.user!, 'food_photo');
+      if (sendOutOfCredits(res, credits)) return;
       const ok = await consumeMealLoggingQuota(prisma, userId, user.tier, res);
       if (!ok) return;
     }
@@ -955,6 +962,7 @@ router.post('/nutrition/analyze-photo', requireAuth, aiLimiter, async (req, res)
       },
     );
     res.json(safeMealMacros(result as any));
+    void chargeCredits(req.user!, credits);
     // Fire an encouraging indulgent-meal push if applicable (non-blocking,
     // after response sent). Not on add-photo calls — that's the same meal.
     if (!existingItems.length && !result.noFoodDetected && isJunkFood(result.name, result.tags ?? [], result.calories)) {

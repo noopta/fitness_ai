@@ -38,6 +38,9 @@ import { parseExercisesColumn } from '../services/workoutExercises.js';
 import { parseJsonObjectColumn } from '../services/jsonColumn.js';
 import { sessionAt, dayIndexAt } from '../services/programPhaseService.js';
 import { userSetTargets } from '../services/nutritionTargets.js';
+import { creditGate } from '../middleware/creditGate.js';
+import { chargeCredits, type CreditCheck } from '../services/credits/ledger.js';
+import { creditsAvailableFor } from '../services/credits/config.js';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -136,9 +139,12 @@ router.get('/coach/messages', requireAuth, async (req, res) => {
 });
 
 // POST /api/coach/chat - Send a message to the AI Coach
-router.post('/coach/chat', requireAuth, aiLimiter, async (req, res) => {
+/** Credits on for this user: free accounts reach Pro-only AI, metered by creditGate. */
+const creditsOpen = (req: any) => !!req.user && creditsAvailableFor(req.user.id, req.user.email);
+
+router.post('/coach/chat', requireAuth, aiLimiter, creditGate('coach_chat'), async (req, res) => {
   try {
-    if (req.user!.tier !== 'pro' && req.user!.tier !== 'enterprise') {
+    if (req.user!.tier !== 'pro' && req.user!.tier !== 'enterprise' && !creditsOpen(req)) {
       return res.status(403).json({ error: 'AI Coach is a pro feature', upgrade: true });
     }
 
@@ -449,9 +455,9 @@ const coachStreamSchema = z.object({
     .optional(),
 });
 
-router.post('/coach/chat/stream', requireAuth, aiLimiter, async (req, res) => {
+router.post('/coach/chat/stream', requireAuth, aiLimiter, creditGate('coach_chat', { manual: true }), async (req, res) => {
   try {
-    if (req.user!.tier !== 'pro' && req.user!.tier !== 'enterprise') {
+    if (req.user!.tier !== 'pro' && req.user!.tier !== 'enterprise' && !creditsOpen(req)) {
       return res.status(403).json({ error: 'AI Coach is a pro feature', upgrade: true });
     }
 
@@ -533,6 +539,8 @@ router.post('/coach/chat/stream', requireAuth, aiLimiter, async (req, res) => {
     }
     res.write('data: [DONE]\n\n');
     res.end();
+    // Charge on success only: the whole reply streamed.
+    if (res.locals.credits) void chargeCredits(req.user!, res.locals.credits as CreditCheck);
     logActivity(req.user!.id, 'analysis').catch(() => {});
   } catch (err: any) {
     console.error('Coach stream error:', err);
@@ -716,7 +724,7 @@ function inferGoalFromProfile(trainingPreference?: string, primaryGoal?: string)
 // Shared generation: the same inputs POST /coach/program assembles from the
 // profile + latest diagnostic. Returns the full program (with nutritionPlan)
 // without persisting anything; callers decide draft vs. save.
-type ProgramOpts = { goal?: string; bodyCompositionGoal?: 'fat_loss' | 'muscle_gain' | 'recomp' | 'maintenance'; daysPerWeek: number; durationWeeks: number; gender?: string | null; tier?: string; save?: boolean };
+type ProgramOpts = { goal?: string; bodyCompositionGoal?: 'fat_loss' | 'muscle_gain' | 'recomp' | 'maintenance'; daysPerWeek: number; durationWeeks: number; gender?: string | null; tier?: string; save?: boolean; /** Credits cover this rebuild (services/credits/program.ts). */ creditsPaid?: boolean };
 
 // One generation per user and request at a time. A program takes ~1 min, so
 // a user who backgrounds the app and taps again (6 Oct: client gave up at 38 s,
@@ -725,7 +733,7 @@ type ProgramOpts = { goal?: string; bodyCompositionGoal?: 'fat_loss' | 'muscle_g
 // A repeat request now joins the generation already running.
 const programsInFlight = new Map<string, Promise<any>>();
 export function programFlightKey(userId: string, opts: ProgramOpts): string {
-  const { tier: _tier, ...rest } = opts;
+  const { tier: _tier, creditsPaid: _paid, ...rest } = opts;
   return `${userId}:${JSON.stringify(rest, Object.keys(rest).sort())}`;
 }
 
@@ -748,7 +756,7 @@ async function generateProgramForUserOnce(userId: string, opts: ProgramOpts): Pr
   });
   if (!user) { const e: any = new Error('User not found'); e.status = 404; throw e; }
   const isPaid = (opts.tier ?? user.tier) === 'pro' || (opts.tier ?? user.tier) === 'enterprise';
-  if (!isPaid && user.savedProgram) { const e: any = new Error('Pro feature'); e.status = 403; e.upgrade = true; throw e; }
+  if (!isPaid && !opts.creditsPaid && user.savedProgram) { const e: any = new Error('Pro feature'); e.status = 403; e.upgrade = true; throw e; }
 
   const latestPlan = user.sessions[0]?.plans[0] ? JSON.parse(user.sessions[0].plans[0].planJson) : null;
   const accessories = latestPlan?.bench_day_plan?.accessories?.map((a: any) => a.exercise_name) || [];
@@ -807,8 +815,13 @@ router.post('/coach/program', requireAuth, aiLimiter, async (req, res) => {
   track(req.user!.id, 'program_generate_requested');
   try {
     const { goal: requestedGoal, bodyCompositionGoal: requestedBodyComp, daysPerWeek, durationWeeks, gender } = programSchema.parse(req.body);
-    const fullProgram = await generateProgramForUser(req.user!.id, { goal: requestedGoal, bodyCompositionGoal: requestedBodyComp, daysPerWeek, durationWeeks, gender, tier: req.user!.tier, save: false });
+    // Credits: a rebuild costs program_rebuild; the first build stays free.
+    const { programRebuildCheck, creditsPayForRebuild } = await import('../services/credits/program.js');
+    const { check: credits, user: creditUser } = await programRebuildCheck(req.user!.id);
+    if (credits.kind === 'insufficient') return res.status(402).json(credits.body);
+    const fullProgram = await generateProgramForUser(req.user!.id, { goal: requestedGoal, bodyCompositionGoal: requestedBodyComp, daysPerWeek, durationWeeks, gender, tier: req.user!.tier, save: false, creditsPaid: creditsPayForRebuild(credits) });
     res.json(fullProgram);
+    if (creditUser) void chargeCredits(creditUser, credits);
   } catch (err: any) {
     if (err?.status === 403) return res.status(403).json({ error: 'Pro feature', upgrade: true });
     if (err?.status === 404) return res.status(404).json({ error: 'User not found' });

@@ -26,7 +26,10 @@ export default function PaywallScreen() {
   const [sheet, setSheet] = useState(false);
   // gate=1: opened by a Pro-only feature (direct-entry paywall), not at the end of onboarding.
   // Leaving goes back to where the user tapped; there's no Phase 1 to promise.
-  const gate = useLocalSearchParams<{ gate?: string }>().gate === '1';
+  const params = useLocalSearchParams<{ gate?: string; credits?: string }>();
+  const gate = params.gate === '1';
+  // credits=1: opened from the credit meter or the out-of-credits sheet.
+  const credits = params.credits === '1';
   React.useEffect(() => { trackScreen(gate ? 'v2.paywall.gate' : 'v2.paywall'); }, [gate]);
   const leave = () => { if (gate && router.canGoBack()) router.back(); else router.replace('/(v2)' as any); };
   const done = async () => { await refreshUser(); leave(); };
@@ -38,7 +41,7 @@ export default function PaywallScreen() {
         <Pressable onPress={() => setSheet(true)} hitSlop={8}><Text style={T.caption}>Restore</Text></Pressable>
       </View>
       <View style={{ flex: 1, justifyContent: 'center' }}>
-        <Enter exit={false}><Text style={T.headlineSm}>{gate ? 'That\'s Pro. First week free.' : 'Phase 1 starts tomorrow. First week free.'}</Text></Enter>
+        <Enter exit={false}><Text style={T.headlineSm}>{credits ? 'Unlimited coaching with Pro. First week free.' : gate ? 'That\'s Pro. First week free.' : 'Phase 1 starts tomorrow. First week free.'}</Text></Enter>
         <View style={{ marginTop: 28 }}>
           <Enter index={1} exit={false}><Row name="It adapts every session" sub="Easy, hard or missed — the next set changes." /></Enter>
           <Enter index={2} exit={false}><Row name="Food, down to micronutrients" sub="Snap a plate. I find what you're short on." /></Enter>

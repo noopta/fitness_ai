@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isOutOfCredits, emitOutOfCredits } from './creditEvents';
 import { log } from './log';
 // Progress moments ride back on log responses; the v2 shell raises the share prompt.
 import { withMoment } from '../v2/moments/bus';
@@ -141,6 +142,8 @@ export async function apiFetch(
       if (typeof parsed?.reason === 'string') (error as any).reason = parsed.reason;
       // e.g. coach agent → 403 code 'pro_required', 503 code 'limit_unavailable'.
       if (typeof parsed?.code === 'string') (error as any).code = parsed.code;
+      // Credits: 402 out_of_credits opens the v2 upgrade sheet (src/v2/shell/OutOfCreditsSheet).
+      if (isOutOfCredits(res.status, parsed)) emitOutOfCredits(parsed);
       throw error;
     }
 
@@ -1462,6 +1465,8 @@ export async function apiUpload(path: string, form: FormData, extraHeaders?: Rec
       const error = new Error(message);
       (error as any).status = res.status;
       (error as any).body = parsed;
+      if (typeof parsed?.code === 'string') (error as any).code = parsed.code;
+      if (isOutOfCredits(res.status, parsed)) emitOutOfCredits(parsed);
       throw error;
     }
     const text = await res.text();

@@ -56,6 +56,7 @@ import {
 } from '../../src/components/coach/nutrition/mealItems';
 import { KEYBOARD_DONE_ID } from '../../src/components/ui/KeyboardDoneBar';
 import { track } from '../../src/v2/track';
+import { useCostHint } from '../../src/v2/credits';
 
 /** After `Got it.`, the Portion sheet opens on its own. */
 const SHEET_OPEN_MS = 900;
@@ -73,6 +74,8 @@ type Slot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 const SLOTS: Slot[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 function CaptureScreenInner() {
+  // Credits: what a photo analysis costs (null unless a free user with metering on).
+  const photoHint = useCostHint('food_photo');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // cardId: opened from a chat capture card; the logged meal answers that card.
@@ -668,7 +671,10 @@ function CaptureScreenInner() {
             {!addPhotoMode ? <Pressable onPress={() => void fromLibrary()} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel="Choose a photo from your library"><Text style={[T.captionStrong, { color: v2.color.darkInk }]}>Library</Text></Pressable> : null}
           </View>
           <Pressable onPress={() => void (addPhotoMode ? snapMore() : snap())} disabled={busy || !hasCam} style={[styles.shutter, { opacity: busy || !hasCam ? 0.4 : 1 }]} accessibilityLabel="Take photo"><View style={styles.shutterInner} /></Pressable>
-          <View style={styles.shutterSide} />
+          <View style={styles.shutterSide}>
+            {/* Credits: what a photo analysis costs (free users with metering on only). */}
+            {!addPhotoMode && photoHint ? <Text style={[T.caption, { color: v2.color.darkMuted }]}>{photoHint}</Text> : null}
+          </View>
         </View>
       ) : portionScan ? null : <View style={{ height: 90 }} />}
 

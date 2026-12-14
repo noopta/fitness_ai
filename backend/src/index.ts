@@ -53,6 +53,7 @@ import proactiveRoutes from './routes/proactive.js';
 import companionRoutes from './routes/companion.js';
 import onboardingV2Routes from './routes/onboardingV2.js';
 import onboardingV3Routes from './routes/onboardingV3.js';
+import creditsRoutes from './routes/credits.js';
 import groupsRoutes from './routes/groups.js';
 import institutionsRoutes from './routes/institutions.js';
 import personalTrainingRoutes from './routes/personalTraining.js';
@@ -271,6 +272,7 @@ app.use('/api', proactiveRoutes);
 app.use('/api', companionRoutes);
 app.use('/api', onboardingV2Routes);
 app.use('/api', onboardingV3Routes);
+app.use('/api', creditsRoutes);
 // Groups + formAnalysis must be mounted BEFORE institutionsRoutes —
 // institutions has a GET /:slug handler that otherwise swallows
 // single-segment paths like /api/groups, /api/form-analysis.

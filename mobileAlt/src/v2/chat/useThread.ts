@@ -13,6 +13,7 @@
 // cards — that's how "Replaced" and "Changed since" reach older cards.
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { emitCreditsChanged } from '../../lib/creditEvents';
 import { AppState } from 'react-native';
 import { threadReducer, emptyThread, canSend, turnFromResult, allCards, isLive, isWriteVerb, type Turn, type ThreadState, type StreamEvent, type ReceiptVerb, awayRange, historyReceipts  } from '@axiom/agent-ui-core';
 import { v2Api, receiptForTool } from '../api';
@@ -182,6 +183,12 @@ export function useThread() {
         void resume();
         return true;
       }
+      // Credits on and the balance is short (402 out_of_credits): the turn never ran; the upgrade sheet is already up.
+      if (err?.status === 402) {
+        dispatch({ type: 'fail', agentId, error: 'You\'re out of credits. Pro has unlimited coaching.' });
+        setFailure({ text: m, limit: true });
+        return true;
+      }
       // Coach chat is Pro-only server-side: free accounts get 403 pro_required.
       if (err?.status === 403 && err?.code === 'pro_required') {
         dispatch({ type: 'fail', agentId, error: 'Chat with Anakin is part of Pro.' });
@@ -230,6 +237,8 @@ export function useThread() {
     if (gotDone && (wrote || toolsSeen.some((t) => MUTATING.has(t)))) void invalidate.all();
     else if (gotDone) void invalidate.afterSchedule();
     if (gotDone) void refreshLive();
+    // Credits: a finished reply was charged — re-read the meter.
+    if (gotDone) emitCreditsChanged();
     return true;
   }, [recover, invalidate, refreshLive, resume]);
 

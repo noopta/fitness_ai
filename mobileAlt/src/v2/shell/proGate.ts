@@ -20,10 +20,11 @@ export function isProTier(tier?: string | null): boolean {
   return tier === 'pro' || tier === 'enterprise';
 }
 
-/** True when this user must pay before using features. */
+/** True when this user must pay before using features. With credits on, free users use everything (metered; a 402 opens the out-of-credits sheet). */
 export function useNeedsPro(): boolean {
   const { user, getFeatures } = useAuth();
-  return !!user && getFeatures().directEntryPaywall && !isProTier(user.tier);
+  const f = getFeatures();
+  return !!user && f.directEntryPaywall && !f.credits && !isProTier(user.tier);
 }
 
 export function useRequirePro() {

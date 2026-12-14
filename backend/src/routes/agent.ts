@@ -27,6 +27,9 @@ import { applyProgramUpdate, applyExerciseSwap } from '../agent/applyTools.js';
 import '../agent/toolkits/index.js';
 import { AguiEncoder, sseFrame, messageFromRunInput } from '../agent/genui/agui.js';
 import { recentCards, uiActionCard, reopenUiCard } from '../agent/cards/store.js';
+import { creditGate } from '../middleware/creditGate.js';
+import { chargeCredits, softCapModelFor, type CreditCheck } from '../services/credits/ledger.js';
+import { creditsAvailableFor } from '../services/credits/config.js';
 
 const router = Router();
 
@@ -64,6 +67,8 @@ function requireAgentPro(req: any, res: any, next: any) {
   if (process.env.AGENT_PRO_ONLY === 'false') return next();
   const tier = req.user?.tier;
   if (tier === 'pro' || tier === 'enterprise') return next();
+  // Credits (CREDITS_ENABLED / CREDITS_USERS): free accounts chat, metered by creditGate.
+  if (req.user && creditsAvailableFor(req.user.id, req.user.email)) return next();
   return res.status(403).json({ error: 'Chat with Anakin is a Pro feature', upgrade: true, code: 'pro_required' });
 }
 
@@ -105,7 +110,7 @@ function afterTurn(userId: string) {
 // POST /api/coach/agent — one agent turn. Conversation history is loaded +
 // persisted server-side so multi-turn continuity works without the client
 // tracking it.
-router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, checkAgentRateLimit, async (req, res) => {
+router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, creditGate('coach_chat'), checkAgentRateLimit, async (req, res) => {
   try {
     const sentAt = new Date().toISOString();
     const { message, resetConversation, photoIds } = turnSchema.parse(req.body);
@@ -130,7 +135,8 @@ router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, ai
     // Same card contract as the stream: v2 clients get server cards here too
     // (this route is their fallback when SSE can't open).
     const cardContract = req.get('X-Card-Contract') === '2' ? 2 : 1;
-    const result = await inRun(run, () => runAgentTurn(userId, turn.message, { history: turn.history, cardContract, systemAddendum: mod.addendum }));
+    const model = res.locals.credits ? softCapModelFor(req.user!, res.locals.credits as CreditCheck) ?? undefined : undefined;
+    const result = await inRun(run, () => runAgentTurn(userId, turn.message, { history: turn.history, cardContract, systemAddendum: mod.addendum, model }));
 
     // Log what the agent did this turn — invaluable for diagnosing
     // "agent said done but nothing changed" bug reports. The toolsUsed
@@ -204,7 +210,7 @@ router.get('/coach/agent/memory', requireAuth, requireAgentAccess, async (req, r
 // POST /api/coach/agent/stream — Server-Sent Events. Mirrors the existing
 // /coach/chat/stream UX (token stream) so the web client doesn't sit on a
 // 5-20s blank wait. Emits: status (thinking/tool), delta (text tokens), done.
-router.post('/coach/agent/stream', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, checkAgentRateLimit, async (req, res) => {
+router.post('/coach/agent/stream', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, creditGate('coach_chat', { manual: true }), checkAgentRateLimit, async (req, res) => {
   let parsed;
   try {
     parsed = turnSchema.parse(req.body);
@@ -230,7 +236,7 @@ const runInputSchema = z.object({
   }).passthrough().optional(),
 }).passthrough();
 
-router.post('/coach/agent/ag-ui', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, checkAgentRateLimit, async (req, res) => {
+router.post('/coach/agent/ag-ui', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, creditGate('coach_chat', { manual: true }), checkAgentRateLimit, async (req, res) => {
   let input;
   try { input = runInputSchema.parse(req.body); } catch (err: any) { return res.status(400).json({ error: 'Invalid RunAgentInput', details: err?.errors }); }
   let message = messageFromRunInput(input as any);
@@ -297,8 +303,12 @@ async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>
     // clients render cards as surfaces, so they always get contract 2.
     const cardContract = agui || req.get('X-Card-Contract') === '2' ? 2 : 1;
     const t0 = Date.now();
-    const result = await inRun(run, () => streamAgentTurn(userId, turn.message, send, { history: turn.history, cardContract, systemAddendum: mod.addendum }));
+    const credits = res.locals.credits as CreditCheck | undefined;
+    const model = credits ? softCapModelFor(req.user!, credits) ?? undefined : undefined;
+    const result = await inRun(run, () => streamAgentTurn(userId, turn.message, send, { history: turn.history, cardContract, systemAddendum: mod.addendum, model }));
     await appendTurn(userId, parsed.message, result.reply, (result.cards ?? []).map(cardRef), photos.ids, sentAt);
+    // Charge on success only: the reply was produced and saved.
+    if (credits) await chargeCredits(req.user!, credits);
     afterTurn(userId);
     const u = result.usage;
     console.log(`[agent] stream user=${userId.slice(0, 8)} ms=${Date.now() - t0}${result.ttftMs != null ? ` ttft=${result.ttftMs}ms` : ''} protocol=${protocol} tools=${JSON.stringify((result as any).toolsUsed ?? [])}${u ? ` in=${u.inputTokens} out=${u.outputTokens} cache_read=${u.cacheReadTokens} cache_create=${u.cacheCreationTokens}` : ''}`);

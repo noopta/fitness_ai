@@ -32,6 +32,7 @@ import { trackValidationFailure } from '../services/errorAlertService.js';
 import { normalizeFoodRegion } from '../services/prompts/regionPrompts.js';
 import { summarizePlan, type StoredPlan } from '../services/nutritionPlanSummary.js';
 import { requestToday } from '../services/userTimezone.js';
+import { creditGate } from '../middleware/creditGate.js';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -302,7 +303,7 @@ const orderScanSchema = z.object({
   mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic']),
 });
 
-router.post('/nutrition/order-scan', requireAuth, aiLimiter, async (req, res) => {
+router.post('/nutrition/order-scan', requireAuth, aiLimiter, creditGate('food_photo'), async (req, res) => {
   try {
     const { imageBase64, mimeType } = orderScanSchema.parse(req.body);
     const userId = req.user!.id;

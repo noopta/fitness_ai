@@ -21,6 +21,7 @@ import { getProactivePrefs } from './prefs.js';
 import { reasonForUser, type CompleteFn, type Candidate } from './reasoner.js';
 import { deliverCandidate, markUnansweredIgnored } from './deliver.js';
 import { dueThreads, openThreads, resolveThread, titleSimilarity, updateThread, type ThreadRow } from './threads.js';
+import { creditsAvailableFor, creditsOnAnywhere, creditsAllowlist, isProTier } from '../services/credits/config.js';
 
 /** Word overlap at which a new reach-out counts as the same as one sent this week. */
 export const REPEAT_SIMILARITY = 0.6;
@@ -58,6 +59,8 @@ async function gateContext(userId: string, now: Date) {
   ]);
   return {
     user: u, tz, clock, prefs, sessions, mealDays, today: todayForTz(tz, now),
+    // Credits on for a free account: it can chat, so it gets the weekly morning read (gate G5).
+    creditsChat: !isProTier(u.tier) && creditsAvailableFor(userId, u.email),
     recent: recentRows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
     unit: (u.unitPreference === 'metric' ? 'kg' : 'lb') as 'kg' | 'lb',
   };
@@ -69,7 +72,7 @@ async function runOutcomes(userId: string, ctx: NonNullable<Awaited<ReturnType<t
   for (const t of dueThreads(threads, ctx.today, now).filter((t) => t.kind === 'experiment' && t.metricJson)) {
     const input = await buildOutcomeInput(userId, t, ctx.today, ctx.unit).catch(() => null);
     if (!input) continue;
-    const gate = gateCandidate({ kind: 'outcome', topic: t.title.toLowerCase(), threadId: t.id, thread: { ignoredCount: t.ignoredCount, mutedUntil: t.mutedUntil?.toISOString() ?? null, status: t.status }, prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays }, now);
+    const gate = gateCandidate({ kind: 'outcome', topic: t.title.toLowerCase(), threadId: t.id, thread: { ignoredCount: t.ignoredCount, mutedUntil: t.mutedUntil?.toISOString() ?? null, status: t.status }, prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays, creditsChat: ctx.creditsChat }, now);
     if (!gate.allow) { if (gate.closeThread) await resolveThread(userId, t.id, 'Closed — no reply', 'closed', now); continue; }
     const r = classifyOutcome(input);
     const text = outcomeHeadline(input, r);
@@ -106,11 +109,11 @@ export async function evaluateUser(userId: string, opts: { now?: Date; complete?
   const preGate = gateCandidate({
     kind: 'checkin', topic: '__pre__', prefs: ctx.prefs, tier: ctx.user.tier,
     localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent,
-    sessions: ctx.sessions, mealDays: ctx.mealDays,
+    sessions: ctx.sessions, mealDays: ctx.mealDays, creditsChat: ctx.creditsChat,
   }, now);
   const skipForSparse = preGate.reason === 'sparse_data' && ctx.sessions < MIN_SESSIONS && ctx.mealDays < MIN_MEAL_DAYS && threads.length === 0;
   const skipForTier = preGate.reason === 'free_tier' && !opts.complete;
-  const skipUserLevel = ['only_replies', 'quiet_hours', 'daily_cap', 'weekly_cap', 'user_backoff'].includes(preGate.reason);
+  const skipUserLevel = ['only_replies', 'quiet_hours', 'daily_cap', 'weekly_cap', 'user_backoff', 'free_weekly'].includes(preGate.reason);
   if (!preGate.allow && (skipForTier || skipForSparse || skipUserLevel)) {
     return { delivered: null, items: [], outcomes, gated: [], dryRun };
   }
@@ -126,6 +129,7 @@ export async function evaluateUser(userId: string, opts: { now?: Date; complete?
       kind: c.kind, topic: c.topic, threadId: c.threadId, area: c.area,
       thread: t ? { ignoredCount: t.ignoredCount, mutedUntil: t.mutedUntil?.toISOString() ?? null, status: t.status } : null,
       prefs: ctx.prefs, tier: ctx.user.tier, localHour: ctx.clock.hour, localDate: ctx.today, tz: ctx.tz, recent: ctx.recent, sessions: ctx.sessions, mealDays: ctx.mealDays,
+      creditsChat: ctx.creditsChat,
     };
     // Never the same words twice in a week (Nov 2026: "Checking in on … How is it today?" went out 7 mornings running).
     const repeat = (ctx.recent as any[]).some((e) => e.text && e.channel === 'chat' && now.getTime() - Date.parse(e.createdAt) < 7 * 86_400_000 && titleSimilarity(e.text, c.question) >= REPEAT_SIMILARITY);
@@ -183,7 +187,12 @@ export async function runProactiveHour(now = new Date(), opts: { complete?: Comp
   try { const { photoRetentionSweep } = await import('./photos.js'); await photoRetentionSweep(now); } catch (err: any) { console.error('[proactive] photo retention failed:', err?.message ?? err); }
   try { out.safety = await runSafetyChecks(now); } catch (err: any) { console.error('[proactive] safety sweep failed:', err?.message ?? err); }
 
-  const users = await prisma.user.findMany({ where: { tier: { in: ['pro', 'enterprise'] } }, select: { id: true, email: true, timezone: true, prefsJson: true } });
+  // Pro, plus free accounts with credits on (they chat, so they get the weekly morning read — gate G5).
+  const creditsWhere = !creditsOnAnywhere() ? []
+    : process.env.CREDITS_ENABLED === '1' ? [{ tier: 'free' }]
+    : [{ email: { in: creditsAllowlist() } }, { id: { in: creditsAllowlist() } }];
+  const users = (await prisma.user.findMany({ where: { OR: [{ tier: { in: ['pro', 'enterprise'] } }, ...creditsWhere] }, select: { id: true, email: true, timezone: true, prefsJson: true, tier: true } }))
+    .filter((u: any) => isProTier(u.tier) || creditsAvailableFor(u.id, u.email));
   // While live delivery is on hold, the engine sends nothing, so its live users get the morning read back.
   let engineHeld = false;
   if (engineAnywhere()) { try { engineHeld = !!(await (await import('../companion/engine.js')).engineHold()); } catch { /* treat as not held */ } }

@@ -28,6 +28,9 @@ import { iapLog, iapWarn, iapError } from './debugLog';
 // ─── Product IDs ──────────────────────────────────────────────────────────────
 export const APPLE_PRODUCT_IDS = ['io.axiomtraining.app.pro.monthly'];
 export const PRO_MONTHLY_ID = 'io.axiomtraining.app.pro.monthly';
+/** One-time credit pack (consumable). Credits granted are decided server-side. */
+export const CREDIT_PACK_ID = 'io.axiomtraining.app.credits.100';
+const isCreditPack = (productId?: string | null) => productId === CREDIT_PACK_ID;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface IAPProduct {
@@ -141,6 +144,10 @@ export async function purchaseProMonthly(): Promise<void> {
  * verification and tier upgrade. No receipt blob needed.
  */
 export async function verifyAppleReceipt(purchase: Purchase): Promise<void> {
+  // A credit pack can reach any purchase listener (including the Pro paywall's)
+  // — route it to its own verify so it's granted and consumed, never sent to
+  // the Pro route.
+  if (isCreditPack(purchase.productId)) { await verifyCreditPack(purchase); return; }
   const transactionId = purchase.id ?? (purchase as any).transactionId;
   iapLog('verifyAppleReceipt — transactionId:', transactionId, 'productId:', purchase.productId);
 
@@ -162,6 +169,79 @@ export async function verifyAppleReceipt(purchase: Purchase): Promise<void> {
 
   await finishTransaction({ purchase, isConsumable: false });
   iapLog('finishTransaction — done');
+}
+
+// ─── Credit packs (consumable) ─────────────────────────────────────────────────
+/** The pack's App Store price string (e.g. "$4.99"), or null if the store can't load it. */
+export async function fetchCreditPackPrice(): Promise<string | null> {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    if (!(await initIAP())) return null;
+    const products: any[] = (await fetchProducts({ skus: [CREDIT_PACK_ID], type: 'in-app' } as any)) ?? [];
+    const p = products.find((x) => (x.id ?? x.productId) === CREDIT_PACK_ID);
+    return p?.displayPrice ?? p?.localizedPrice ?? null;
+  } catch (err: any) {
+    iapWarn('fetchCreditPackPrice failed:', err?.message ?? String(err));
+    return null;
+  }
+}
+
+/**
+ * Grant a pack purchase on the server, then consume it. The transaction is
+ * finished only after the server said OK, so a failure is redelivered later
+ * and never loses credits. Returns the new balance when the server sent one.
+ */
+export async function verifyCreditPack(purchase: Purchase): Promise<{ balance?: number; credits?: number }> {
+  const transactionId = purchase.id ?? (purchase as any).transactionId;
+  if (!transactionId) throw new Error('No transactionId on purchase');
+  const res: any = await apiFetch('/payments/apple-iap/credits', {
+    method: 'POST',
+    body: JSON.stringify({ transactionId }),
+  });
+  await finishTransaction({ purchase, isConsumable: true });
+  iapLog('credit pack granted + consumed — tx:', transactionId);
+  return { balance: res?.balance, credits: res?.credits };
+}
+
+let packInFlight: Promise<{ balance?: number; credits?: number }> | null = null;
+
+/**
+ * Buy one credit pack. Resolves once the server granted it; rejects if the
+ * user cancelled or the store / server failed.
+ */
+export function buyCreditPack(): Promise<{ balance?: number; credits?: number }> {
+  if (packInFlight) return packInFlight;
+  packInFlight = new Promise<{ balance?: number; credits?: number }>((resolve, reject) => {
+    let done = false;
+    const finish = (fn: () => void) => { if (done) return; done = true; unsubscribe(); fn(); };
+    const unsubscribe = addPurchaseListener(
+      (purchase) => {
+        if (!isCreditPack(purchase.productId)) return;
+        verifyCreditPack(purchase).then((r) => finish(() => resolve(r)), (err) => finish(() => reject(err)));
+      },
+      (error) => finish(() => reject(error)),
+    );
+    (async () => {
+      if (!(await initIAP())) throw new Error('The App Store is not available right now.');
+      iapLog('requestPurchase — sku:', CREDIT_PACK_ID);
+      await requestPurchase({ type: 'in-app', request: { apple: { sku: CREDIT_PACK_ID } } } as any);
+    })().catch((err) => finish(() => reject(err)));
+  }).finally(() => { packInFlight = null; });
+  return packInFlight;
+}
+
+/** Grant any pack purchase that was paid but never granted (app killed mid-purchase, network down). */
+export async function settlePendingCreditPacks(): Promise<number> {
+  if (Platform.OS !== 'ios') return 0;
+  try {
+    if (!(await initIAP())) return 0;
+    const pending = (await getAvailablePurchases()).filter((p) => isCreditPack(p.productId));
+    let n = 0;
+    for (const p of pending) { try { await verifyCreditPack(p); n++; } catch (err: any) { iapWarn('settle pack failed:', err?.message ?? String(err)); } }
+    return n;
+  } catch {
+    return 0;
+  }
 }
 
 // ─── Restore ──────────────────────────────────────────────────────────────────
