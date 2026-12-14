@@ -2,7 +2,7 @@
 title: "Axiom on the App Store: Price, Free Plan, Lifts and How It Compares to JuggernautAI and Alpha Progression"
 description: "Axiom is an adaptive strength training app for iPhone. Free to download, Pro is $12.99 a month with the first month free. See what is free, which lifts are covered, and how Axiom compares with JuggernautAI and Alpha Progression."
 slug: /app-store-listings
-last_checked: 2026-12-13
+last_checked: 2026-12-14
 ---
 
 # Axiom on the App Store: price, free plan, lifts and comparisons
@@ -26,7 +26,7 @@ Last updated: December 2026
 | Free plan | $0, no credit card |
 | AI coach | Anakin |
 | Lifts covered by the diagnostic | 9, including the Olympic lifts |
-| Wearables | Apple Watch (through Apple Health) and Fitbit |
+| Wearables | Apple Watch (through Apple Health); Fitbit in limited beta |
 
 Full plan details are on the [Axiom pricing page](https://axiomtraining.io/pricing).
 
@@ -39,7 +39,7 @@ Axiom's main job is adaptive training: keeping you progressing by adjusting your
 - **It finds the weak link when a lift stalls.** The lift diagnostic works out which muscle is most likely holding the lift back and adds the accessory work to address it.
 - **Calories and macros in the same app.** Log a meal from a photo, by text or by barcode, against targets that follow your goal and your training.
 - **A coach you can ask anything.** Chat with Anakin 24/7. It knows your program, your logs and your meals.
-- **Wearable data.** Axiom works with Apple Watch and Fitbit data so sleep, heart rate and activity can inform your training.
+- **Wearable data.** Axiom works with Apple Watch data through Apple Health, so sleep, heart rate and activity can inform your training. Fitbit is in limited beta.
 
 ## What is free and what is Pro
 
@@ -73,7 +73,7 @@ Both adapt your training from your own data. The difference is focus and price: 
 | Yearly price | No yearly plan | $349.99 |
 | Meet peaking and attempt selection | No | Yes |
 
-Choose JuggernautAI if you are peaking for a powerlifting meet and want attempt planning. Choose Axiom if you want an adaptive program, a lower price and food logging in one app. JuggernautAI's own [pricing page](https://juggernautai.app/pricing) does not list dollar amounts; the prices above are the figures reported by [AIToolsBakery](https://aitoolsbakery.com/blog/best-ai-bodybuilding-apps). More detail: [Best JuggernautAI alternatives](/juggernaut-ai-alternatives).
+Choose JuggernautAI if you are peaking for a powerlifting meet and want attempt planning. Choose Axiom if you want an adaptive program, a lower price and food logging in one app. JuggernautAI's prices are from its own [pricing page](https://www.juggernautai.app/pricing). More detail: [Best JuggernautAI alternatives](/juggernaut-ai-alternatives).
 
 ## How does Axiom compare with Alpha Progression?
 
@@ -92,7 +92,7 @@ Both Pro plans cost $12.99 a month. Alpha Progression is a strong logger with se
 
 Choose Alpha Progression if you want the cheapest yearly price, Android, or a free logger. Choose Axiom if you want your program, your stalled lifts and your food handled in one app. More detail: [Alpha Progression alternatives](/blog/alpha-progression-alternatives).
 
-Prices checked on 1 December 2026 on each vendor's own pages, as listed in our [JuggernautAI alternatives comparison](/juggernaut-ai-alternatives). Axiom makes this page, so it is not an independent review.
+Prices checked on 14 December 2026 on each vendor's own pages, as listed in our [JuggernautAI alternatives comparison](/juggernaut-ai-alternatives). Axiom makes this page, so it is not an independent review.
 
 ## Questions
 
@@ -109,7 +109,7 @@ Two lift diagnostic analyses a day across all 9 supported lifts, with the AI int
 Not yet. Axiom is on the iPhone App Store now and Android is coming soon.
 
 **Does Axiom work with Apple Watch and Fitbit?**
-Yes. Axiom works with Apple Watch data through Apple Health, and with Fitbit. See [Apple Watch and Fitbit integration](/blog/apple-watch-fitbit-integration).
+Axiom works with Apple Watch data through Apple Health. Fitbit is in limited beta. See [Apple Watch and Fitbit integration](/blog/apple-watch-fitbit-integration).
 
 **How do I cancel?**
 In your Apple ID subscriptions on your iPhone. You keep Pro until the end of the period you paid for.
