@@ -21,7 +21,7 @@ const prisma = new PrismaClient();
  * the plan's macros change (applyMacroChange — exactly what chat applies);
  * without one, applyMacroChange saves the user's own targets.
  */
-async function writeTargets(userId: string, edit: TargetEdit, extra: Record<string, unknown> = {}) {
+export async function writeTargets(userId: string, edit: TargetEdit, extra: Record<string, unknown> = {}) {
   const { applyMacroChange } = await import('../agent/applyTools.js');
   const { fiberG, ...macros } = edit;
   if (Object.keys(macros).length) await applyMacroChange(userId, macros);

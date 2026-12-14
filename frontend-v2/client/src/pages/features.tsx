@@ -1585,6 +1585,35 @@ const LANDING_JSON_LD = [
   }
 ];
 
+// ─── Who it's for, price, and the JuggernautAI comparison (short, near the top) ──
+
+function PositioningSection() {
+  return (
+    <section data-testid="positioning" className="py-10 sm:py-14 border-t">
+      <div className="container-tight grid gap-8 sm:grid-cols-3 text-[15px] leading-relaxed">
+        <div>
+          <h2 className="text-sm font-semibold tracking-tight mb-2">Who Axiom is for</h2>
+          <p className="text-muted-foreground">
+            Lifters on iPhone who want to keep progressing. A 3-minute diagnostic scores five muscle-group indices and names the muscle limiting your lift; your program is built around it and adapts as you log.
+          </p>
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold tracking-tight mb-2">What it costs</h2>
+          <p className="text-muted-foreground">
+            Free is $0 with 2 lift diagnostics a day and no credit card. Pro is $12.99 a month, and the first month is free. <a href="/pricing" className="text-foreground underline underline-offset-4">See pricing</a>.
+          </p>
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold tracking-tight mb-2">Axiom vs JuggernautAI</h2>
+          <p className="text-muted-foreground">
+            JuggernautAI is $34.99 a month and specializes in powerlifting, with meet-day attempt selection. Axiom is $12.99 a month, covers strength, hypertrophy and athletic goals, and tracks nutrition in the same app. <a href="/vs/juggernaut-ai" className="text-foreground underline underline-offset-4">Full comparison</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function FeaturesPage() {
   useEffect(() => {
     // Store affiliate referral code from URL for use at registration
@@ -1602,6 +1631,7 @@ export default function FeaturesPage() {
       />
       <Navbar />
       <HeroV2 statsRow={<HeroStatsRow />} />
+      <PositioningSection />
       <SocialProofV2 />
       <MemberProofSection />
       <AnakinSection />

@@ -10,7 +10,8 @@ import { requireAuth, requireExportToken, EXPORT_TOKEN_TTL_SEC } from '../middle
 import { invalidateAuthCache } from '../middleware/authSessionCache.js';
 import { isAdminEmail } from '../middleware/requireAdmin.js';
 import { scheduleWelcomeEmail } from '../services/welcomeEmailService.js';
-import { onboardingHookAvailableFor, diagnosticFirstAvailableFor, liftConversationAvailableFor, directEntryPaywallEnabled, isOnboardingTestAccount, uiV2AvailableFor, personalTrainingAvailableFor, freestyleAvailableFor, logAdaptationAvailableFor, phaseInferenceAvailableFor, mealPhotoV2AvailableFor, webFoodSearchAvailableFor, wearablesAvailableFor, logReviewAvailableFor, awayDigestAvailableFor, swapV2AvailableFor, barcodePortionAvailableFor, proactiveAvailableFor } from '../services/featureFlags.js';
+import { onboardingHookAvailableFor, diagnosticFirstAvailableFor, liftConversationAvailableFor, directEntryPaywallEnabled, isOnboardingTestAccount, uiV2AvailableFor, personalTrainingAvailableFor, freestyleAvailableFor, logAdaptationAvailableFor, phaseInferenceAvailableFor, mealPhotoV2AvailableFor, webFoodSearchAvailableFor, wearablesAvailableFor, logReviewAvailableFor, awayDigestAvailableFor, swapV2AvailableFor, barcodePortionAvailableFor, proactiveAvailableFor, onboardingV3AvailableFor } from '../services/featureFlags.js';
+import { onboardingV3Pending } from '../services/onboardingV3.js';
 import { resetOnboardingTestAccount } from '../services/onboardingTestReset.js';
 import { resizeAvatarBase64 } from '../services/avatarImage.js';
 import { cancelActiveSubscriptions, liveSubscriptionEnd } from '../services/stripeService.js';
@@ -1035,6 +1036,7 @@ router.get('/auth/me', requireAuth, async (req, res) => {
         name: true,
         email: true,
         tier: true,
+        createdAt: true,
         heightCm: true,
         weightKg: true,
         goalWeightKg: true,
@@ -1103,6 +1105,11 @@ router.get('/auth/me', requireAuth, async (req, res) => {
         liftDiagnosticConversation: liftConversationAvailableFor(user.id, user.email),
         // Classic paywall: straight into the app, coach tab Pro-only.
         directEntryPaywall: directEntryPaywallEnabled(),
+        // Onboarding v3 (Halo): new users get the guided first run before Home.
+        // Only accounts that are new and haven't onboarded — existing users who
+        // came in through direct entry are never pulled back into a first run.
+        // The disposable test account resets on every login, so it always counts as new.
+        onboardingV3: onboardingV3Pending(onboardingV3AvailableFor(user.id, user.email), isOnboardingTestAccount(user.id, user.email) ? { ...user, createdAt: new Date() } : user),
         // Disposable onboarding-test account. The client clears its own
         // device-local first-run keys when this is set — the server reset
         // alone is invisible, because the gates that skip the cold start

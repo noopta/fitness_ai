@@ -63,7 +63,10 @@ describe('OAuth state and stored tokens', () => {
   it('state carries the user, rejects tampering and expiry', () => {
     const s = signState('user-1');
     expect(readState(s)).toBe('user-1');
-    expect(readState(s.replace(/.$/, (c) => (c === 'a' ? 'b' : 'a')))).toBeNull();
+    // Tamper with the first character of the MAC. The last one carries two unused bits, so swapping it
+    // can decode to the same bytes (it did, about 1 run in 16).
+    expect(readState(s.replace(/\.(.)/, (_m, c) => `.${c === 'a' ? 'b' : 'a'}`))).toBeNull();
+    expect(readState(s.replace(/^./, (c) => (c === 'a' ? 'b' : 'a')))).toBeNull();
     expect(readState(signState('user-1', Date.now() - 11 * 60_000))).toBeNull();
     expect(readState(undefined)).toBeNull();
   });
