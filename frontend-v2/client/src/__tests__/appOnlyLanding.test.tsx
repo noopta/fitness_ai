@@ -128,6 +128,18 @@ describe('app-only gate (/login, /register, /signup)', () => {
   });
 });
 
+describe('home page positioning opener', () => {
+  it('states who it is for, the price and the JuggernautAI comparison, in the page and the no-JavaScript copy', () => {
+    const page = readFileSync(resolve(__dirname, '../pages/features.tsx'), 'utf8');
+    const opener = page.slice(page.indexOf('function PositioningSection'), page.indexOf('export default function FeaturesPage'));
+    const noscript = readFileSync(resolve(__dirname, '../../index.html'), 'utf8').split('<noscript>')[1];
+    for (const src of [opener, noscript]) {
+      for (const want of ['iPhone', 'five muscle-group indices', '$12.99 a month', '$34.99 a month', 'href="/vs/juggernaut-ai"', 'href="/pricing"']) expect(src).toContain(want);
+    }
+    expect(page).toMatch(/<HeroV2[^\n]*\n\s*<PositioningSection \/>/);
+  });
+});
+
 describe('acceptance search (spec §5)', () => {
   // The old auth pages and retired demos stay in the repo, unrouted.
   const UNROUTED = new Set(['pages/login.tsx', 'pages/register.tsx', 'pages/signup.tsx', 'pages/features-v2.tsx', 'pages/nav-demo.tsx']);
