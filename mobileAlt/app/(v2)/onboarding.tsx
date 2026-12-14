@@ -38,7 +38,7 @@ const SUGGESTIONS = ['Pull a 350 lb deadlift', 'Fix my lower back', 'Rehab a rup
 function OnboardingScreenInner() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { refreshUser, user } = useAuth();
+  const { refreshUser, user, getFeatures } = useAuth();
   const invalidate = useInvalidate();
   const [s, dispatch] = useReducer(onboardingReducer, undefined, initialOnboarding);
   const [editingPrefill, setEditingPrefill] = useState<null | { key: string; label: string; value: string }>(null);
@@ -111,7 +111,8 @@ function OnboardingScreenInner() {
       { text: 'Leave', style: 'destructive', onPress: () => router.back() },
     ]);
   };
-  const begin = () => { haptics.light(); const pro = user?.tier === 'pro' || user?.tier === 'enterprise'; router.replace((pro ? '/(v2)' : '/(v2)/paywall') as any); };
+  // Credits on: everyone starts with starter credits, so no paywall here.
+  const begin = () => { haptics.light(); const pro = user?.tier === 'pro' || user?.tier === 'enterprise'; router.replace((pro || getFeatures().credits ? '/(v2)' : '/(v2)/paywall') as any); };
   const status = s.screen === 'working' ? 'Working' : s.screen === 'gaps' ? `${s.sources} source${s.sources === 1 ? '' : 's'} read` : s.screen === 'plan' && s.phases.length ? 'Ready' : s.screen === 'redflag' ? 'Paused' : '';
   const q: Question | undefined = s.screen === 'ask' ? s.questions[s.qi] : s.screen === 'health' ? s.health[s.hi] : undefined;
   const total = s.phases.reduce((a, x) => a + x.weeks, 0);

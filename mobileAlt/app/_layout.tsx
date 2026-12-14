@@ -21,8 +21,7 @@ import { colors } from '../src/constants/theme';
 import { usePushNotifications } from '../src/lib/usePushNotifications';
 import { ensureDailyReminderScheduled, cancelDailyReminder } from '../src/lib/dailyReminder';
 import { posthog, identifyUser, resetUser } from '../src/lib/analytics';
-import { WhatsNewModal, shouldShowWhatsNew, markWhatsNewSeen } from '../src/components/WhatsNewModal';
-import { ConsentSheet, consentPending } from '../src/components/ConsentSheet';
+import { ConsentSheet } from '../src/components/ConsentSheet';
 import { hydrateCacheFromStorage } from '../src/lib/cache';
 import { runBootPrefetch } from '../src/lib/prefetch';
 import { hasSeenCinematicOnboarding } from '../src/onboarding/OnboardingPager';
@@ -39,10 +38,9 @@ import * as Sentry from '@sentry/react-native';
 const queryClient = new QueryClient();
 
 function RootNavigator() {
-  const { user, loading, needsDobCheck, getFeatures, consent } = useAuth();
+  const { user, loading, needsDobCheck, getFeatures } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   // Pre-warm the in-memory cache from AsyncStorage so a cold app launch can
   // serve every screen's synchronous getCached() read instead of refetching.
   // The hydration is fast (~50-100ms for our small cache footprint) and runs
@@ -128,29 +126,6 @@ function RootNavigator() {
   useEffect(() => {
     if (!loading && !user) void applyPendingUpdateWhileSignedOut();
   }, [loading, user]);
-
-  // First launch of this build version → show the What's New modal once.
-  // Gated on `user` so new sign-ups go through onboarding before being
-  // interrupted; once they hit the tabs and the WHATS_NEW_VERSION key
-  // doesn't match storage, we open it.
-  useEffect(() => {
-    // coachOnboardingDone === false → brand-new user mid-intake; wait until
-    // they finish so the tour lands on the dashboard, not over onboarding.
-    // `!== true`, not `=== false`: the sign-in responses carry a partial user
-    // with the field absent, and a brand-new account was getting the tour
-    // over its first screen before /auth/me filled it in.
-    if (loading || !user || needsDobCheck || (user as any).coachOnboardingDone !== true) return;
-    let cancelled = false;
-    void shouldShowWhatsNew().then(should => {
-      if (!cancelled && should) setWhatsNewOpen(true);
-    });
-    return () => { cancelled = true; };
-  }, [user?.id, loading, needsDobCheck, (user as any)?.coachOnboardingDone]);
-
-  function handleWhatsNewClose() {
-    setWhatsNewOpen(false);
-    void markWhatsNewSeen();
-  }
 
   // Signed out: drop every react-query result so the next account on this
   // phone never sees the previous one's data (the mcache is purged in logout()).
@@ -302,8 +277,6 @@ function RootNavigator() {
   return (
     <>
       <Stack screenOptions={{ headerShown: false }} />
-      {/* Only one native modal can present at a time — consent goes first. */}
-      <WhatsNewModal visible={whatsNewOpen && !consentPending(consent)} onClose={handleWhatsNewClose} />
       <ConsentSheet />
     </>
   );

@@ -79,6 +79,7 @@ import { sessionTitle, sessionCaption } from '../format';
 import { usePausedDiagnostic } from './pushed/analyze';
 import { MedicalDisclaimer } from '../../components/ui/MedicalDisclaimer';
 import { useCostHint } from '../credits';
+import { useGettingStarted, useGettingStartedHidden } from '../gettingStarted';
 
 const C = v2.color;
 const plain = (t: string) => t.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
@@ -414,6 +415,14 @@ export function HomePage() {
 
   // T-15: a diagnostic left part-way shows Continue → on Home.
   const paused = usePausedDiagnostic();
+  // Getting started (first weeks): one row in the brief → the checklist page.
+  const gs = useGettingStarted();
+  const [gsHidden] = useGettingStartedHidden();
+  const gsShow = !!gs.data?.show && gsHidden === false;
+  const gsDone = gs.data?.done ?? 0;
+  const gsOf = gs.data?.of ?? 0;
+  const getStarted = useMemo(() => (gsShow ? { done: gsDone, of: gsOf } : null), [gsShow, gsDone, gsOf]);
+  const openGetStarted = useCallback(() => { haptics.select(); router.push({ pathname: '/(v2)/p/[key]', params: { key: 'getstarted' } } as any); }, [router]);
   const openPaused = useCallback(() => { if (!paused.data) return; haptics.select(); router.push({ pathname: '/(v2)/diagnose', params: { sessionId: paused.data.id } } as any); }, [paused.data, router]);
   const homePlayer = useHomePlayer();
   const enterChat = () => {
@@ -567,7 +576,7 @@ export function HomePage() {
         <BriefBlock
           event={screens.data?.event ?? null} sparse={screens.data?.sparse ?? null}
           sentence={sentence} swapRead={swapRead} readLines={readLines} readSlot={READ_SLOT} session={session} onBegin={openSession}
-          paused={paused.data ? String(paused.data.lift ?? '').split('_').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : null} onContinue={openPaused} />
+          paused={paused.data ? String(paused.data.lift ?? '').split('_').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : null} onContinue={openPaused} getStarted={getStarted} onGetStarted={openGetStarted} />
       </Animated.View>
 
       {/* Chat: laid out once at its final size under the header, above the composer's chat place. */}
@@ -698,7 +707,7 @@ export function HomePage() {
 type BriefSession = NonNullable<ReturnType<typeof useBrief>['data']>['session'];
 
 /** The brief's own content. Memoised: opening chat doesn't re-render it — it only fades. */
-const BriefBlock = React.memo(function BriefBlock({ sentence, swapRead, readLines, readSlot, session, onBegin, paused, onContinue, event, sparse }: {
+const BriefBlock = React.memo(function BriefBlock({ sentence, swapRead, readLines, readSlot, session, onBegin, paused, onContinue, event, sparse, getStarted, onGetStarted }: {
   sentence: string; swapRead: boolean;
   /** D1: an open event thread takes an extra block above the read — eyebrow, phase band, 64pt countdown. */
   event?: { title: string; dateLabel: string; daysOut: number; phases: string[]; phaseIndex: number; sub: string | null } | null;
@@ -707,6 +716,8 @@ const BriefBlock = React.memo(function BriefBlock({ sentence, swapRead, readLine
   readLines: number; readSlot: number; session: BriefSession | null | undefined; onBegin: () => void;
   /** A paused diagnostic's lift name, or null. */
   paused?: string | null; onContinue?: () => void;
+  /** First-weeks checklist progress, or null when hidden/finished. */
+  getStarted?: { done: number; of: number } | null; onGetStarted?: () => void;
 }) {
   return (
     <>
@@ -743,6 +754,19 @@ const BriefBlock = React.memo(function BriefBlock({ sentence, swapRead, readLine
         )}
       </Animated.View>
 
+      {getStarted ? (
+        <Animated.View entering={settle(280)}>
+          <Pressable onPress={onGetStarted} accessibilityRole="button" accessibilityLabel={`Get started, ${getStarted.done} of ${getStarted.of} done`}>
+            <View style={[styles.sessionRow, { paddingVertical: 12, borderColor: C.darkHairline, borderBottomWidth: 0 }]}>
+              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Dots states={Array.from({ length: getStarted.of }, (_, i) => i < getStarted.done)} tone="dark" />
+                <Text style={[T.caption, { color: C.darkMuted }]} numberOfLines={1}>Get started · {getStarted.done} of {getStarted.of}</Text>
+              </View>
+              <Text style={[styles.begin, { color: C.darkInk, fontSize: 14 }]}>Open →</Text>
+            </View>
+          </Pressable>
+        </Animated.View>
+      ) : null}
       {paused ? (
         <Animated.View entering={settle(300)}>
           <Pressable onPress={onContinue} accessibilityRole="button" accessibilityLabel={`${paused} diagnostic, paused. Continue`}>
