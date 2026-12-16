@@ -513,7 +513,11 @@ if (backgroundJobsEnabled()) {
 
   // Growth digest — 13:00 UTC = 8am EST. Idempotent per day (the runner
   // upserts on date, no-op if today's digest is already sent).
-  if (growth) scheduleAt(13, null, () => growth.runDailyDigest().catch(err => console.error('[scheduler] growth digest error:', err)));
+  // Stopped 2026-12-16: the founder replaced the morning digest with the
+  // research radar on the same Telegram bot. GROWTH_DIGEST_ENABLED=1 brings
+  // it back. The auto-ship and impact sweeps below only act on recommendations
+  // a digest created, so they idle while it is off.
+  if (growth && process.env.GROWTH_DIGEST_ENABLED === '1') scheduleAt(13, null, () => growth.runDailyDigest().catch(err => console.error('[scheduler] growth digest error:', err)));
 
   // Auto-ship sweep — 14:00 UTC, after the digest has been read and any
   // approvals have come in via Telegram. Reads approved recs and either
