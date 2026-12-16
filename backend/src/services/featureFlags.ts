@@ -287,3 +287,14 @@ export function chatPhotosEnabled(): boolean { return process.env.CHAT_PHOTOS_EN
  * micronutrients, plan reveal. Global '1' or a per-user allowlist.
  */
 export const onboardingV3AvailableFor = flagFor('ONBOARDING_V3_ENABLED', 'ONBOARDING_V3_USERS');
+
+/**
+ * Hold position under pushback (research radar R1216-1, Dec 2026). A
+ * Nutrients audit found chatbots dropping correct nutrition advice when the
+ * user insisted (alkaline water, food combining, type 1 diabetes). When on,
+ * Anakin's prompt gets a rule to keep an evidence-based position under
+ * pushback, defer on harmless preferences and refer medical questions out
+ * once instead of debating them. Measured by scripts/pushbackEval.ts before
+ * and after. ANAKIN_HOLD_POSITION_ENABLED=1 or the _USERS allowlist.
+ */
+export const holdPositionAvailableFor = flagFor('ANAKIN_HOLD_POSITION_ENABLED', 'ANAKIN_HOLD_POSITION_USERS');
