@@ -34,6 +34,16 @@ export const FREE_ALLOWANCE = 40;
 /** One-time welcome bonus, spent first, gone after BONUS_DAYS from signup. */
 export const WELCOME_BONUS = 30;
 export const BONUS_DAYS = 7;
+/**
+ * Coach turns that ask the next program-intake question in chat are free, up
+ * to this many per account (the intake is 7 questions; the rest is slack for
+ * a typed answer that needs a second pass). Past it they cost a normal reply.
+ */
+export const FREE_INTAKE_TURNS = 12;
+/** Ledger feature of a free intake turn (delta 0, cost 0). */
+export const INTAKE_FEATURE = 'coach_intake';
+/** The tool a turn calls to put up the next intake question. */
+export const INTAKE_TOOL = 'next_intake_question';
 
 function allowSet(): Set<string> {
   return new Set((process.env.CREDITS_USERS ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean));

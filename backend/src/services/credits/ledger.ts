@@ -9,7 +9,7 @@
 
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { CREDIT_PRICES, type CreditFeature, creditsAvailableFor, isProTier, proSoftCap, softCapModel, WALLET_KEY, CREDIT_PACKS } from './config.js';
+import { CREDIT_PRICES, type CreditFeature, creditsAvailableFor, creditsOnAnywhere, isProTier, proSoftCap, softCapModel, WALLET_KEY, CREDIT_PACKS, FREE_INTAKE_TURNS, INTAKE_FEATURE, INTAKE_TOOL } from './config.js';
 import { computeBalance, type BalanceView } from './math.js';
 
 let prisma: any = new PrismaClient();
@@ -144,6 +144,50 @@ export async function chargeCredits(user: CreditUser, check: CreditCheck, now: D
     console.error(`[credits] charge failed user=${user.id.slice(0, 8)} feature=${check.feature}:`, err?.message ?? err);
     return false;
   }
+}
+
+/**
+ * Is metering on for this account? For code that only has a user id. With
+ * credits on, credits are the ONLY usage limit: the old free-tier daily caps
+ * (chat turns, AI meal logs, form checks, lift diagnostics) stand down. No DB
+ * read unless an allowlist has to be matched by email.
+ */
+export async function creditsOnFor(userId: string, email?: string | null): Promise<boolean> {
+  if (!creditsOnAnywhere()) return false;
+  if (creditsAvailableFor(userId, email)) return true;
+  if (email !== undefined) return false;
+  try {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    return creditsAvailableFor(userId, u?.email);
+  } catch {
+    return false; // can't tell → keep the daily caps
+  }
+}
+
+/**
+ * Charge a finished coach turn. A free account's program-intake turns (the
+ * turn put up the next intake question) cost nothing, up to FREE_INTAKE_TURNS
+ * per account; each is recorded as a zero row so the allowance can't be
+ * replayed. Everything else is a normal chargeCredits.
+ */
+export async function chargeCoachTurn(user: CreditUser, check: CreditCheck, toolsUsed: readonly string[] = [], now: Date = new Date()): Promise<boolean> {
+  if (check.kind === 'charge' && !check.alreadyCharged && toolsUsed.includes(INTAKE_TOOL)) {
+    try {
+      const used = await prisma.creditLedger.count({ where: { userId: user.id, feature: INTAKE_FEATURE } });
+      if (used < FREE_INTAKE_TURNS) {
+        const view = await balanceFor(user.id, now);
+        await prisma.creditLedger.create({
+          data: { userId: user.id, delta: 0, cost: 0, feature: INTAKE_FEATURE, tier: user.tier, cycleKey: view.cycleKey, idempotencyKey: check.key, createdAt: now },
+        });
+        return false;
+      }
+    } catch (err: any) {
+      if (err?.code === 'P2002') return false;
+      console.error(`[credits] intake turn not recorded user=${user.id.slice(0, 8)}:`, err?.message ?? err);
+      return false; // the turn stays free; a failed write must not charge an intake answer
+    }
+  }
+  return chargeCredits(user, check, now);
 }
 
 /** The coach model for a Pro user past the fair-use soft cap (null = keep the default). Logged. */

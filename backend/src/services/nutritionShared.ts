@@ -3,6 +3,7 @@
 // module (it constructs an OpenAI client at import time, which makes anything
 // importing it heavy to test).
 
+import { creditsOnFor } from './credits/ledger.js';
 import type { PrismaClient } from '@prisma/client';
 import type { Response } from 'express';
 import { recordActivity } from './streakService.js';
@@ -62,6 +63,8 @@ export async function consumeMealLoggingQuota(
   res: Response,
 ): Promise<boolean> {
   if (tier !== 'free') return true; // pro/enterprise unmetered
+  // Credits on: every AI meal-logging endpoint is credit-priced, so credits are the limit.
+  if (await creditsOnFor(userId)) return true;
   const today = new Date().toISOString().slice(0, 10);
   // First call of a new day: reset the counter to 1 in the same statement.
   const fresh = await prisma.user.updateMany({

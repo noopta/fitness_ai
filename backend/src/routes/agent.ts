@@ -28,7 +28,7 @@ import '../agent/toolkits/index.js';
 import { AguiEncoder, sseFrame, messageFromRunInput } from '../agent/genui/agui.js';
 import { recentCards, uiActionCard, reopenUiCard } from '../agent/cards/store.js';
 import { creditGate } from '../middleware/creditGate.js';
-import { chargeCredits, softCapModelFor, type CreditCheck } from '../services/credits/ledger.js';
+import { chargeCoachTurn, softCapModelFor, type CreditCheck } from '../services/credits/ledger.js';
 import { creditsAvailableFor } from '../services/credits/config.js';
 
 const router = Router();
@@ -110,7 +110,7 @@ function afterTurn(userId: string) {
 // POST /api/coach/agent — one agent turn. Conversation history is loaded +
 // persisted server-side so multi-turn continuity works without the client
 // tracking it.
-router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, creditGate('coach_chat'), checkAgentRateLimit, async (req, res) => {
+router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, aiLimiter, creditGate('coach_chat', { manual: true }), checkAgentRateLimit, async (req, res) => {
   try {
     const sentAt = new Date().toISOString();
     const { message, resetConversation, photoIds } = turnSchema.parse(req.body);
@@ -146,6 +146,8 @@ router.post('/coach/agent', requireAuth, requireAgentAccess, requireAgentPro, ai
 
     // Persist the text transcript for next turn's continuity.
     await appendTurn(userId, message, result.reply, (result.cards ?? []).map(cardRef), photos.ids, sentAt);
+    // Charge on success only; program-intake turns are free (chargeCoachTurn).
+    if (res.locals.credits) await chargeCoachTurn(req.user!, res.locals.credits as CreditCheck, result.toolsUsed ?? []);
     afterTurn(userId);
 
     res.json(result);
@@ -307,8 +309,8 @@ async function streamTurn(req: any, res: any, parsed: z.infer<typeof turnSchema>
     const model = credits ? softCapModelFor(req.user!, credits) ?? undefined : undefined;
     const result = await inRun(run, () => streamAgentTurn(userId, turn.message, send, { history: turn.history, cardContract, systemAddendum: mod.addendum, model }));
     await appendTurn(userId, parsed.message, result.reply, (result.cards ?? []).map(cardRef), photos.ids, sentAt);
-    // Charge on success only: the reply was produced and saved.
-    if (credits) await chargeCredits(req.user!, credits);
+    // Charge on success only: the reply was produced and saved. Program-intake turns are free.
+    if (credits) await chargeCoachTurn(req.user!, credits, (result as any).toolsUsed ?? []);
     afterTurn(userId);
     const u = result.usage;
     console.log(`[agent] stream user=${userId.slice(0, 8)} ms=${Date.now() - t0}${result.ttftMs != null ? ` ttft=${result.ttftMs}ms` : ''} protocol=${protocol} tools=${JSON.stringify((result as any).toolsUsed ?? [])}${u ? ` in=${u.inputTokens} out=${u.outputTokens} cache_read=${u.cacheReadTokens} cache_create=${u.cacheCreationTokens}` : ''}`);
@@ -347,7 +349,8 @@ const taskSchema = z.object({ input: z.string().max(4000).optional() });
 // (program_adjustment, life_happened, plateau, meal_suggestions, daily_tips,
 // weekly_review, injury_intake, research_apply). Each is the same agent loop
 // with a task-specific framing. `input` required for tasks that need it.
-router.post('/coach/agent/task/:taskId', requireAuth, requireAgentAccess, aiLimiter, checkAgentRateLimit, async (req, res) => {
+// Credits: a task is a coach turn (2), charged when it answers 2xx.
+router.post('/coach/agent/task/:taskId', requireAuth, requireAgentAccess, aiLimiter, creditGate('coach_chat'), checkAgentRateLimit, async (req, res) => {
   try {
     const taskId = req.params.taskId as AgentTaskId;
     if (!(taskId in AGENT_TASKS)) {

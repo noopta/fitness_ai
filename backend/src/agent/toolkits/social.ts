@@ -11,6 +11,7 @@ import { tool, schema, str, numOr, prisma, parseJson } from './kit.js';
 import { dayLabel, plural, todayIn, weight } from '../cards/format.js';
 import { userTz } from '../cards/store.js';
 import type { CardDraft } from '../cards/types.js';
+import { creditsAvailableFor } from '../../services/credits/config.js';
 
 const who = (u: any) => u?.name || (u?.username ? `@${u.username}` : 'Someone');
 
@@ -65,11 +66,14 @@ const need = (friend: any, candidates: any[] | undefined, q: string): CardDraft 
 
 /** Today's metered usage (BIL-02) — shared by the chat card and the Plan & usage page. */
 export async function readUsage(userId: string) {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { tier: true, dailyPhotoScanCount: true, dailyPhotoScanDate: true, dailyAnalysisCount: true, dailyAnalysisDate: true, agentTurnsCount: true, agentTurnsDate: true } });
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { tier: true, email: true, dailyPhotoScanCount: true, dailyPhotoScanDate: true, dailyAnalysisCount: true, dailyAnalysisDate: true, agentTurnsCount: true, agentTurnsDate: true } });
   const pro = u?.tier === 'pro' || u?.tier === 'enterprise';
   const today = new Date().toISOString().slice(0, 10);
   const used = (n: number | null | undefined, d: any) => (d && new Date(d).toISOString().slice(0, 10) === today ? n ?? 0 : 0);
-  return { pro, food: { used: used(u?.dailyPhotoScanCount, u?.dailyPhotoScanDate), limit: pro ? null : 7 }, analyses: { used: used(u?.dailyAnalysisCount, u?.dailyAnalysisDate), limit: pro ? null : 2 }, messages: { used: used(u?.agentTurnsCount, u?.agentTurnsDate), limit: pro ? 200 : 10 } };
+  // Credits on: a free account has no daily limits at all — its credits are the limit.
+  const credits = !pro && creditsAvailableFor(userId, u?.email);
+  const open = pro || credits;
+  return { pro, credits, food: { used: used(u?.dailyPhotoScanCount, u?.dailyPhotoScanDate), limit: open ? null : 7 }, analyses: { used: used(u?.dailyAnalysisCount, u?.dailyAnalysisDate), limit: open ? null : 2 }, messages: { used: used(u?.agentTurnsCount, u?.agentTurnsDate), limit: credits ? null : pro ? 200 : 10 } };
 }
 
 export const SOCIAL_TOOLS = [
@@ -600,14 +604,14 @@ export const SOCIAL_TOOLS = [
   }),
   tool({
     name: 'read_usage', kind: 'read', fn: 'BIL-02',
-    description: 'What the user has left today on free-tier limits: AI food logs (photo, describe, scan), lift analyses, Anakin messages.',
+    description: 'Today’s usage against any daily limits: AI food logs (photo, describe, scan), lift analyses, Anakin messages. credits=true means this account has no daily limits — its credits are the only limit.',
     input_schema: schema({}),
     receipt: () => ({ verb: 'Read', text: 'Today’s limits' }),
     execute: async (_i, userId) => readUsage(userId),
     card: (_i, r) => ({ fn: 'BIL-02', pattern: 'glance', rule: 'show', meta: { label: 'Today’s limits', open: { page: 'billing' } }, rows: [
-      { key: 'AI food logs', value: r.food.limit ? `${r.food.used} of ${r.food.limit}` : 'Unlimited' },
-      { key: 'Lift analyses', value: r.analyses.limit ? `${r.analyses.used} of ${r.analyses.limit}` : 'Unlimited' },
-      { key: 'Messages to me', value: `${r.messages.used} of ${r.messages.limit}` }],
+      { key: 'AI food logs', value: r.credits ? 'Uses credits' : r.food.limit ? `${r.food.used} of ${r.food.limit}` : 'Unlimited' },
+      { key: 'Lift analyses', value: r.credits ? 'Uses credits' : r.analyses.limit ? `${r.analyses.used} of ${r.analyses.limit}` : 'Unlimited' },
+      { key: 'Messages to me', value: r.credits ? 'Uses credits' : `${r.messages.used} of ${r.messages.limit}` }],
       note: 'Resets at midnight.', ...(r.pro ? {} : { actions: [{ id: 'pro', label: 'Go unlimited', kind: 'primary', client: { action: 'purchase' } }] }) }),
   }),
   ...([
