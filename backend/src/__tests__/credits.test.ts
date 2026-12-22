@@ -28,6 +28,7 @@ function fakeDb(users: Record<string, { id: string; email: string; tier: string;
     user: { findUnique: async ({ where }: any) => users[where.id] ?? null },
     creditLedger: {
       findMany: async ({ where }: any) => rows.filter((r) => r.userId === where.userId && r.cycleKey === where.cycleKey),
+      count: async ({ where }: any) => rows.filter((r) => Object.entries(where).every(([k, v]) => (r as any)[k] === v)).length,
       findFirst: async ({ where }: any) => rows.find((r) => Object.entries(where).every(([k, v]) => (r as any)[k] === v)) ?? null,
       aggregate: async ({ where }: any) => ({ _sum: { delta: rows.filter((r) => r.userId === where.userId && r.cycleKey === where.cycleKey).reduce((a, r) => a + r.delta, 0) } }),
       create: async ({ data }: any) => {
@@ -372,5 +373,89 @@ describe('packRejection — only real, live, in-app packs grant', async () => {
     expect(packRejection({ ...ok, revocationDate: 1 }, true)?.code).toBe('revoked');
     expect(packRejection({ ...ok, environment: 'Sandbox' }, true)?.code).toBe('sandbox_purchase');
     expect(packRejection({ ...ok, environment: 'Sandbox' }, false)).toBeNull();
+  });
+});
+
+// ── Credits are the only limit ───────────────────────────────────────────────
+describe('credits on ⇒ no daily caps for a free account', () => {
+  let db: ReturnType<typeof fakeDb>;
+  beforeEach(() => { db = fakeDb({ [FREE.id]: FREE, [PRO.id]: PRO }); ledger.setCreditsPrismaForTests(db); process.env.CREDITS_ENABLED = '1'; });
+  const res = () => { const r: any = { statusCode: 200, locals: {}, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; } }; return r; };
+
+  it('coach chat: the daily turn cap stands down (no counter touched)', async () => {
+    const { checkAgentRateLimit } = await import('../middleware/checkAgentRateLimit.js');
+    let nexted = false;
+    const r = res();
+    await checkAgentRateLimit({ user: { id: FREE.id, email: FREE.email, tier: 'free' } } as any, r, () => { nexted = true; });
+    expect(nexted).toBe(true);
+    expect(r.statusCode).toBe(200);
+  });
+
+  it('AI meal logs: the 7-a-day cap stands down', async () => {
+    const { consumeMealLoggingQuota } = await import('../services/nutritionShared.js');
+    const untouched: any = { user: { updateMany: () => { throw new Error('daily counter touched'); }, findUnique: () => { throw new Error('daily counter touched'); } } };
+    const r = res();
+    expect(await consumeMealLoggingQuota(untouched, FREE.id, 'free', r)).toBe(true);
+    expect(r.statusCode).toBe(200);
+  });
+
+  it('form checks and lift diagnostics: no daily quota', async () => {
+    const { peekDailyQuota, consumeDailyQuota, FEATURE } = await import('../services/featureUsageService.js');
+    for (const f of [FEATURE.FORM_VIDEO, FEATURE.LIFT_DIAGNOSTIC]) {
+      expect(await peekDailyQuota(FREE.id, 'free', f)).toMatchObject({ allowed: true, limit: null, remaining: null });
+      expect(await consumeDailyQuota(FREE.id, 'free', f)).toMatchObject({ allowed: true, limit: null });
+    }
+  });
+
+  it('a credit-priced analysis request skips the daily analysis cap', async () => {
+    const { checkAnalysisRateLimit } = await import('../middleware/rateLimit.js');
+    let nexted = false;
+    const r = res();
+    r.locals.credits = { kind: 'charge' };
+    r.setHeader = () => {};
+    await checkAnalysisRateLimit({ user: { id: FREE.id, email: FREE.email, tier: 'free' }, ip: '10.0.0.9', headers: {}, get: () => undefined } as any, r, () => { nexted = true; });
+    expect(nexted).toBe(true);
+  });
+
+  it('creditsOnFor matches an allowlisted email from the user row', async () => {
+    delete process.env.CREDITS_ENABLED;
+    expect(await ledger.creditsOnFor(FREE.id)).toBe(false);
+    process.env.CREDITS_USERS = FREE.email;
+    expect(await ledger.creditsOnFor(FREE.id)).toBe(true);
+    expect(await ledger.creditsOnFor(PRO.id)).toBe(false);
+  });
+});
+
+describe('chargeCoachTurn — program-intake turns are free', () => {
+  let db: ReturnType<typeof fakeDb>;
+  beforeEach(() => { db = fakeDb({ [FREE.id]: FREE, [PRO.id]: PRO }); ledger.setCreditsPrismaForTests(db); process.env.CREDITS_ENABLED = '1'; });
+  const turn = async (user: any, tools: string[]) => {
+    const c = await ledger.checkCredits(user, 'coach_chat', { now: NOW });
+    await ledger.chargeCoachTurn(user, c, tools, NOW);
+  };
+
+  it('an intake question costs nothing and is recorded', async () => {
+    const before = (await ledger.balanceFor(FREE.id, NOW)).balance;
+    await turn(FREE, ['update_coaching_profile', 'next_intake_question']);
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0]).toMatchObject({ delta: 0, cost: 0, feature: 'coach_intake' });
+    expect((await ledger.balanceFor(FREE.id, NOW)).balance).toBe(before);
+  });
+
+  it('any other reply costs 2', async () => {
+    await turn(FREE, ['read_program']);
+    await turn(FREE, []);
+    expect(db.rows.map((r) => r.delta)).toEqual([-2, -2]);
+  });
+
+  it('the free intake allowance runs out after 12 turns', async () => {
+    for (let i = 0; i < 13; i++) await turn(FREE, ['next_intake_question']);
+    expect(db.rows.filter((r) => r.feature === 'coach_intake')).toHaveLength(12);
+    expect(db.rows[12]).toMatchObject({ delta: -2, feature: 'coach_chat' });
+  });
+
+  it('Pro usage is still recorded at cost', async () => {
+    await turn(PRO, ['next_intake_question']);
+    expect(db.rows[0]).toMatchObject({ delta: 0, cost: 2, feature: 'coach_chat', tier: 'pro' });
   });
 });

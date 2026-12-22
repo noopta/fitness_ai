@@ -14,6 +14,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { PrismaClient } from '@prisma/client';
 
+import { creditsAvailableFor, isProTier } from '../services/credits/config.js';
+
 const prisma = new PrismaClient();
 const UPGRADE_URL = 'https://buy.stripe.com/28E9AU15CaIJgYQ5zD0Ba00';
 
@@ -62,6 +64,11 @@ export async function takeDailyUnit(
 export async function checkAgentRateLimit(req: Request, res: Response, next: NextFunction) {
   const user = req.user;
   if (!user) return res.status(401).json({ error: 'Authentication required' });
+
+  // Credits on: a free account's coach turns are bounded by its credits
+  // (creditGate on every agent route), not by a daily count. Pro keeps its
+  // high runaway guard below; the per-minute limiter still applies to all.
+  if (!isProTier(user.tier) && creditsAvailableFor(user.id, (user as any).email)) return next();
 
   const limit = dailyCap(user.tier);
 

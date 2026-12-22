@@ -206,7 +206,9 @@ export function PlanPage() {
   const router = useRouter();
   const q = useSettings();
   const u = q.data?.usage;
-  const line = (m?: { used: number; limit: number | null }) => (!m ? '—' : m.limit == null ? 'Unlimited' : `${m.used} of ${m.limit}`);
+  // Credits on (free account): no daily limits — credits are the limit.
+  const byCredits = !!(u as any)?.credits;
+  const line = (m?: { used: number; limit: number | null }) => (!m ? '—' : byCredits ? 'Uses credits' : m.limit == null ? 'Unlimited' : `${m.used} of ${m.limit}`);
   return (
     <PushedPage back="You" title={u?.pro ? 'Pro' : 'Free'} lead={u?.pro ? 'Anakin, unlimited.' : 'Diagnosis is free. Pro is the coach that runs the plan with you.'}
       loading={q.isLoading} error={q.isError ? 'Couldn’t load your plan.' : null} onRetry={() => void q.refetch()}
@@ -216,7 +218,7 @@ export function PlanPage() {
       <Row name="AI food logs" sub="Photo, describe, scan" value={line(u?.food)} />
       <Row name="Lift analyses" value={line(u?.analyses)} />
       <Row name="Messages to Anakin" value={line(u?.messages)} last />
-      <Text style={[T.caption, { marginTop: 10 }]}>Resets at midnight.</Text>
+      <Text style={[T.caption, { marginTop: 10 }]}>{byCredits ? 'No daily limits. Your credits are the only limit.' : u?.pro ? 'No daily limit on food logs or analyses.' : 'Resets at midnight.'}</Text>
     </PushedPage>
   );
 }

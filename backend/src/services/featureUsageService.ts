@@ -12,6 +12,7 @@
 // and any future migration stay consistent.
 
 import { PrismaClient } from '@prisma/client';
+import { creditsOnFor } from './credits/ledger.js';
 
 const prisma = new PrismaClient();
 
@@ -28,6 +29,20 @@ export const FEATURE = {
 export type FeatureKey = (typeof FEATURE)[keyof typeof FEATURE];
 
 const PRO_TIERS = new Set(['pro', 'enterprise']);
+
+// With credits on, credits are the only usage limit. These features have a
+// credit price, so their daily cap stands down. A diagnostic clip has no price
+// of its own (it rides on the 10-credit diagnostic, 3 clips a session), so it
+// keeps a ceiling — raised well past real use, there only to stop scripted
+// uploads that never reach a verdict.
+const CREDIT_PRICED = new Set<string>(['form_video', 'meal_photo', 'lift_diagnostic']);
+
+async function creditLimit(userId: string, feature: FeatureKey): Promise<{ unlimited: boolean; limit: number }> {
+  const limit = dailyLimitFor(feature);
+  if (!(await creditsOnFor(userId))) return { unlimited: false, limit };
+  if (CREDIT_PRICED.has(feature)) return { unlimited: true, limit };
+  return { unlimited: false, limit: Math.max(limit, intEnv('CREDITS_UNPRICED_DAILY_BACKSTOP', 12)) };
+}
 
 /** Per-feature free-tier daily limit, env-overridable so ops can tune without a deploy. */
 export function dailyLimitFor(feature: FeatureKey): number {
@@ -85,8 +100,8 @@ export async function peekDailyQuota(
   now: Date = new Date(),
 ): Promise<QuotaState> {
   const isPro = PRO_TIERS.has(tier);
-  const limit = dailyLimitFor(feature);
-  if (isPro) {
+  const { unlimited, limit } = isPro ? { unlimited: true, limit: 0 } : await creditLimit(userId, feature);
+  if (unlimited) {
     return { feature, isPro, limit: null, used: 0, remaining: null, allowed: true, resetAt: nextResetAt(now) };
   }
   const day = todayKey(now);
@@ -119,9 +134,9 @@ export async function consumeDailyQuota(
   now: Date = new Date(),
 ): Promise<QuotaState> {
   const isPro = PRO_TIERS.has(tier);
-  const limit = dailyLimitFor(feature);
+  const { unlimited, limit } = isPro ? { unlimited: true, limit: 0 } : await creditLimit(userId, feature);
   const resetAt = nextResetAt(now);
-  if (isPro) {
+  if (unlimited) {
     return { feature, isPro, limit: null, used: 0, remaining: null, allowed: true, resetAt };
   }
 

@@ -31,6 +31,10 @@ export async function checkAnalysisRateLimit(req: Request, res: Response, next: 
     return next();
   }
 
+  // A credit-priced request (creditGate ran and let it through): credits are
+  // the limit, so no daily count. Unpriced analysis calls keep the cap.
+  if ((res as any).locals?.credits) return next();
+
   const limit = parseInt(process.env.FREE_TIER_DAILY_LIMIT || '2', 10);
 
   let outcome: 'ok' | 'limit' | 'missing';
