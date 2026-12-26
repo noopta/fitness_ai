@@ -1,6 +1,7 @@
 // Onboarding v3 ("Halo", Dec 2026) — the guided first run for new accounts.
 //
-// You (goal → experience → about you → week → equipment → injuries → summary)
+// You (goal → experience → about you → week → equipment → city and gym →
+// injuries → summary)
 // · Plan (last workout quick win → training: plan or freestyle → food: plan or
 // log as you go) · Try it (log your first meal and see its micronutrients
 // while the plan builds) · Go (reveal with "Why this plan?").
@@ -24,10 +25,11 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming, withRepeat, wit
 import { Pressable } from '../../src/v2/primitives/Pressable';
 import { v2 } from '../../src/v2/theme';
 import { haptics } from '../../src/v2/haptics';
-import { apiFetch, nutritionApi, onboardingV3Api } from '../../src/lib/api';
+import { apiFetch, nutritionApi, onboardingV3Api, type OnboardingFocusNutrient } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { useUnits, LB_PER_KG } from '../../src/context/UnitsContext';
 import { useInvalidate } from '../../src/v2/data';
+import { HOME_BASE_FIELDS, HOME_BASE_MAX, homeBaseDraft, homeBaseFrom, homeBaseLabel, type HomeBaseDraft } from '@axiom/agent-ui-core';
 import { KeyboardAvoider } from '../../src/components/ui/KeyboardAvoider';
 import { KEYBOARD_DONE_ID } from '../../src/components/ui/KeyboardDoneBar';
 import { trackScreen } from '../../src/lib/analytics';
@@ -46,6 +48,8 @@ const LINE = v2.color.hairline;
 const SURFACE = v2.color.surface;
 /** Brand accent: dark burgundy, used sparingly (suggestions, Anakin's labels, progress). */
 const ACCENT = '#7d1524';
+/** Finishes "Micronutrients to put first …". */
+const GOAL_FOCUS = { lose_fat: 'for losing fat', build_muscle: 'for building muscle', get_stronger: 'for getting stronger', general: 'for staying healthy' } as const;
 const LOGO = require('../../assets/axiom-logo-dark-transparent.png');
 
 type Targets = Awaited<ReturnType<typeof onboardingV3Api.targets>>;
@@ -196,6 +200,9 @@ export default function StartScreen() {
   const [i, setI] = useState<Intake>(initialIntake);
   const [orb, setOrb] = useState<'idle' | 'think' | 'ack'>('idle');
   const [line, setLine] = useState<string | null>(null);
+  // City and gym, both optional. Sent beside the intake, not in it.
+  const [placeDraft, setPlaceDraft] = useState<HomeBaseDraft>(homeBaseDraft());
+  const place = homeBaseFrom(placeDraft);
   const set = (patch: Partial<Intake>) => setI((x) => ({ ...x, ...patch }));
 
   // Plan choices + server results
@@ -251,7 +258,7 @@ export default function StartScreen() {
     if (!body || building.current) return;
     building.current = true;
     setBuildErr(null);
-    onboardingV3Api.complete({ intake: body, trainMode, dietMode, lastLift: liftLogged ? { name: liftLogged.name, weightKg: liftLogged.weightKg, reps: liftLogged.reps } : null })
+    onboardingV3Api.complete({ intake: body, trainMode, dietMode, lastLift: liftLogged ? { name: liftLogged.name, weightKg: liftLogged.weightKg, reps: liftLogged.reps } : null, ...(place ? { homeBase: place } : {}) })
       .then((r) => { setResult(r); haptics.success(); })
       .catch((e: any) => { setBuildErr(e?.message ?? 'Couldn\'t save that. Try again.'); building.current = false; });
   };
@@ -342,6 +349,7 @@ export default function StartScreen() {
         return <Cta label={ready ? (mealLogged || !meal ? 'See my plan' : 'Skip logging, see my plan') : 'Building…'} disabled={!ready} onPress={() => go('reveal')} />;
       }
       case 'reveal': return <Cta label="Go to Home" onPress={finish} />;
+      case 'place': return <Cta label={place ? 'Continue' : 'Skip for now'} onPress={forward} />;
       default: return <Cta label="Continue" disabled={!canContinue(step, i) || !!line} onPress={forward} />;
     }
   })();
@@ -402,6 +410,22 @@ export default function StartScreen() {
         <Sub>Every exercise I pick will work with what you have.</Sub>
         <View style={st.list}>{EQUIPMENT_OPTIONS.map((o) => <Option key={o.key} label={o.label} sub={o.sub} selected={i.equipment === o.key} onPress={() => set({ equipment: o.key })} />)}</View>
       </>);
+      case 'place': return (<>
+        <Say>Where are you, and where do you train?</Say>
+        <Sub>With your city and gym I can check its opening hours before you head out, and find food near you that fits your nutrition goals. All optional.</Sub>
+        <View style={st.card}>
+          {HOME_BASE_FIELDS.map((f, idx) => (
+            <View key={f.key} style={{ marginTop: idx ? 16 : 0 }}>
+              <Text style={[st.label, { marginBottom: 0 }]}>{f.label}</Text>
+              <TextInput
+                style={[st.input, { marginTop: 8 }]} placeholder={f.placeholder} placeholderTextColor={v2.color.placeholder} maxLength={HOME_BASE_MAX[f.key]}
+                value={placeDraft[f.key]} onChangeText={(t) => setPlaceDraft((d) => ({ ...d, [f.key]: t }))} returnKeyType="done" inputAccessoryViewID={KEYBOARD_DONE_ID} accessibilityLabel={f.label}
+              />
+            </View>
+          ))}
+        </View>
+        <Text style={[st.caption, { marginTop: 14 }]}>I only know what you type here; I don't read your phone's location. When you ask about hours or food nearby, your city and gym name go into a Google search. Change or remove them any time in You → Account.</Text>
+      </>);
       case 'injury': return (<>
         <Say>Anything that hurts or holds you back?</Say>
         <Sub>I'll work around it, not through it. Pick any that apply.</Sub>
@@ -429,6 +453,7 @@ export default function StartScreen() {
           ['Goal', goal ?? '', 'goal'], ['Experience', exp ?? '', 'exp'],
           ['You', `${i.sex === 'unknown' ? '' : i.sex === 'female' ? 'Female, ' : 'Male, '}${i.ageYears}, ${heightLabel(i.heightCm, imperial)}, ${toDisplay(i.weightKg)} ${wUnit}`, 'about'],
           ['Week', `${i.daysPerWeek} days, ${i.sessionMinutes} min`, 'week'], ['Equipment', eq ?? '', 'equip'],
+          ['Gym', homeBaseLabel(place) ?? 'Not added', 'place'],
           ['Injuries', i.injuries.length ? `${i.injuries.join(', ')}${i.injurySeverity ? ` (${i.injurySeverity})` : ''}` : 'None', 'injury'],
         ];
         return (<>
@@ -481,7 +506,7 @@ export default function StartScreen() {
         <Say>And your food?</Say>
         <Sub>I'll track micronutrients either way, not just calories.</Sub>
         <View style={st.list}>
-          <Option label="Give me a nutrition plan" badge="Suggested" sub="Daily calories, protein, carbs and fat for your goal, plus the vitamins and minerals to hit." selected={dietMode === 'plan'} onPress={() => setDietMode('plan')} />
+          <Option label="Give me a nutrition plan" badge="Suggested" sub="Daily calories, protein, carbs and fat, plus the vitamins and minerals that matter most for your goal." selected={dietMode === 'plan'} onPress={() => setDietMode('plan')} />
           <Option label="I'll log as I go" sub="Log what you eat and I'll learn your habits, then suggest targets when you're ready." selected={dietMode === 'log'} onPress={() => setDietMode('log')} />
         </View>
         {dietMode === 'plan' ? (
@@ -493,7 +518,11 @@ export default function StartScreen() {
                   <View key={String(k)} style={{ alignItems: 'center', flex: 1 }}><Text style={st.macroVal}>{v}</Text><Text style={st.caption}>{k}</Text></View>
                 ))}
               </View>
-              <Text style={[st.caption, { marginTop: 10 }]}>{`Plus ${targets.micros.slice(0, 5).map((m) => `${m.label.toLowerCase()} ${m.target} ${m.unit}`).join(', ')} and more.`}</Text>
+              {targets.focus?.length ? (<>
+                <Text style={[st.label, { marginTop: 18, marginBottom: 0 }]}>{`Micronutrients to put first ${GOAL_FOCUS[i.goal ?? 'general']}`}</Text>
+                <FocusList items={targets.focus} />
+                <Text style={[st.caption, { marginTop: 12 }]}>General guidance, not medical advice. Swap any food you avoid or are allergic to.</Text>
+              </>) : <Text style={[st.caption, { marginTop: 10 }]}>{`Plus ${targets.micros.slice(0, 5).map((m) => `${m.label.toLowerCase()} ${m.target} ${m.unit}`).join(', ')} and more.`}</Text>}
             </>) : <ActivityIndicator color={INK} style={{ marginVertical: 14 }} />}
           </View>
         ) : null}
@@ -567,7 +596,11 @@ export default function StartScreen() {
           <View style={[st.card, { marginTop: 14 }]}>
             <Text style={st.eyebrowAccent}>FOOD</Text>
             {r?.dietMode === 'plan' && r.targets ? (
-              <Text style={[st.sub, { marginBottom: 0, marginTop: 6 }]}>{`${r.targets.macros.calories} kcal · ${r.targets.macros.proteinG} g protein a day, with your micronutrient targets in Fuel.`}</Text>
+              r.targets.focus?.length ? (<>
+                <Text style={[st.sub, { marginBottom: 0, marginTop: 6 }]}>{`${r.targets.macros.calories} kcal · ${r.targets.macros.proteinG} g protein a day. For your goal, put these first:`}</Text>
+                <FocusList items={r.targets.focus} brief />
+                <Text style={[st.caption, { marginTop: 12 }]}>Your nutrition plan is in Fuel. I track these from every meal you log.</Text>
+              </>) : <Text style={[st.sub, { marginBottom: 0, marginTop: 6 }]}>{`${r.targets.macros.calories} kcal · ${r.targets.macros.proteinG} g protein a day, with your micronutrient targets in Fuel.`}</Text>
             ) : <Text style={[st.sub, { marginBottom: 0, marginTop: 6 }]}>Log as you go. I'll learn your habits and suggest targets when there's enough to go on.</Text>}
           </View>
           <View style={[st.card, { marginTop: 14 }]}>
@@ -626,6 +659,24 @@ function MicroBar({ label, pct, value }: { label: string; pct: number; value: st
         <Text style={st.microVal}>{`${value} · ${pct}%`}</Text>
       </View>
       <View style={st.microTrack}><View style={[st.microFill, { width: `${Math.min(100, Math.max(3, pct))}%`, backgroundColor: low ? ACCENT : INK }]} /></View>
+    </View>
+  );
+}
+
+/** The micronutrients that matter most for the goal: how much, why, and what to eat. */
+function FocusList({ items, brief }: { items: OnboardingFocusNutrient[]; brief?: boolean }) {
+  return (
+    <View>
+      {items.map((f) => (
+        <View key={f.key} style={{ marginTop: brief ? 10 : 14 }} accessible>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+            <Text style={[st.microLabel, { fontSize: 15 }]}>{f.label}</Text>
+            <Text style={[st.microVal, { fontSize: 15 }]}>{`${f.target} ${f.unit}`}</Text>
+          </View>
+          {brief ? null : <Text style={[st.caption, { marginTop: 2 }]}>{f.why}</Text>}
+          {f.foods.length ? <Text style={[st.caption, !brief && { color: INK, marginTop: 2 }]}>{f.foods.join(', ')}</Text> : null}
+        </View>
+      ))}
     </View>
   );
 }

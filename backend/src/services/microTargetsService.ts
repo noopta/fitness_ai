@@ -20,6 +20,8 @@ export type NutritionGoal =
 export interface MicroTargetInput {
   sex?: 'male' | 'female' | null;
   weightKg?: number | null;
+  /** Shifts the values whose reference intake changes with age (iron, calcium, magnesium, zinc, vitamin D). */
+  ageYears?: number | null;
   calorieTarget?: number | null;
   trainingDaysPerWeek?: number | null;
   dietaryStyle?: DietaryStyle | null;
@@ -74,6 +76,20 @@ const BASES: BaseDef[] = [
   { key: 'saturatedFatG',label: 'Saturated fat', unit: 'g', male: 22,   female: 20,   direction: 'limit' },
 ];
 
+// Reference intakes that differ from the 19–50 baseline above (NIH ODS).
+function ageBase(key: string, sex: 'male' | 'female', age: number): number | null {
+  if (age < 19) {
+    const teen: Record<string, [male: number, female: number]> = {
+      ironMg: [11, 15], calciumMg: [1300, 1300], magnesiumMg: [410, 360], zincMg: [11, 9], potassiumMg: [3000, 2300], vitaminCMg: [75, 65],
+    };
+    return teen[key]?.[sex === 'male' ? 0 : 1] ?? null;
+  }
+  if (key === 'ironMg' && sex === 'female' && age >= 51) return 8;
+  if (key === 'calciumMg' && ((sex === 'female' && age >= 51) || age >= 71)) return 1200;
+  if (key === 'vitaminDIU' && age >= 71) return 800;
+  return null;
+}
+
 // Goal → nutrients that matter most for it (focus scoring).
 const GOAL_AFFINITY: Record<NutritionGoal, string[]> = {
   energy:         ['ironMg', 'vitaminB12Mcg', 'magnesiumMg', 'fiberG'],
@@ -109,6 +125,8 @@ export function computeMicroTargets(input: MicroTargetInput): MicroTargetResult 
   const targets: MicroTarget[] = BASES.map((base) => {
     let value = base[sex];
     const rationale: string[] = [`rda_${sex}`];
+    const byAge = input.ageYears ? ageBase(base.key, sex, input.ageYears) : null;
+    if (byAge != null) { value = byAge; rationale.push('age'); }
 
     if (base.key === 'fiberG' && input.calorieTarget) {
       // 14g / 1000 kcal (Institute of Medicine), clamped to a sane band.
@@ -159,7 +177,8 @@ export function computeMicroTargets(input: MicroTargetInput): MicroTargetResult 
   if (input.sleepQualityLow && scores.has('magnesiumMg')) {
     scores.set('magnesiumMg', scores.get('magnesiumMg')! + 2);
   }
-  if (sex === 'female' && scores.has('ironMg')) {
+  // Iron needs drop to the male level after about 50.
+  if (sex === 'female' && (input.ageYears ?? 0) < 51 && scores.has('ironMg')) {
     scores.set('ironMg', scores.get('ironMg')! + 2);
   }
   scores.set('fiberG', scores.get('fiberG')! + 100); // always first

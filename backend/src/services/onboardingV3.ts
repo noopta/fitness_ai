@@ -2,11 +2,12 @@
 // screen, mapped onto the stores every downstream feature already reads:
 // the v2 answers (profileFromAnswers → coachProfile + user fields), the quick
 // nutrition targets (same engine the coach uses) and the micronutrient
-// targets (microTargetsService). Pure: no DB, no LLM.
+// targets ranked for the goal (goalNutrition). Pure: no DB, no LLM.
 
 import { z } from 'zod';
 import { quickTargets, type QuickAnswers } from './nutritionTargets.js';
-import { computeMicroTargets, type MicroTarget } from './microTargetsService.js';
+import type { MicroTarget } from './microTargetsService.js';
+import { goalNutrition, type FocusNutrient, type GoalNutritionInput } from './goalNutrition.js';
 
 export const GOALS = ['lose_fat', 'build_muscle', 'get_stronger', 'general'] as const;
 export const EXPERIENCE = ['new', 'under1', '1to3', '3plus'] as const;
@@ -75,20 +76,23 @@ export function answersFor(i: Intake): Record<string, string> {
 export interface V3Targets {
   macros: { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null };
   micros: Pick<MicroTarget, 'key' | 'label' | 'unit' | 'target'>[];
+  /** The micronutrients that matter most for the goal, ranked, each with why and foods. */
+  focus: FocusNutrient[];
+}
+
+/** What the micronutrient engine needs from the intake. */
+export function nutritionInputFor(i: Intake, calorieTarget: number): GoalNutritionInput {
+  return { goal: i.goal, sex: i.sex === 'unknown' ? null : i.sex, ageYears: i.ageYears, weightKg: i.weightKg, calorieTarget, trainingDaysPerWeek: i.daysPerWeek };
 }
 
 /** Daily macros + the micronutrients to meet, from the intake. Same engines as Fuel. */
 export function targetsFor(i: Intake): V3Targets {
   const macros = quickTargets({ sex: i.sex, ageYears: i.ageYears, heightCm: i.heightCm, weightKg: i.weightKg, goal: QUICK_GOAL[i.goal], trainingDaysPerWeek: i.daysPerWeek });
-  const { targets } = computeMicroTargets({
-    sex: i.sex === 'unknown' ? null : i.sex,
-    weightKg: i.weightKg,
-    calorieTarget: macros.calories,
-    trainingDaysPerWeek: i.daysPerWeek,
-  });
+  const { targets, focus } = goalNutrition(nutritionInputFor(i, macros.calories));
   return {
     macros: { calories: macros.calories, proteinG: macros.proteinG ?? 0, carbsG: macros.carbsG ?? 0, fatG: macros.fatG ?? 0, fiberG: macros.fiberG ?? null },
-    micros: targets.filter((t) => t.direction === 'meet').map(({ key, label, unit, target }) => ({ key, label, unit, target })),
+    micros: targets.targets.filter((t) => t.direction === 'meet').map(({ key, label, unit, target }) => ({ key, label, unit, target })),
+    focus,
   };
 }
 

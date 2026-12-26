@@ -4,7 +4,9 @@ import express from 'express';
 import request from 'supertest';
 
 const user = { findUnique: vi.fn(async (_a?: any): Promise<any> => ({ acceptedTermsAt: null })), update: vi.fn(async (_a?: any): Promise<any> => ({})) };
-vi.mock('@prisma/client', () => ({ PrismaClient: vi.fn(function (this: any) { this.user = user; }) }));
+const nutritionPlan = { findFirst: vi.fn(async (_a?: any): Promise<any> => null), create: vi.fn(async (_a?: any): Promise<any> => ({})), update: vi.fn(async (_a?: any): Promise<any> => ({})) };
+vi.mock('@prisma/client', () => ({ PrismaClient: vi.fn(function (this: any) { this.user = user; this.nutritionPlan = nutritionPlan; }) }));
+vi.mock('../services/nutritionShared.js', () => ({ nutritionProfileCacheKey: (id: string) => `nutrition_profile:${id}` }));
 vi.mock('../middleware/requireAuth.js', () => ({ requireAuth: (req: any, _res: any, next: any) => { req.user = { id: 'u1', email: 'a@b.co', tier: 'free' }; next(); } }));
 vi.mock('../middleware/rateLimiter.js', () => ({ aiLimiter: (_req: any, _res: any, next: any) => next() }));
 vi.mock('../services/cacheService.js', () => ({ cacheClearByPrefix: vi.fn(), cacheDelete: vi.fn(), cacheMarkStale: vi.fn() }));
@@ -27,7 +29,7 @@ const intake = {
   daysPerWeek: 3, sessionMinutes: 45, equipment: 'full_gym', injuries: ['Lower back'], injurySeverity: 'mild',
 } as const;
 
-beforeEach(() => { flagOn = true; user.update.mockClear(); user.findUnique.mockClear(); gen.mockClear(); writeTargets.mockClear(); });
+beforeEach(() => { flagOn = true; user.update.mockClear(); user.findUnique.mockClear(); gen.mockClear(); writeTargets.mockClear(); for (const f of Object.values(nutritionPlan)) f.mockClear(); });
 
 describe('onboardingV3 service', () => {
   it('maps the intake onto the v2 answer shape', () => {
@@ -47,6 +49,11 @@ describe('onboardingV3 service', () => {
     const { micros } = svc.targetsFor(svc.intakeSchema.parse(intake));
     expect(micros.find((m) => m.key === 'ironMg')?.target).toBe(18);
     expect(micros.some((m) => m.key === 'sodiumMg')).toBe(false);
+  });
+  it('names the micronutrients that matter for the goal, with why and foods', () => {
+    const { focus } = svc.targetsFor(svc.intakeSchema.parse(intake));
+    expect(focus.length).toBeGreaterThanOrEqual(4);
+    expect(focus[0]).toMatchObject({ key: 'fiberG', why: expect.stringMatching(/fewer calories/) });
   });
   it('traces every reason to the intake', () => {
     const r = svc.whyThisPlan(svc.intakeSchema.parse(intake), { lastLift: { name: 'Squat', e1rmKg: 80 }, phases: [{ name: 'Base' }, { name: 'Build' }] });
@@ -113,6 +120,66 @@ describe('POST /onboarding/v3/complete', () => {
     user.findUnique.mockResolvedValueOnce({ acceptedTermsAt: new Date('2026-10-01') } as any);
     await request(app).post('/api/onboarding/v3/complete').send({ intake, trainMode: 'freestyle', dietMode: 'log' });
     expect('acceptedTermsAt' in (user.update.mock.calls[0] as any)[0].data).toBe(false);
+  });
+});
+
+describe('complete: the micronutrient plan', () => {
+  const complete = (over: any = {}) => request(app).post('/api/onboarding/v3/complete').send({ intake, trainMode: 'freestyle', dietMode: 'plan', ...over });
+  it('saves a plan for the goal when they ask for one', async () => {
+    expect((await complete()).status).toBe(200);
+    const data = nutritionPlan.create.mock.calls[0][0].data;
+    expect(data.userId).toBe('u1');
+    const plan = JSON.parse(data.planJson);
+    expect(plan).toMatchObject({ origin: 'onboarding', summary: expect.stringMatching(/losing fat/) });
+    expect(plan.focusNutrients.length).toBeGreaterThanOrEqual(4);
+    expect(JSON.parse(data.microTargetsJson).targets.find((t: any) => t.key === 'ironMg').target).toBe(18);
+  });
+  it('saves none when they only want to log', async () => {
+    await complete({ dietMode: 'log' });
+    expect(nutritionPlan.create).not.toHaveBeenCalled();
+  });
+  it('refreshes its own earlier plan, and never touches one they built or edited', async () => {
+    nutritionPlan.findFirst.mockResolvedValueOnce({ id: 'p1', planJson: JSON.stringify({ origin: 'onboarding' }) });
+    await complete();
+    expect(nutritionPlan.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p1' } }));
+    nutritionPlan.update.mockClear();
+    for (const prev of [{ summary: 'gut plan' }, { origin: 'onboarding', startedAt: '2026-12-01' }]) {
+      nutritionPlan.findFirst.mockResolvedValueOnce({ id: 'p1', planJson: JSON.stringify(prev) });
+      await complete();
+    }
+    expect(nutritionPlan.update).not.toHaveBeenCalled();
+    expect(nutritionPlan.create).not.toHaveBeenCalled();
+  });
+  it('a failed save never blocks onboarding', async () => {
+    nutritionPlan.findFirst.mockRejectedValueOnce(new Error('db'));
+    const r = await complete();
+    expect(r.status).toBe(200);
+    expect(r.body.targetsSaved).toBe(true);
+  });
+});
+
+describe('complete: city and gym', () => {
+  const complete = (over: any = {}) => request(app).post('/api/onboarding/v3/complete').send({ intake, trainMode: 'freestyle', dietMode: 'log', ...over });
+  const saved = () => JSON.parse(user.update.mock.calls[0][0].data.coachProfile).homeBase;
+  it('saves them', async () => {
+    await complete({ homeBase: { city: ' Toronto ', gymName: 'GoodLife' } });
+    expect(saved()).toMatchObject({ city: 'Toronto', gymName: 'GoodLife' });
+  });
+  it('skipped keeps what was there; nothing there saves nothing', async () => {
+    user.findUnique.mockResolvedValueOnce({ acceptedTermsAt: null, coachProfile: JSON.stringify({ homeBase: { city: 'Ottawa' } }) });
+    await complete();
+    expect(saved()).toMatchObject({ city: 'Ottawa' });
+    user.update.mockClear();
+    await complete();
+    expect(saved()).toBeUndefined();
+  });
+  it('running it again keeps what they switched off in Privacy', async () => {
+    user.findUnique.mockResolvedValueOnce({ acceptedTermsAt: new Date(), coachProfile: JSON.stringify({ consent: { research: false } }) });
+    await request(app).post('/api/onboarding/v3/complete').send({ intake, trainMode: 'freestyle', dietMode: 'log' });
+    expect(JSON.parse(user.update.mock.calls[0][0].data.coachProfile).consent).toEqual({ research: false });
+  });
+  it('refuses oversized answers', async () => {
+    expect((await complete({ homeBase: { city: 'x'.repeat(500) } })).status).toBe(400);
   });
 });
 

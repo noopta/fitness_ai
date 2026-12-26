@@ -1,7 +1,6 @@
 // Pushed-page resolvers. Every page: back label → meta → title → Anakin's
 // read → one visual → hairline rows → optional Proposed + CTA.
 
-import { moveSessionAsk } from '@axiom/agent-ui-core';
 import React from 'react';
 import { View, Text, Alert, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -19,11 +18,13 @@ import { useUnits } from '../../../context/UnitsContext';
 import { useAuth } from '../../../context/AuthContext';
 import { PromptSheet } from '../../primitives/Sheet';
 import { AccountPage, DeleteAccountPage } from './account';
+import { GymPage } from './gym';
 import { GettingStartedPage } from './gettingStarted';
 import { MealEditPage } from './mealEdit';
 import { ImportProgramPage } from './importProgram';
 import { CheckinPage } from './checkin';
 import { TodayPage } from './today';
+import { DayPage } from './day';
 import { ExercisePage } from './exercise';
 import { FullProgramPage, ProgramDayPage, ProgramReviewPage } from './program';
 import { GuidedFreestylePage, SuggestionsPage } from './freestyle';
@@ -65,6 +66,7 @@ export function PushedPageFor({ pageKey, params }: { pageKey: string; params: Re
     case 'mic': return <NutrientPage nkey={arg} />;
     case 'workouts': return <WorkoutsPage />;
     case 'account': return <AccountPage />;
+    case 'gym': return <GymPage />;
     case 'getstarted': return <GettingStartedPage />;
     case 'deleteaccount': return <DeleteAccountPage />;
     case 'checkin': return <CheckinPage />;
@@ -154,22 +156,6 @@ function PhasePage({ index }: { index: number }) {
           </View>
         );
       })}
-    </PushedPage>
-  );
-}
-
-function DayPage({ date }: { date: string }) {
-  const router = useRouter();
-  const schedule = useSchedule();
-  const shell = useShellOptional();
-  const day = (schedule.data?.weekDays ?? []).find((d: any) => String(d.date).slice(0, 10) === date);
-  const s = day?.session;
-  const ex: any[] = s?.exercises ?? [];
-  return (
-    <PushedPage back="Training" meta={date} title={s?.name ?? 'Rest'} lead={s?.focus ?? (s ? null : 'A rest day. Anakin reads these as recovery, not absence.')}
-      cta={s && day?.isToday && !day?.isLogged ? { label: 'Begin', onPress: () => router.push('/(v2)/session' as any) } : null}
-      foot={s ? [{ label: 'Move this day', onPress: () => { shell?.ask(moveSessionAsk({ name: s.name, date })); router.replace('/(v2)' as any); } }] : undefined}>
-      {ex.map((e, k) => <Row key={k} name={exName(e)} sub={e.notes || e.intensity || undefined} value={`${e.sets ?? '—'} × ${e.reps ?? '—'}`} last={k === ex.length - 1} />)}
     </PushedPage>
   );
 }

@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isOutOfCredits, emitOutOfCredits } from './creditEvents';
 import { log } from './log';
+import type { HomeBase } from '@axiom/agent-ui-core';
 // Progress moments ride back on log responses; the v2 shell raises the share prompt.
 import { withMoment } from '../v2/moments/bus';
 
@@ -1688,13 +1689,15 @@ export const formAnalysisApi = {
 };
 
 // Onboarding v3 ("Halo") — backend/src/routes/onboardingV3.ts.
+/** A micronutrient that matters most for their goal, with why and what to eat for it. */
+export interface OnboardingFocusNutrient { key: string; label: string; unit: string; target: number; why: string; foods: string[] }
 export const onboardingV3Api = {
-  targets: (intake: Record<string, unknown>): Promise<{ macros: { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null }; micros: { key: string; label: string; unit: string; target: number }[] }> =>
+  targets: (intake: Record<string, unknown>): Promise<{ macros: { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null }; micros: { key: string; label: string; unit: string; target: number }[]; focus?: OnboardingFocusNutrient[] }> =>
     apiFetch('/onboarding/v3/targets', { method: 'POST', body: JSON.stringify({ intake }) }),
-  complete: (body: { intake: Record<string, unknown>; trainMode: 'plan' | 'freestyle'; dietMode: 'plan' | 'log'; lastLift?: { name: string; weightKg: number; reps: number } | null }): Promise<{
+  complete: (body: { intake: Record<string, unknown>; trainMode: 'plan' | 'freestyle'; dietMode: 'plan' | 'log'; lastLift?: { name: string; weightKg: number; reps: number } | null; homeBase?: HomeBase }): Promise<{
     kind: string; trainMode: 'plan' | 'freestyle'; dietMode: 'plan' | 'log'; programReady: boolean; programError: 'upgrade' | 'failed' | null;
     phases: { name: string; weeks: number; focus: string }[]; totalWeeks: number; reasons: string[];
-    targets: { macros: { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null }; micros: { key: string; label: string; unit: string; target: number }[] };
+    targets: { macros: { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null }; micros: { key: string; label: string; unit: string; target: number }[]; focus?: OnboardingFocusNutrient[] };
     targetsSaved: boolean;
   }> => apiFetch('/onboarding/v3/complete', { method: 'POST', body: JSON.stringify(body), timeoutMs: LONG_TIMEOUT_MS }),
 };

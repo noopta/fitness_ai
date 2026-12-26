@@ -89,7 +89,18 @@ describe('buildTrainingOverview', () => {
     expect(w).toMatchObject({ done: 1, planned: 4 });
     expect(w.days[2]).toMatchObject({ name: 'Lower', minutes: sessionMinutes(program.phases[0].trainingDays[1]) });
     // lb users: every load is in lb, so the unit is dropped.
-    expect(w.days[2].exercises[1]).toEqual({ name: 'Deadlift', spec: '3 × 5 · 310' });
+    expect(w.days[2].exercises[1]).toMatchObject({ name: 'Deadlift', spec: '3 × 5 · 310' });
+  });
+
+  it('gives the day page every exercise of any day, with sets, reps, notes and the target weight', () => {
+    const exercises = Array.from({ length: 7 }, (_, i) => ({ exercise: `Lift ${i + 1}`, sets: 3, reps: '8–10', ...(i ? {} : { targetWeightKg: 80, notes: 'Pause at the bottom', intensity: 'RPE 8' }) }));
+    const session = { day: 'Upper', focus: 'Strength', exercises };
+    const w = buildTrainingOverview(base({ weekDays: [{ date: '2026-10-01', isToday: false, session }, { date: '2026-10-02', isToday: true, session: null }] })).week;
+    expect(w.days[0].focus).toBe('Strength');
+    expect(w.days[0].exercises).toHaveLength(7);
+    expect(w.days[0].exercises[0]).toMatchObject({ exercise: 'Lift 1', sets: 3, reps: '8–10', notes: 'Pause at the bottom', targetWeightKg: 80 });
+    expect(w.days[0].exercises[6]).toMatchObject({ exercise: 'Lift 7', notes: null, targetWeightKg: null });
+    expect(w.days[1]).toMatchObject({ focus: null, exercises: [] });
   });
 
   it("gives each day its own session's duration, not one flat number", () => {
@@ -104,7 +115,7 @@ describe('buildTrainingOverview', () => {
   it('keeps the unit for kg users and sentence-cases exercise names', () => {
     const session = { day: 'Upper', exercises: [{ exercise: 'Close-Grip Bench Press', sets: 3, reps: '8', targetWeightKg: 80 }] };
     const w = buildTrainingOverview(base({ unitPref: 'kg' as any, weekDays: [{ date: '2026-10-01', isToday: true, session }] })).week;
-    expect(w.days[0].exercises[0]).toEqual({ name: 'Close-grip bench press', spec: '3 × 8 · 80 kg' });
+    expect(w.days[0].exercises[0]).toMatchObject({ name: 'Close-grip bench press', spec: '3 × 8 · 80 kg' });
   });
 
   it('does not read 0% after a light session since the best week', () => {

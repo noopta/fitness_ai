@@ -3,6 +3,7 @@
 // "go fetch specifics" layer. Token-budgeted on purpose: compact summaries,
 // not full history. The agent pulls detail via tools when it needs it.
 
+import { homeBaseLine, homeBaseOf } from '../services/homeBase.js';
 import { safetyContextLine } from '../services/safetyScreen.js';
 import { describeCheckin } from '../services/checkinText.js';
 import { prisma } from '../db.js';
@@ -154,6 +155,7 @@ export async function assembleContext(userId: string, opts: { userMessage?: stri
       goal: user.coachGoal,
       budget: user.coachBudget,
       ...intakeDietAndInjuries(user.coachProfile, consent.health, allergyAsked),
+      homeBase: homeBaseLine(homeBaseOf(user.coachProfile)),
     },
     todayNutrition,
     bodyWeight,
@@ -246,6 +248,7 @@ export function renderContextParts(ctx: UserContext): { stable: string; volatile
     stableLines.push(`Diet — ${[r.length ? r.join(', ') : '', allergyLine].filter(Boolean).join('; ')}. Never suggest food that breaks these.`);
   }
 
+  if (p.homeBase) stableLines.push(p.homeBase);
   if (ctx.safety) stableLines.push(ctx.safety);
   if (ctx.goalEvent) stableLines.push(ctx.goalEvent);
   if (ctx.athleteProfile) stableLines.push(ctx.athleteProfile);

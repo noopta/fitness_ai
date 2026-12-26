@@ -82,6 +82,8 @@ export interface UserContext {
     diet?: { restrictions: string[]; allergies: string | null; allergyAsked?: boolean } | null;
     /** Injuries / medical conditions from the intake (health consent only). */
     injuries?: string | null;
+    /** City and gym they typed in, as one context line (services/homeBase.ts). */
+    homeBase?: string | null;
   };
   // Compact snapshots — full detail is available on demand via tools. The
   // context is the "what's probably relevant" layer; tools are the "go get

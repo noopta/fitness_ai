@@ -64,7 +64,7 @@ export function ExercisePage({ name, params }: { name: string; params: Record<st
       ) : null}
       {sets || reps ? (
         <>
-          <Eyebrow style={{ marginTop: cues.length ? 28 : 0 }}>Today</Eyebrow>
+          <Eyebrow style={{ marginTop: cues.length ? 28 : 0 }}>{params.when || 'Today'}</Eyebrow>
           <View style={{ marginTop: 6 }}>
             <Row name={`${sets ?? '—'} × ${reps ?? '—'}`} value={targetKg ? `${Math.round(fromKg(targetKg))} ${unit}` : undefined} last />
           </View>

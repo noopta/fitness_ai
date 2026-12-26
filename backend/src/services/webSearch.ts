@@ -52,6 +52,19 @@ Rules:
 - 120–200 words. No markdown headings.`;
 }
 
+/** Opening hours and food nearby: current facts about a place, so the business's own page is the best source, not a paper. */
+export function buildLocalPrompt(question: string): string {
+  return `Use Google Search to answer this local question.
+${question}
+Rules:
+- Use current pages: the business's own site first, then maps and directory listings.
+- Give only what the pages say. If hours differ between pages, or a page looks old, say so and suggest calling ahead.
+- If there is more than one branch, or you can't tell which place is meant, say which one you used.
+- For food: name the place, the item, and protein or calories only when a page states them.
+- If you can't find it, say so. Never guess hours, prices or menu items.
+- Under 120 words. No markdown headings.`;
+}
+
 /** The pages the answer's sentences lean on (grounding supports), not every page the model opened — with each one's chunk index. */
 function sourcesOf(response: any): { sources: WebSource[]; chunkIdx: number[] } {
   const meta = response?.candidates?.[0]?.groundingMetadata;
@@ -89,14 +102,15 @@ export async function fetchPageTitle(url: string, fetchImpl: typeof fetch = fetc
 }
 const domainOnly = (t: string | null | undefined) => !t || /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(t.trim());
 
-export async function searchWeb(question: string, opts: { context?: string | null; generate?: Generate; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<WebAnswer> {
+export async function searchWeb(question: string, opts: { context?: string | null; generate?: Generate; fetchImpl?: typeof fetch; timeoutMs?: number; mode?: 'research' | 'local' } = {}): Promise<WebAnswer> {
+  const local = opts.mode === 'local';
   const t0 = Date.now();
   let response: any;
   try {
     response = await Promise.race([
       (opts.generate ?? defaultGenerate())({
         model: MODEL,
-        contents: buildSearchPrompt(question, opts.context),
+        contents: local ? buildLocalPrompt(question) : buildSearchPrompt(question, opts.context),
         config: { tools: [{ googleSearch: {} }], thinkingConfig: { thinkingLevel: THINKING } },
       }),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), opts.timeoutMs ?? TIMEOUT_MS)),
@@ -117,11 +131,12 @@ export async function searchWeb(question: string, opts: { context?: string | nul
     .map((s) => ({ title: decodeEntities(s.pageTitle ?? s.title ?? sourceLabel(s) ?? 'Source'), url: s.uri && domainOf(s.uri) ? s.uri : null, site: sourceLabel(s) }))
     .filter((s) => !WEAK.test(`${s.title} ${s.site ?? ''}`))
     // Store pages aren't evidence. With only those, it's "no reliable sources".
-    .filter((s) => !isMarketingPage(s.url))
+    // For a local question the shop's own page is the source.
+    .filter((s) => local || !isMarketingPage(s.url))
     .filter((s) => { const k = (s.url ?? s.title).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
   if (!sources.length) return { kind: 'no_sources', answer: '', sources: [], ms: Date.now() - t0 };
-  sources.sort((a, b) => tier(a) - tier(b));
-  const shown = preferTrusted(sources, (s) => tier(s) === 0).slice(0, 5);
+  if (!local) sources.sort((a, b) => tier(a) - tier(b));
+  const shown = (local ? sources : preferTrusted(sources, (s) => tier(s) === 0)).slice(0, 5);
   const claims = claimsFrom(response?.candidates?.[0]?.groundingMetadata?.groundingSupports, urlOfChunk, shown.map((s) => s.url));
   return { kind: 'answered', answer, sources: shown, ...(claims.length ? { claims } : {}), ms: Date.now() - t0 };
 }

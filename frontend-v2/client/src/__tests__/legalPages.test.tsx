@@ -54,6 +54,9 @@ describe('legal pages', () => {
     expect(t).toContain('Fireworks');
     expect(t).not.toMatch(/90 days after deletion|recovery period/i);
     expect(t).toContain('7 days');
+    // City and gym are typed by the user, and go to Google when they ask about nearby places.
+    expect(t).toContain('Your city and gym (optional)');
+    expect(t).toContain('not collect your precise location');
     expect(t).toContain('[EU REPRESENTATIVE]');
     expect(t).toContain('[PRIVACY CONTACT EMAIL');
   });

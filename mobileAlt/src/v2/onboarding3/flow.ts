@@ -26,7 +26,7 @@ export const initialIntake: Intake = {
   daysPerWeek: 3, sessionMinutes: 45, equipment: null, injuries: [],
 };
 
-export const STEPS = ['welcome', 'goal', 'exp', 'about', 'week', 'equip', 'injury', 'summary', 'last', 'trainPath', 'dietPath', 'build', 'reveal'] as const;
+export const STEPS = ['welcome', 'goal', 'exp', 'about', 'week', 'equip', 'place', 'injury', 'summary', 'last', 'trainPath', 'dietPath', 'build', 'reveal'] as const;
 export type Step = (typeof STEPS)[number];
 
 /** The four-part spine shown at the top: You · Plan · Try it · Go. */

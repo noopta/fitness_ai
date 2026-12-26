@@ -21,7 +21,7 @@ export const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
   'read_partner_sessions', 'read_friends', 'read_leaderboard', 'find_training_overlap',
   'read_team', 'coach_roster',
   // Research / external content.
-  'read_articles', 'query_research', 'search_web', 'find_exercise_video',
+  'read_articles', 'query_research', 'search_web', 'find_nearby', 'find_exercise_video',
   // A sub-agent's answer may relay any of the above.
   'delegate_task',
 ]);

@@ -10,6 +10,7 @@
 // existing generator, and return the phases + nutrition line for the plan
 // screen. Deterministic apart from the generator itself.
 
+import { parseConsent, type ConsentKey } from '../agent/consent.js';
 import { safetyFromOnboarding } from './safetyScreen.js';
 import { PrismaClient } from '@prisma/client';
 import { retrieveProgramSources } from './ragService.js';
@@ -134,11 +135,14 @@ export async function gapsForGoal(userId: string, goal: string) {
   const questions = [...goalQs, ...CORE.filter((q) => !known.has(q.key))];
   const health = HEALTH.filter((q) => !known.has(q.key) && !(kind === 'pain' && q.key === 'hurt'));
 
+  const saved = parseConsent(user?.coachProfile);
   return {
     goal, kind, ledger, sources: uniqTitles.length || 1,
     sourceList: sources.slice(0, 6),
     questions: questions.slice(0, 6),
-    prefilled, health, consent: CONSENT,
+    prefilled, health,
+    // Starts from what they already chose (You › Privacy): a new goal never switches a source back on.
+    consent: CONSENT.map((c) => ({ ...c, on: saved[c.key as ConsentKey] ?? c.on })),
     totalFields: 20,
   };
 }
