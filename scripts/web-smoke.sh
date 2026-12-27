@@ -38,8 +38,13 @@ for pair in /apple-watch:/blog/apple-watch-fitbit-integration /best-ai-strength-
   [[ "$r" == *" 301"* && "$r" == *"location: https://$HOST$to"* ]] && ok "$from → $to (301)" || bad "$from does not redirect to $to"
 done
 c="$(get -o /dev/null -w '%{http_code}' "https://$HOST/assets/does-not-exist.js")"; [ "$c" = 404 ] && ok "missing asset is 404, not the shell" || bad "missing asset is $c"
+m="$(hdr "https://$HOST/assets/does-not-exist.js")"; [[ "$m" != *"immutable"* ]] && ok "missing asset isn't cached" || bad "a missing asset is cached for a year (run scripts/web-host-setup.sh)"
 s="$(hdr "https://$HOST/sitemap.xml")"; [[ "$s" == *" 200"* && "$s" == *"content-type: application/xml"* ]] && ok "sitemap.xml is XML" || bad "sitemap.xml"
 r="$(hdr "https://$HOST/robots.txt")"; [[ "$r" == *" 200"* && "$r" == *"text/plain"* ]] && ok "robots.txt is text" || bad "robots.txt"
+# The 3D exercise demos: the page the app opens, and the data for the version this checkout names.
+demo="$(sed -n "s/.*DEMO_COMMIT = '\([0-9a-f]\{40\}\)'.*/\1/p" "$(dirname "$0")/../packages/agent-ui-core/src/exerciseDemoCatalog.ts")"
+d="$(get "https://$HOST/exercise-demo.html")"; [[ "$d" == *"<canvas"* ]] && ok "exercise-demo.html" || bad "exercise-demo.html is not the demo page"
+j="$(hdr "https://$HOST/assets/exercise-3d/$demo/catalog.json")"; [[ -n "$demo" && "$j" == *" 200"* && "$j" == *"application/json"* ]] && ok "3D exercise data" || bad "no 3D exercise data for '$demo' (bash scripts/exercise-3d-data.sh)"
 w="$(hdr "https://www.$HOST/blog")"; [[ "$w" == *" 301"* && "$w" == *"location: https://$HOST/blog"* ]] && ok "www redirects to the apex" || bad "www does not redirect"
 if [ "$ADDR" != public ]; then
   # Straight to the box's public address (not via Cloudflare) must be refused.

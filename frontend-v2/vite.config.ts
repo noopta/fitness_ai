@@ -33,6 +33,8 @@ export default defineConfig({
       "@axiom/personal-training-core": path.resolve(import.meta.dirname, "..", "packages", "personal-training-core", "src"),
       // Generative UI core, shared with the app and the backend (one file, no deps).
       "@axiom/genui-core": path.resolve(import.meta.dirname, "..", "packages", "agent-ui-core", "src", "genui.ts"),
+      // 3D exercise demos: name matching and the player's messages, shared with the app.
+      "@axiom/exercise-demo": path.resolve(import.meta.dirname, "..", "packages", "agent-ui-core", "src", "exerciseDemo.ts"),
       "@assets": path.resolve(import.meta.dirname, "..", "attached_assets"),
     },
   },
@@ -47,6 +49,13 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, "client", "index.html"),
+        // The page the app opens in a WebView for 3D exercise demos.
+        "exercise-demo": path.resolve(import.meta.dirname, "client", "exercise-demo.html"),
+      },
+    },
   },
   server: {
     host: "0.0.0.0",

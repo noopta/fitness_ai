@@ -102,11 +102,12 @@ web_smoke() { # the shell and one of its hashed assets, through nginx on this bo
 # falls back to (location /assets/), so a tab opened before a deploy can still
 # load a chunk the new build renamed. A pooled file whose only link left is the
 # pool's own (its releases were pruned) is dropped, then the pool is refilled
-# from the releases still kept. Hard links only: no extra disk.
+# from the releases still kept. Hard links only: no extra disk. exercise-3d/ is
+# not from a release (scripts/exercise-3d-data.sh puts it there) and stays.
 web_shared_assets() {
   local pool="$WEB_ROOT/shared/assets" rel
   mkdir -p "$pool"
-  find "$pool" -type f -links 1 -delete 2>/dev/null || true
+  find "$pool" -type f -links 1 ! -path "$pool/exercise-3d/*" -delete 2>/dev/null || true
   for rel in "$WEB_ROOT"/releases/*/; do
     [ -e "$rel/.axiom-ok" ] && [ -d "$rel/assets" ] || continue
     { cp -lR --update=none "$rel/assets/." "$pool/" 2>/dev/null || cp -lnR "$rel/assets/." "$pool/" 2>/dev/null; } || echo "   warning: could not link $(basename "$rel") assets into the pool"
@@ -132,6 +133,12 @@ if [ "$VERB" = "deploy-web" ]; then
     echo "skip: requested $WANT but $REMOTE/main is now $HEAD_SHA (a newer push will deploy itself)"; exit 0
   fi
   git checkout --quiet --force --detach "$HEAD_SHA"
+  # The 3D exercise demos' data, before the pages that ask for it. Without it the
+  # app and the site show the video instead, so a failed fetch doesn't stop a deploy.
+  if [ -f scripts/exercise-3d-data.sh ]; then
+    # A stalled download must not hold the deploy lock either.
+    WEB_ROOT="$WEB_ROOT" GIT_TERMINAL_PROMPT=0 timeout "${EXERCISE_3D_TIMEOUT:-600}" bash scripts/exercise-3d-data.sh || echo "   warning: 3D exercise data not updated (demos fall back to video)"
+  fi
   # Everything the build reads: the app, and what its aliases and the page
   # renderer pull from outside it (frontend-v2/vite.config.ts: @axiom/* →
   # packages/, @assets → attached_assets/; script/render-pages.tsx → src/content/geo/, and the old content/).
