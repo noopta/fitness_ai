@@ -40,4 +40,15 @@ describe('searchWeb', () => {
     expect(p).toMatch(/systematic review/);
     expect(p).toMatch(/do not repeat it/);
   });
+
+  it('local mode: the shop\'s own page counts, social pages still don\'t, and it isn\'t a research prompt', async () => {
+    const generate = vi.fn().mockResolvedValue(resp('Open 5am to 11pm today.', [chunk('goodlifefitness.com', 'https://www.goodlifefitness.com/shop/clubs/liberty'), chunk('facebook.com', 'https://www.facebook.com/x')]));
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: false, headers: { get: () => null } });
+    const r = await searchWeb('hours?', { generate, fetchImpl: fetchImpl as any, mode: 'local' });
+    expect(r.kind).toBe('answered');
+    expect(r.sources.map((s) => s.url)).toEqual(['https://www.goodlifefitness.com/shop/clubs/liberty']);
+    expect(generate.mock.calls[0][0].contents).toMatch(/Never guess hours/);
+    expect(generate.mock.calls[0][0].contents).not.toMatch(/systematic review/);
+    expect((await searchWeb('hours?', { generate: vi.fn().mockResolvedValue(resp('From memory', [])), mode: 'local' })).kind).toBe('no_sources');
+  });
 });

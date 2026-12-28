@@ -14,6 +14,7 @@ import { PrismaClient } from '@prisma/client';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { aiLimiter } from '../middleware/rateLimiter.js';
 import { gapsForGoal, profileFromAnswers, phasesFromProgram, nutritionLine, goalKind } from '../services/onboardingV2.js';
+import { carryOver } from '../services/homeBase.js';
 import { cacheClearByPrefix } from '../services/cacheService.js';
 
 const router = Router();
@@ -45,9 +46,12 @@ router.post('/coach/onboarding/build', requireAuth, aiLimiter, async (req, res) 
     const { goal, answers, prefilled, consent } = buildSchema.parse(req.body);
     const userId = req.user!.id;
     const { kind, daysPerWeek, durationWeeks, profileUpdate } = profileFromAnswers(goal.trim(), answers, prefilled ?? []);
+    // The intake replaces the profile blob; a city and gym already on file stay.
+    const prior = await prisma.user.findUnique({ where: { id: userId }, select: { acceptedTermsAt: true, coachProfile: true } });
+    const profileJson = carryOver(profileUpdate.coachProfile, prior?.coachProfile);
     // A red-flag route to a clinician means no program yet: persist the intake, return paused.
     if (answers.redFlagRoute === 'clinician') {
-      await prisma.user.update({ where: { id: userId }, data: { ...profileUpdate, coachOnboardingDone: false } });
+      await prisma.user.update({ where: { id: userId }, data: { ...profileUpdate, coachProfile: profileJson, coachOnboardingDone: false } });
       return res.json({ paused: true, reason: 'clinician' });
     }
     // "Agree and build" is the Terms clickwrap (onboarding.tsx): record it here,
@@ -55,10 +59,8 @@ router.post('/coach/onboarding/build', requireAuth, aiLimiter, async (req, res) 
     // launch runs the store bundle, which predates the consent sheet (20 Oct
     // 2026: new sign-ups had no acceptance on file). Health-data consent is not
     // inferred: those toggles start on, so the consent sheet still asks for it.
-    const prior = await prisma.user.findUnique({ where: { id: userId }, select: { acceptedTermsAt: true } });
     if (!prior?.acceptedTermsAt) await prisma.user.update({ where: { id: userId }, data: { acceptedTermsAt: new Date(), termsVersion: CURRENT_TERMS_VERSION } });
-    const consentJson = consent ? JSON.stringify(consent) : null;
-    await prisma.user.update({ where: { id: userId }, data: { ...profileUpdate, ...(consentJson ? { coachProfile: JSON.stringify({ ...JSON.parse(profileUpdate.coachProfile), consent }) } : {}) } });
+    await prisma.user.update({ where: { id: userId }, data: { ...profileUpdate, coachProfile: consent ? JSON.stringify({ ...JSON.parse(profileJson), consent }) : profileJson } });
     cacheClearByPrefix(`today:${userId}:`);
     cacheClearByPrefix(`schedule:${userId}:`);
     cacheClearByPrefix(`brief:${userId}:`);

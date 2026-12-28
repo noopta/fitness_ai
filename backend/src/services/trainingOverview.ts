@@ -41,7 +41,9 @@ export interface OverviewDay {
   name: string;
   minutes: number | null;
   status: DayStatus;
-  exercises: { name: string; spec: string }[];
+  focus: string | null;
+  /** `spec` is the one-line form for the tab; the rest is the day page's (the /coach/schedule week runs Sun–Sat, so it can't answer for every day here). */
+  exercises: { name: string; spec: string; exercise: string; sets: number | string | null; reps: string | null; notes: string | null; targetWeightKg: number | null }[];
 }
 
 export interface OverviewArchiveItem {
@@ -304,7 +306,13 @@ function buildWeek(input: OverviewInput): TrainingOverview['week'] {
       name: s ? sessionTitle(s.day ?? s.name) : 'Rest',
       minutes: s ? sessionMinutes(s) : null,
       status,
-      exercises: exercises.map((e) => ({ name: sentenceCase(exName(e)), spec: exerciseSpec(e, input.unitPref, { unit }) })),
+      focus: s?.focus ? String(s.focus) : null,
+      exercises: exercises.map((e) => ({
+        name: sentenceCase(exName(e)), spec: exerciseSpec(e, input.unitPref, { unit }),
+        exercise: exName(e), sets: e?.sets ?? null, reps: e?.reps != null ? String(e.reps) : null,
+        notes: e?.notes || e?.intensity ? String(e.notes || e.intensity) : null,
+        targetWeightKg: typeof e?.targetWeightKg === 'number' && e.targetWeightKg > 0 ? e.targetWeightKg : null,
+      })),
     };
   });
   return { done: days.filter((d) => d.status === 'done').length, planned: days.filter((d) => d.status !== 'rest').length, days };

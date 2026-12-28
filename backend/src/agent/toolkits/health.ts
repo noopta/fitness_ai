@@ -52,11 +52,40 @@ async function flooredTarget(userId: string, v: unknown): Promise<number | null>
 const LABEL: Record<string, string> = { calories: 'Calories', proteinG: 'Protein', carbsG: 'Carbs', fatG: 'Fat' };
 const UNIT: Record<string, string> = { calories: ' kcal', proteinG: ' g', carbsG: ' g', fatG: ' g' };
 
+/**
+ * Rebuild the plan, with the way back. A rebuild rewrites the current row, so
+ * Undo puts that row's old contents back; it only deletes when there was none.
+ */
+async function rebuildPlan(userId: string): Promise<{ r: any; inverse: { op: string; args: Record<string, unknown> } | null; hadPlan: boolean }> {
+  const before = await prisma.nutritionPlan.findFirst({
+    where: { userId }, orderBy: { generatedAt: 'desc' },
+    select: { id: true, planJson: true, microTargetsJson: true, gutScoreJson: true, sourcesJson: true, generatedAt: true },
+  });
+  const r: any = await callApi(userId, 'POST', '/nutrition/plan/generate', {});
+  const inverse = !r?.planId ? null
+    : before ? { op: 'nutrition.restore_plan', args: { row: before, id: r.planId } }
+    : { op: 'nutrition.remove_plan', args: { id: r.planId } };
+  return { r, inverse, hadPlan: !!before };
+}
+
 defineOp({
   name: 'nutrition.generate_plan',
   run: async (userId) => {
-    const r: any = await callApi(userId, 'POST', '/nutrition/plan/generate', {});
-    return { result: { planId: r.planId, focus: (r.plan?.focusNutrients ?? []).map((f: any) => f.label) }, inverse: r.planId ? { op: 'nutrition.remove_plan', args: { id: r.planId } } : null, summary: 'New nutrition plan saved' };
+    const { r, inverse } = await rebuildPlan(userId);
+    return { result: { planId: r.planId, focus: (r.plan?.focusNutrients ?? []).map((f: any) => f.label) }, inverse, summary: 'New nutrition plan saved' };
+  },
+});
+defineOp({
+  name: 'nutrition.restore_plan',
+  run: async (userId, args) => {
+    const { id, ...row } = args.row as any;
+    const data = { ...row, generatedAt: new Date(row.generatedAt) };
+    const { count } = await prisma.nutritionPlan.updateMany({ where: { id: String(id), userId }, data });
+    if (!count) await prisma.nutritionPlan.create({ data: { ...data, userId } });
+    // Saved as its own row: take the new one away as well.
+    if (args.id !== id) await prisma.nutritionPlan.deleteMany({ where: { id: String(args.id), userId } });
+    cacheClearByPrefix(`nutrition_profile:${userId}`);
+    return { inverse: null, summary: 'Previous nutrition plan is current again' };
   },
 });
 defineOp({
@@ -202,12 +231,13 @@ async function retireQuestionCards(userId: string) {
   }
 }
 
-/** All answered: save the assessment, build the plan, put it on Fuel (Undo removes it). */
+/** All answered: save the assessment, build the plan, put it on Fuel (Undo removes it, or brings the last one back). */
 async function finishAssessment(userId: string, d: Draft): Promise<{ result: any; inverse: any; summary: string }> {
   await callApi(userId, 'POST', '/nutrition/assessment', d.answers);
   await mergeBlobKeys(userId, { nutritionDraft: null });
-  const plan: any = await callApi(userId, 'POST', '/nutrition/plan/generate', {}).catch(() => null);
-  if (!plan?.planId) {
+  const built = await rebuildPlan(userId).catch(() => null);
+  const plan = built?.r;
+  if (!built || !plan?.planId) {
     return { result: { nextCard: {
       fn: 'NTP-04', pattern: 'setting', rule: 'change_undo', meta: { label: 'Gut and nutrition · done' },
       rows: d.done.slice(-4).map(([k, v]) => ({ key: k, value: v })), note: 'Answers saved. The plan didn’t build just now — tap to try again.',
@@ -224,9 +254,9 @@ async function finishAssessment(userId: string, d: Draft): Promise<{ result: any
       ...supps.slice(0, 3).map((x) => ({ key: String(x.name ?? 'Supplement'), value: String(x.doseRange ?? x.dose ?? ''), ...(x.when ? { sub: String(x.when) } : {}) })),
     ],
     note: 'Built from your 13 answers and what you log. The Micronutrients page tracks it daily.',
-    undoLine: 'Undone — plan removed',
+    undoLine: built.hadPlan ? 'Undone — previous plan is back' : 'Undone — plan removed',
   };
-  return { result: { nextCard, nextOwnsChange: true, focus: focus.map((f) => f.label) }, inverse: { op: 'nutrition.remove_plan', args: { id: plan.planId } }, summary: 'Nutrition plan on Fuel' };
+  return { result: { nextCard, nextOwnsChange: true, focus: focus.map((f) => f.label) }, inverse: built.inverse, summary: 'Nutrition plan on Fuel' };
 }
 
 defineOp({
@@ -439,7 +469,7 @@ export const HEALTH_TOOLS = [
   }),
   tool({
     name: 'propose_nutrition_plan', kind: 'propose', fn: 'NTP-05',
-    description: 'Build or refresh the user’s gut and micronutrient plan (focus nutrients, gut protocol, supplements, sources) from their assessment, diet and recent logs. Suggest the assessment first if they haven’t done it. Applies on tap; the old plan stays in history and Undo brings it back.',
+    description: 'Build or refresh the user’s gut and micronutrient plan (focus nutrients, gut protocol, supplements, sources) from their assessment, diet and recent logs. Suggest the assessment first if they haven’t done it. Applies on tap; Undo brings the old plan back.',
     input_schema: schema({}),
     receipt: () => ({ verb: 'Proposed', text: 'Nutrition plan' }),
     execute: async (_i, userId) => {
@@ -451,7 +481,7 @@ export const HEALTH_TOOLS = [
     card: (_i, r) => r.hasAssessment
       ? { fn: 'NTP-05', pattern: 'proposal', rule: 'propose', meta: { label: 'Proposed · nutrition plan', open: { page: 'fuelplan' } },
           diff: [{ key: 'Plan', from: r.current ? `Focus · ${r.current.slice(0, 3).join(', ')}` : 'None', to: 'Rebuilt from your answers and 7 days of logs' }],
-          why: r.current ? 'The current plan stays in history — Undo brings it back.' : 'Focus nutrients, a gut protocol and where food alone falls short, with sources.',
+          why: r.current ? 'It replaces your current plan — Undo brings that one back.' : 'Focus nutrients, a gut protocol and where food alone falls short, with sources.',
           actions: [{ id: 'apply', label: 'Apply', kind: 'primary' }, { id: 'keep', label: 'Keep', kind: 'secondary' }],
           entity: 'nutrition:plan',
           pending: { actions: { apply: { op: 'nutrition.generate_plan', args: {}, line: 'Applied' }, keep: { kind: 'keep' } } } }
@@ -890,6 +920,21 @@ HEALTH_TOOLS.push(tool({
 }));
 
 const WEB_SEARCHES_PER_TURN = 3;
+/** Count one web search against the turn; false when the turn has used them all. */
+async function takeWebSearch(): Promise<boolean> {
+  const { currentRun } = await import('../turnRun.js');
+  const run = currentRun();
+  if (!run) return true;
+  if (run.webSearches >= WEB_SEARCHES_PER_TURN) return false;
+  run.webSearches++;
+  return true;
+}
+const SEARCH_LIMIT_NOTE = { note: 'Web search limit for this turn reached — answer with what you have.' };
+const sourceCard = (label: string, r: any) => r?.sources?.length ? {
+  fn: 'MEM-07', pattern: 'glance' as const, rule: 'show' as const, meta: { label },
+  rows: r.sources.map((x: any, i: number) => ({ key: x.title.slice(0, 80), sub: x.site ?? undefined, ...(x.url ? { action: `src${i}` } : {}) })),
+  actions: r.sources.filter((x: any) => x.url).slice(0, 5).map((x: any) => ({ id: `src${r.sources.indexOf(x)}`, label: `Open ${x.site ?? 'source'}`.slice(0, 36), kind: 'secondary' as const, client: { action: 'open_url' as const, args: { url: x.url } } })),
+} : null;
 HEALTH_TOOLS.push(tool({
   name: 'search_web', kind: 'read', core: true, fn: 'MEM-07',
   description: 'Search the web (Google) and get a short, sourced answer. Use it for research and evidence questions the library doesn\'t cover well ("what does the latest research say about…", supplements, injuries and recovery protocols, new studies), and for current facts (product details, guidelines, events, a restaurant\'s or brand\'s info). Never for the user\'s own data — use the read tools. Ask one focused question per call; up to 3 per turn. Cite the sources it returns.',
@@ -897,12 +942,7 @@ HEALTH_TOOLS.push(tool({
   receipt: (i) => ({ verb: 'Searched', text: `Web · ${str(i.question).slice(0, 44)}` }),
   refine: (r) => r?.sources ? `Web · ${r.sources.length} ${r.sources.length === 1 ? 'source' : 'sources'}` : r?.note ? 'Web · no reliable sources' : null,
   execute: async (input, userId) => {
-    const { currentRun } = await import('../turnRun.js');
-    const run = currentRun();
-    if (run) {
-      if (run.webSearches >= WEB_SEARCHES_PER_TURN) return { note: 'Web search limit for this turn reached — answer with what you have.' };
-      run.webSearches++;
-    }
+    if (!await takeWebSearch()) return SEARCH_LIMIT_NOTE;
     const { searchWeb } = await import('../../services/webSearch.js');
     const r = await searchWeb(str(input.question));
     console.log(`[web-search] user=${userId.slice(0, 8)} kind=${r.kind} sources=${r.sources.length} ms=${r.ms}`);
@@ -910,11 +950,35 @@ HEALTH_TOOLS.push(tool({
     // Sources numbered from 1; claims say which of them backs which sentence — cite those, not the rest.
     return { answer: r.answer, sources: r.sources.map((s, i) => ({ n: i + 1, ...s })), ...(r.claims?.length ? { claims: r.claims } : {}) };
   },
-  card: (_i, r) => r?.sources?.length ? {
-    fn: 'MEM-07', pattern: 'glance', rule: 'show', meta: { label: 'Sources' },
-    rows: r.sources.map((x: any, i: number) => ({ key: x.title.slice(0, 80), sub: x.site ?? undefined, ...(x.url ? { action: `src${i}` } : {}) })),
-    actions: r.sources.filter((x: any) => x.url).slice(0, 5).map((x: any) => ({ id: `src${r.sources.indexOf(x)}`, label: `Open ${x.site ?? 'source'}`.slice(0, 36), kind: 'secondary' as const, client: { action: 'open_url' as const, args: { url: x.url } } })),
-  } : null,
+  card: (_i, r) => sourceCard('Sources', r),
+}));
+HEALTH_TOOLS.push(tool({
+  name: 'find_nearby', kind: 'read', fn: 'MEM-07',
+  description: 'Look up places near the user on Google: their gym\'s opening hours today and this week (gym_hours), food to buy or order near them that fits their targets (food), or gyms in an area, e.g. while travelling (gym). Uses the city and gym they saved; pass near when they name another place. For food, first check what they have left today and their diet, and put the need in looking ("around 40 g protein under 600 kcal, no dairy"). looking and near go into a web search: food needs only, never a medical condition, an injury, or anything that identifies them.',
+  input_schema: schema({
+    kind: { type: 'string', enum: ['gym_hours', 'food', 'gym'] },
+    looking: { type: 'string', description: 'What to look for, in a few words (food and gym only)' },
+    near: { type: 'string', description: 'A different place than the saved one, e.g. "downtown Chicago" or "GoodLife King West, Toronto"' },
+  }, ['kind']),
+  receipt: (i) => ({ verb: 'Searched', text: i.kind === 'gym_hours' ? 'Gym hours' : i.kind === 'gym' ? 'Gyms nearby' : 'Food nearby' }),
+  refine: (r) => r?.sources ? `Nearby · ${r.sources.length} ${r.sources.length === 1 ? 'source' : 'sources'}` : null,
+  execute: async (input, userId) => {
+    const { homeBaseOf, nearbyQuestion } = await import('../../services/homeBase.js');
+    const kind = input.kind === 'gym_hours' || input.kind === 'gym' ? input.kind : 'food';
+    const [u, { today }] = await Promise.all([prisma.user.findUnique({ where: { id: userId }, select: { coachProfile: true } }), ctxOf(userId)]);
+    const home = homeBaseOf(u?.coachProfile);
+    const weekday = new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    const q = nearbyQuestion(kind, home, { looking: str(input.looking), near: str(input.near), today: `${weekday} ${today}` });
+    if (!q) return { note: kind === 'gym_hours' ? 'Their gym and city aren\'t both saved. Ask which gym and which city, then call again with near. They can save both under You → Account → Location and gym.' : 'No city saved. Ask what city or area they are in, then call again with near. They can save it under You → Account → Location and gym.' };
+    if (!await takeWebSearch()) return SEARCH_LIMIT_NOTE;
+    const { searchWeb } = await import('../../services/webSearch.js');
+    const r = await searchWeb(q, { mode: 'local' });
+    console.log(`[find-nearby] user=${userId.slice(0, 8)} kind=${kind} result=${r.kind} sources=${r.sources.length} ms=${r.ms}`);
+    const typed = kind === 'gym_hours' && home?.gymHours && !str(input.near) ? { hoursTheyGave: home.gymHours } : {};
+    if (r.kind !== 'answered') return { ...typed, note: 'Nothing reliable found online. Say so, and don\'t guess hours, places or menu items.' };
+    return { ...typed, answer: r.answer, sources: r.sources.map((s, i) => ({ n: i + 1, ...s })) };
+  },
+  card: (_i, r) => sourceCard('Nearby', r),
 }));
 registerToolkit(HEALTH_TOOLS);
 export type { CardRow };

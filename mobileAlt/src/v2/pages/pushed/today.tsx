@@ -27,6 +27,7 @@ import { exName, sessionTitle, estimateMinutes, phaseShort } from '../../format'
 import { todayStr } from '../../../lib/localDate';
 import { haptics } from '../../haptics';
 import { useTodaySwaps, swappedName } from '../../todaySwaps';
+import { usePlannedLoads } from '../../plannedLoads';
 
 const C = v2.color;
 const shortName = (s: any) => sessionTitle(s?.name ?? s?.day ?? 'Session').split(/[·—–/]/)[0].trim();
@@ -45,6 +46,7 @@ export function TodayPage() {
   const swaps = useTodaySwaps();
   const session = t?.todaySession ?? t?.session ?? null;
   const ex: any[] = session?.exercises ?? [];
+  const loads = usePlannedLoads(ex.map((x: any) => swappedName(swaps, exName(x))));
   const date = todayStr();
   // D2: a thread that touches an exercise in this session puts a note before you start.
   const screens = useScreens(ex.map((x: any) => exName(x)));
@@ -81,7 +83,7 @@ export function TodayPage() {
         </View>
       ) : null}
       {screens.data?.safety ? <Row name={screens.data.safety.headline} sub={screens.data.safety.help} last /> : null}
-      {ex.map((e, i) => <ExerciseRow key={`${exName(e)}${i}`} e={e} index={i} session={ex.map((x: any) => exName(x))} swaps={swaps} day={shortName(session)} last={i === ex.length - 1} />)}
+      {ex.map((e, i) => <ExerciseRow key={`${exName(e)}${i}`} e={e} index={i} session={ex.map((x: any) => exName(x))} swaps={swaps} weight={loads.weightOf(swappedName(swaps, exName(e)), e.targetWeightKg)} day={shortName(session)} last={i === ex.length - 1} />)}
       <Eyebrow style={{ marginTop: ex.length ? 30 : 0 }}>Recovery</Eyebrow>
       <View style={{ marginTop: 6 }}>
         {recovery.map((r, i) => <Row key={i} name={r} last={i === recovery.length - 1} />)}
@@ -98,14 +100,14 @@ export function TodayPage() {
 }
 
 /** One exercise with its video thumbnail; tap for the exercise page (T-10). */
-function ExerciseRow({ e, day, last, index, session, swaps }: { e: any; day: string; last: boolean; index: number; session: string[]; swaps: Record<string, string> }) {
+function ExerciseRow({ e, day, last, index, session, swaps, weight }: { weight: string | null; e: any; day: string; last: boolean; index: number; session: string[]; swaps: Record<string, string> }) {
   const router = useRouter();
   const planned = exName(e);
   const name = swappedName(swaps, planned);
   const video = useExerciseVideo(name);
   const thumb = video.data?.videoId ? `https://i.ytimg.com/vi/${video.data.videoId}/default.jpg` : null;
   return (
-    <Row name={name} value={scheme(e)} last={last}
+    <Row name={name} sub={weight} value={scheme(e)} last={last}
       leading={(
         <View style={styles.thumb}>
           {thumb ? <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}

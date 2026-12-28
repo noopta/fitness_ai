@@ -30,6 +30,7 @@ export function NutritionPlanPage() {
   const shell = useShellOptional();
   const q = useNutritionPlan();
   const p = q.data;
+  const about = new Map((p?.plan.focusNutrients ?? []).map((f) => [f.key, f]));
   const toChat = (send: (s: NonNullable<typeof shell>) => void) => { if (!shell) return; send(shell); router.replace('/(v2)' as any); };
 
   if (q.isSuccess && !p) {
@@ -58,7 +59,7 @@ export function NutritionPlanPage() {
           <View style={styles.group}>
             {p.focus.map((f, i) => (
               <Row key={f.key} name={f.nutrient} value={`${num(f.amount)} / ${num(f.target)} ${f.unit}`} valueStyle={{ color: v2.color.ink }}
-                below={<CoverageBar pct={pct(f.amount, f.target)} width="100%" />} last={i === p.focus.length - 1}
+                below={<FocusDetail pct={pct(f.amount, f.target)} why={about.get(f.key)?.why} foods={about.get(f.key)?.foods} />} last={i === p.focus.length - 1}
                 onPress={() => router.push({ pathname: '/(v2)/p/[key]', params: { key: `mic:${f.key}` } } as any)} />
             ))}
           </View>
@@ -91,7 +92,10 @@ export function NutritionPlanPage() {
           ) : null}
 
           <View style={styles.foot}>
-            <TextAction muted size={15} onPress={() => toChat((s) => s.ask('Rebuild my nutrition plan.'))}>Rebuild plan</TextAction>
+            {p.plan.origin === 'onboarding' ? (<>
+              <Text style={[T.bodyMuted, { marginBottom: 8 }]}>I set this from your goal. Answer the gut check-in and I'll fit it to how you eat.</Text>
+              <TextAction size={15} onPress={() => toChat((s) => s.ask('Start my gut and nutrition questions.'))}>Start the check-in</TextAction>
+            </>) : <TextAction muted size={15} onPress={() => toChat((s) => s.ask('Rebuild my nutrition plan.'))}>Rebuild plan</TextAction>}
             <Pressable onPress={() => { haptics.select(); toChat((s) => s.prefill('')); }} accessibilityRole="button" accessibilityLabel="Ask Anakin about your plan" style={{ marginTop: 18 }}>
               <Text style={T.bodyMuted}>Ask Anakin — e.g. raise my fiber target</Text>
             </Pressable>
@@ -99,6 +103,17 @@ export function NutritionPlanPage() {
         </View>
       ) : null}
     </PushedPage>
+  );
+}
+
+/** Under a focus nutrient: this week's coverage, why it's in the plan, and what to eat for it. */
+function FocusDetail({ pct: covered, why, foods }: { pct: number; why?: string; foods?: string[] }) {
+  return (
+    <View>
+      <CoverageBar pct={covered} width="100%" />
+      {why ? <Text style={[T.caption, { marginTop: 8 }]}>{why}</Text> : null}
+      {foods?.length ? <Text style={[T.caption, { marginTop: 4, color: v2.color.ink }]}>{foods.join(', ')}</Text> : null}
+    </View>
   );
 }
 

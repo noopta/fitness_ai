@@ -16,14 +16,14 @@
 // saved as its own entry, linked to the planned day so progression can read it.
 
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Alert, AppState, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Alert, AppState, ScrollView, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../src/v2/primitives/Pressable';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { initialWorkout, workoutReducer, defaultRules, elapsedSec, mmss, exerciseProgress, summarize, toWorkoutLogBody, hasProgress, resumableDraft, loadKind, swapExercise, skipExercise, type LoadKind, type Rating, type PlanExercise, type WorkoutState, type WorkoutDraft } from '@axiom/agent-ui-core';
+import { initialWorkout, workoutReducer, defaultRules, elapsedSec, mmss, exerciseProgress, summarize, toWorkoutLogBody, hasProgress, resumableDraft, loadKind, loadLabel, workingLoad, sessionOutline, swapExercise, skipExercise, type LoadKind, type Rating, type PlanExercise, type WorkoutState, type WorkoutDraft } from '@axiom/agent-ui-core';
 import { todayStr } from '../../src/lib/localDate';
 import { v2, T } from '../../src/v2/theme';
 import { Row, Eyebrow } from '../../src/v2/primitives/Row';
@@ -39,6 +39,7 @@ import { v2Api } from '../../src/v2/api';
 import { haptics } from '../../src/v2/haptics';
 import { Mark } from '../../src/v2/primitives/Mark';
 import { NumberSheet } from '../../src/v2/primitives/NumberSheet';
+import { Sheet } from '../../src/v2/primitives/Sheet';
 import { exName, sessionTitle, sessionDescriptor, estimateMinutes, phaseShort } from '../../src/v2/format';
 import { trackScreen } from '../../src/lib/analytics';
 import { useProScreen } from '../../src/v2/shell/proGate';
@@ -118,7 +119,7 @@ function SessionScreenInner() {
         const name = swappedName(swaps, exName(e));
         // /workouts/exercise/:name/last → { target: { targetWeightKg }, exposures: [{ top: { weightKg } }] }.
         // The progression target wins; otherwise repeat the last top set.
-        try { const last: any = await v2Api.lastExercise(name); const kg = last?.target?.targetWeightKg ?? last?.exposures?.[0]?.top?.weightKg ?? null; if (kg) load = Math.round(fromKg(kg) / rules.step) * rules.step; } catch { /* no history */ }
+        try { const last: any = await v2Api.lastExercise(name); load = workingLoad(last, fromKg, rules.step); } catch { /* no history */ }
         const reps = parseReps(e.reps);
         const kind = loadKind(name, e.bodyweight);
         return { name, sets: Math.max(1, Number(e.sets) || 3), reps, load: kind === 'bodyweight' ? null : load, rest: Number(e.restSeconds) || rules.restForReps(reps), cue: e.notes || e.cue || e.intensity || null, kind };
@@ -166,6 +167,8 @@ function SessionScreenInner() {
   const swapV2 = useAuth().getFeatures().swapV2;
   const proactiveOn = useAuth().getFeatures().proactive;
   const [swapping, setSwapping] = useState(false);
+  // The whole workout, any time during it (Dec 2026: Begin ran set after set with no way to look ahead or back).
+  const [viewing, setViewing] = useState(false);
   const [flagged, setFlagged] = useState<string | null>(null);
   const sessionDay: string | null = seed ? null : sessionTitle(session?.name ?? session?.day ?? '').split(/[·—–/]/)[0].trim() || null;
   const swapTo = async (to: string) => {
@@ -174,7 +177,7 @@ function SessionScreenInner() {
     if (!from) return;
     let load: number | null = null;
     // Their last top set of the new lift; none = the session asks for the weight before the set counts.
-    try { const last: any = await v2Api.lastExercise(to); const kg = last?.target?.targetWeightKg ?? last?.exposures?.[0]?.top?.weightKg ?? null; if (kg) load = Math.round(fromKg(kg) / rules.step) * rules.step; } catch { /* no history */ }
+    try { const last: any = await v2Api.lastExercise(to); load = workingLoad(last, fromKg, rules.step); } catch { /* no history */ }
     track('session_swap_applied', { had_weight: load != null });
     const r = swapExercise(P, state, idx, { name: to, load, kind: loadKind(to) });
     setPlan(r.plan);
@@ -294,6 +297,11 @@ function SessionScreenInner() {
       <StatusBar style="dark" />
       <View style={styles.top}>
         <Pressable onPress={back} hitSlop={10}><Text style={overview ? styles.backOv : [T.body, { color: v2.color.muted }]}>← Back</Text></Pressable>
+        {plan && (state.step === 'set' || state.step === 'rest') ? (
+          <Pressable onPress={() => { haptics.select(); setViewing(true); }} hitSlop={10} accessibilityRole="button" accessibilityHint="Shows every exercise; the session keeps running">
+            <Text style={styles.backOv}>Full workout</Text>
+          </Pressable>
+        ) : null}
         <Text style={[T.caption, T.num, { color: v2.color.muted, fontSize: 13 }]}>{overview ? (phase ? `${phase}${week ? ` · wk ${week}` : ''}` : 'Today') : mmss(elapsedSec(state, now))}</Text>
       </View>
       {state.step !== 'overview' && state.step !== 'done' ? (
@@ -316,6 +324,8 @@ function SessionScreenInner() {
         {plan && state.step === 'overview' ? (
           // Review #4: content sits low-middle — flex 1 above, flex 1.2 below, Begin at the bottom.
           <Animated.View key="ov" entering={FadeIn.duration(480)} exiting={FadeOut.duration(260)} style={{ flex: 1 }}>
+            {/* Scrolls when the session is longer than the screen, so Begin always stays in reach. */}
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
             <View style={{ flex: 1 }} />
             <Text style={styles.ovEyebrow}>{['Today', phase && week ? `${phase}, week ${week}` : phase].filter(Boolean).join(' · ').toUpperCase()}</Text>
             <Text style={styles.ovTitle}>{sessionTitle(rawName)}{minutes ? ` · ${minutes} min` : ''}</Text>
@@ -329,12 +339,13 @@ function SessionScreenInner() {
               {P.map((e, i) => (
                 <Animated.View key={`${e.name}-${i}`} entering={FadeIn.delay(200 + 80 * i).duration(420)} style={[styles.ovRow, i === P.length - 1 && styles.ovRowLast]}>
                   <Text style={styles.ovName} numberOfLines={1}>{e.name}</Text>
-                  <Text style={styles.ovValue}>{`${e.sets} × ${e.reps}${e.load != null ? ` · ${e.load}` : ''}`}</Text>
+                  <Text style={styles.ovValue}>{`${e.sets} × ${e.reps}${loadLabel(e.load, e.kind, unit) ? ` · ${loadLabel(e.load, e.kind, unit)}` : ''}`}</Text>
                 </Animated.View>
               ))}
             </View>
             <View style={{ flex: 1.2 }} />
-            <Pressable onPress={() => { haptics.light(); dispatch({ type: 'begin', now: Date.now() }); }} hitSlop={12} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
+            </ScrollView>
+            <Pressable onPress={() => { haptics.light(); dispatch({ type: 'begin', now: Date.now() }); }} hitSlop={12} accessibilityRole="button" style={{ alignSelf: 'flex-start', marginTop: 20 }}>
               <Text style={styles.ovBegin}>Begin →</Text>
             </Pressable>
           </Animated.View>
@@ -427,6 +438,7 @@ function SessionScreenInner() {
       <NumberSheet visible={editing === 'reps'} title="Reps" sub="How many you did — or will do — this set."
         current={String(parseInt(String(repsNow), 10) || '')} min={1} max={100}
         onSubmit={(n) => { dispatch({ type: 'set_reps', reps: n }); setEditing(null); }} onClose={() => setEditing(null)} />
+      <WorkoutSheet visible={viewing && state.step !== 'done'} onClose={() => setViewing(false)} state={state} plan={P} title={sessionTitle(rawName ?? title)} unit={unit} />
       {swapV2 && cur ? (
         <SwapSheet visible={swapping} onClose={() => setSwapping(false)} name={cur.name}
           slot={{ sets: cur.sets, reps: cur.reps, notes: cur.cue, index: state.ex, session: P.map((p) => p.name) }}
@@ -434,6 +446,31 @@ function SessionScreenInner() {
           onAsk={(m) => { dispatch({ type: 'pause', now: Date.now() }); shell?.prefill(m); router.back(); }} />
       ) : null}
     </View>
+  );
+}
+
+/** Every exercise in the session: sets done, sets left, reps and weight. Reading only — the session carries on behind it. */
+function WorkoutSheet({ visible, onClose, state, plan, title, unit }: { visible: boolean; onClose: () => void; state: WorkoutState; plan: PlanExercise[]; title: string; unit: string }) {
+  const { height } = useWindowDimensions();
+  const rows = sessionOutline(state, plan);
+  const skipped = state.skipped ?? [];
+  return (
+    <Sheet visible={visible} onClose={onClose} title={title} sub={`${state.log.length} of ${plan.reduce((a, p) => a + p.sets, 0)} sets done`}>
+      <ScrollView style={{ maxHeight: height * 0.6 }} showsVerticalScrollIndicator>
+        {rows.map((r, i) => {
+          const w = loadLabel(r.load, r.kind, unit);
+          const did = r.logged.map((l) => `${l.load ? `${r.kind === 'bodyweight' ? '+' : ''}${l.load} × ` : ''}${l.reps}${l.missed ? ' (missed one)' : ''}`).join(', ');
+          return (
+            <Row key={`${r.name}${i}`} name={r.name} emphasis={r.status === 'current'} last={i === rows.length - 1}
+              sub={r.status === 'done' ? 'Done' : [r.status === 'current' ? 'Now' : null, w ?? 'Weight not set yet', r.done ? `${r.done} of ${r.sets} done` : null].filter(Boolean).join(' · ')}
+              value={`${r.sets} × ${r.reps}`}
+              below={did ? <Text style={[T.caption, T.num, { marginTop: 3 }]}>{did}</Text> : null} />
+          );
+        })}
+        {skipped.length ? <Text style={[T.caption, { marginTop: 14 }]}>Skipped today: {skipped.map((x) => x.name).join(', ')}</Text> : null}
+      </ScrollView>
+      <TextAction primary arrow={false} onPress={onClose} style={{ marginTop: 18 }}>Back to the set</TextAction>
+    </Sheet>
   );
 }
 

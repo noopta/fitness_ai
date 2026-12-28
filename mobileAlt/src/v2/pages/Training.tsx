@@ -1,6 +1,6 @@
 // Training (index 1) — Focus bands (RN spec, 3 Oct 2026; design 1b).
 //
-// One screen that never scrolls. Four bands share the height between the
+// The page itself never scrolls (an open day does, inside its band). Four bands share the height between the
 // header and the tab bar: GOAL, PROGRAM, THIS WEEK, ARCHIVE. Exactly one is
 // open; THIS WEEK opens on every tab entry with today's row expanded. Each
 // band has one shared value o (0 closed → 1 open); a switch animates the two
@@ -42,8 +42,7 @@ const DAY_MS = 450;
 const TRAINING_INDEX = 1;
 const ROW_H = 44;
 const ROW_H_TIGHT = 36;
-const DETAIL_3 = 110;
-const DETAIL_2 = 90;
+const DETAIL_MIN = 90;
 // This week row grid (bug fixes 5 Oct, 1a): wide enough for "Wed" at any weight.
 const DOT_W = 9;
 const DOW_W = 44;
@@ -142,10 +141,10 @@ export function TrainingPage() {
   const onPhase = useCallback((i: number) => { haptics.select(); setPhaseSel(i); }, []);
   const onPhaseLong = useCallback((name: string) => { haptics.light(); shell.prefill(`Can you change the ${name} phase? `); }, [shell]);
   const onDay = useCallback((i: number) => { haptics.select(); setDaySel((cur) => (cur === i ? -1 : i)); }, []);
+  const onDayView = useCallback((d: Day) => { haptics.select(); router.push({ pathname: '/(v2)/p/[key]', params: { key: `day:${d.date}` } } as any); }, [router]);
   const onDayAction = useCallback((d: Day) => {
     haptics.light();
     if (d.status === 'today') router.push('/(v2)/session' as any);
-    else if (d.status === 'done') router.push({ pathname: '/(v2)/p/[key]', params: { key: `day:${d.date}` } } as any);
     else if (d.status === 'planned') shell.ask(moveSessionAsk({ name: d.name, dow: d.dow, date: d.date }));
   }, [router, shell]);
   // T-08: the whole program, every week, outside chat.
@@ -199,7 +198,7 @@ export function TrainingPage() {
             {data?.program ? (
               b === 'goal' ? <GoalContent goal={data.goal} week={data.program.week} totalWeeks={data.program.totalWeeks} onLift={onLift} />
               : b === 'program' ? <ProgramContent program={data.program} sel={phaseSel} onSel={onPhase} onLong={onPhaseLong} onOpen={onOpenProgram} onFreestyle={onFreestyle} onImport={onImport} />
-              : b === 'week' ? <WeekContent days={data.week.days} sel={daySel} onDay={onDay} onAction={onDayAction} height={contentH} reduced={!!reduced} />
+              : b === 'week' ? <WeekContent days={data.week.days} sel={daySel} onDay={onDay} onAction={onDayAction} onView={onDayView} height={contentH} reduced={!!reduced} />
               : <ArchiveContent archive={data.archive} onItem={onArchive} onAll={onArchiveAll} />
             ) : null}
           </BandView>
@@ -395,26 +394,37 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 // ─── THIS WEEK ───────────────────────────────────────────────────────────────
 
-const WeekContent = memo(function WeekContent({ days, sel, onDay, onAction, height, reduced }: {
-  days: Day[]; sel: number; onDay: (i: number) => void; onAction: (d: Day) => void; height: number; reduced: boolean;
+const WeekContent = memo(function WeekContent({ days, sel, onDay, onAction, onView, height, reduced }: {
+  days: Day[]; sel: number; onDay: (i: number) => void; onAction: (d: Day) => void; onView: (d: Day) => void; height: number; reduced: boolean;
 }) {
-  // Fit rule — never scroll: three exercise lines if they fit, then two, then tighter rows.
-  const lines = 7 * ROW_H + DETAIL_3 <= height ? 3 : 2;
-  const rowH = lines === 3 || 7 * ROW_H + DETAIL_2 <= height ? ROW_H : ROW_H_TIGHT;
-  // Scrolls when the rows don't fit (a suggestion above the bands, a small screen, an open day) — never clips Sunday.
+  // An open day lists every exercise (Dec 2026: it stopped at two or three, so nobody could see the full workout).
+  // Rows tighten when the closed week plus a short detail wouldn't fit; past that the list scrolls.
+  const rowH = 7 * ROW_H + DETAIL_MIN <= height ? ROW_H : ROW_H_TIGHT;
+  const list = useRef<ScrollView>(null);
+  const detailH = useRef<Record<number, number>>({});
+  // Once a day has opened, bring its last line and its action into view without losing its header.
+  useEffect(() => {
+    if (sel < 0 || !height) return;
+    const t = setTimeout(() => {
+      const bottom = (sel + 1) * (rowH + 1) + (detailH.current[sel] ?? 0) - height;
+      list.current?.scrollTo({ y: Math.max(0, Math.min(sel * (rowH + 1), bottom)), animated: !reduced });
+    }, reduced ? 60 : DAY_MS + 40);
+    return () => clearTimeout(t);
+  }, [sel, rowH, height, reduced]);
+  const onDetail = useCallback((i: number, h: number) => { detailH.current[i] = h; }, []);
   return (
-    <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} nestedScrollEnabled bounces={false}>
+    <ScrollView ref={list} style={{ flex: 1 }} nestedScrollEnabled bounces={false}>
       {days.map((d, i) => (
-        <DayRow key={d.date} day={d} expanded={sel === i} rowH={rowH} lines={lines} reduced={reduced} index={i} onDay={onDay} onAction={onAction} />
+        <DayRow key={d.date} day={d} expanded={sel === i} rowH={rowH} reduced={reduced} index={i} onDay={onDay} onAction={onAction} onView={onView} onDetail={onDetail} />
       ))}
     </ScrollView>
   );
 });
 
-const ACTION: Record<Day['status'], string | null> = { done: 'See the log', today: 'Begin', planned: 'Move it', rest: null };
+const ACTION: Record<Day['status'], string | null> = { done: null, today: 'Begin', planned: 'Move it', rest: null };
 
-const DayRow = memo(function DayRow({ day, expanded, rowH, lines, reduced, index, onDay, onAction }: {
-  day: Day; expanded: boolean; rowH: number; lines: number; reduced: boolean; index: number; onDay: (i: number) => void; onAction: (d: Day) => void;
+const DayRow = memo(function DayRow({ day, expanded, rowH, reduced, index, onDay, onAction, onView, onDetail }: {
+  day: Day; expanded: boolean; rowH: number; reduced: boolean; index: number; onDay: (i: number) => void; onAction: (d: Day) => void; onView: (d: Day) => void; onDetail: (i: number, h: number) => void;
 }) {
   const e = useSharedValue(expanded ? 1 : 0);
   const mh = useSharedValue(0);
@@ -426,7 +436,7 @@ const DayRow = memo(function DayRow({ day, expanded, rowH, lines, reduced, index
   const isToday = day.status === 'today';
   const nameColor = day.status === 'done' ? C.muted : day.status === 'rest' ? C.placeholder : C.ink;
   const action = ACTION[day.status];
-  const hasDetail = day.exercises.length > 0 || !!action;
+  const hasDetail = day.status !== 'rest';
   return (
     <View style={styles.dayWrap}>
       <Pressable onPress={() => onDay(index)} disabled={!hasDetail} style={[styles.dayRow, { height: rowH }]}
@@ -440,18 +450,26 @@ const DayRow = memo(function DayRow({ day, expanded, rowH, lines, reduced, index
       </Pressable>
       {hasDetail ? (
         <Animated.View style={[styles.detailClip, detail]} pointerEvents={expanded ? 'auto' : 'none'}>
-          <View style={styles.detail} onLayout={(ev) => { mh.value = ev.nativeEvent.layout.height; }}>
-            {day.exercises.slice(0, lines).map((x, k) => (
+          <View style={styles.detail} onLayout={(ev) => { mh.value = ev.nativeEvent.layout.height; onDetail(index, ev.nativeEvent.layout.height); }}>
+            {day.exercises.map((x, k) => (
               <View key={k} style={styles.exLine}>
                 <Text style={[T.caption, { color: C.ink, flexShrink: 1 }]} numberOfLines={1}>{x.name}</Text>
                 <Text style={[T.caption, T.num]} numberOfLines={1}>{x.spec}</Text>
               </View>
             ))}
-            {action ? (
-              <Pressable onPress={() => onAction(day)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
-                <Text style={styles.action}>{action} →</Text>
-              </Pressable>
-            ) : null}
+            <View style={styles.dayActions}>
+              {action ? (
+                <Pressable onPress={() => onAction(day)} hitSlop={8} accessibilityRole="button">
+                  <Text style={styles.action}>{action} →</Text>
+                </Pressable>
+              ) : null}
+              {/* Sets, reps, weights and each lift's own page — to look at, without starting the session. */}
+              {day.status !== 'rest' ? (
+                <Pressable onPress={() => onView(day)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`See ${day.dow}'s full workout`}>
+                  <Text style={[styles.action, { color: C.muted }]}>{day.status === 'done' ? 'Full workout and log' : 'Full workout'} →</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         </Animated.View>
       ) : null}
@@ -582,6 +600,7 @@ const styles = StyleSheet.create({
   // Indented 77 so the exercises line up with the session name.
   detail: { position: 'absolute', left: NAME_X, right: 0, top: 0, gap: 6, paddingBottom: 12 },
   exLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  dayActions: { flexDirection: 'row', alignItems: 'center', gap: 24 },
   action: { fontFamily: v2.font.semibold, fontSize: 13, lineHeight: 19.5, color: C.crimson, marginTop: 2 },
 
   archRow: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderTopColor: C.surface },

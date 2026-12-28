@@ -21,6 +21,7 @@ import { v2Api, type TrainingOverview } from '../../api';
 import { coachApi } from '../../../lib/api';
 import { AnakinRead } from '../../shell/Page';
 import { exName, niceLabel, estimateMinutes } from '../../format';
+import { usePlannedLoads } from '../../plannedLoads';
 import { todayStr } from '../../../lib/localDate';
 import { haptics } from '../../haptics';
 import { phasesOf as corePhasesOf, addDays, programWeek } from '@axiom/agent-ui-core';
@@ -154,11 +155,12 @@ export function ProgramDayPage({ arg, params }: { arg: string; params: Record<st
   const d = ph?.days?.[di];
   const ex: any[] = d?.exercises ?? [];
   const label = d ? dayLabel(d, di) : 'Day';
+  const loads = usePlannedLoads(ex.map(exName));
   return (
     <PushedPage back={params.week ? `Week ${params.week}` : 'Program'} meta={ph ? ph.name : null} title={label} lead={d?.focus ? String(d.focus) : null} loading={q.isLoading}>
       {ex.map((e, k) => (
-        <Row key={k} name={exName(e)} sub={e.intensity || undefined} value={`${e.sets ?? '—'} × ${e.reps ?? '—'}`} arrow last={k === ex.length - 1}
-          onPress={() => router.push({ pathname: '/(v2)/p/[key]', params: { key: `exercise:${exName(e)}`, back: label.split(/[—–·/]/)[0].trim(), day: label, sets: String(e.sets ?? ''), reps: String(e.reps ?? ''), notes: String(e.notes ?? '') } } as any)} />
+        <Row key={k} name={exName(e)} sub={[loads.weightOf(exName(e), e.targetWeightKg), e.intensity].filter(Boolean).join(' · ') || undefined} value={`${e.sets ?? '—'} × ${e.reps ?? '—'}`} arrow last={k === ex.length - 1}
+          onPress={() => router.push({ pathname: '/(v2)/p/[key]', params: { key: `exercise:${exName(e)}`, back: label.split(/[—–·/]/)[0].trim(), day: label, sets: String(e.sets ?? ''), reps: String(e.reps ?? ''), notes: String(e.notes ?? ''), when: 'Planned' } } as any)} />
       ))}
     </PushedPage>
   );

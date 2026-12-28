@@ -80,7 +80,7 @@ describe('meal macro sanity', () => {
 
 describe('untrusted text', () => {
   it('knows which tools carry third-party text', () => {
-    for (const n of ['read_messages', 'read_feed', 'read_groups', 'read_articles', 'query_research', 'read_user_profile', 'find_people', 'read_partner_sessions', 'search_web']) expect(isUntrustedTool(n)).toBe(true);
+    for (const n of ['read_messages', 'read_feed', 'read_groups', 'read_articles', 'query_research', 'read_user_profile', 'find_people', 'read_partner_sessions', 'search_web', 'find_nearby']) expect(isUntrustedTool(n)).toBe(true);
     expect(isUntrustedTool('read_nutrition_today')).toBe(false);
     expect(isUntrustedTool('custom', true)).toBe(true);
   });

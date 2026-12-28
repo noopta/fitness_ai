@@ -9,7 +9,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { apiFetch, getToken, API_BASE, LONG_TIMEOUT_MS } from '../lib/api';
 import { isOutOfCredits, emitOutOfCredits } from '../lib/creditEvents';
-import { createSseParser, parseJsonFrame, type StreamEvent, type Receipt as CoreReceipt, type Card } from '@axiom/agent-ui-core';
+import { createSseParser, parseJsonFrame, type StreamEvent, type Receipt as CoreReceipt, type Card, type HomeBase } from '@axiom/agent-ui-core';
 
 /** What a tap can carry besides its action id: a typed confirm, a segmented choice, a batch card's ticks and dates. */
 export interface CardActionExtra { typed?: string; choice?: number; selection?: { skip?: number[]; dates?: Record<string, string> } }
@@ -55,7 +55,9 @@ export interface TrainingOverview {
   } | null;
   week: {
     done: number; planned: number;
-    days: { dow: string; date: string; name: string; minutes: number | null; status: 'done' | 'today' | 'planned' | 'rest'; exercises: { name: string; spec: string }[] }[];
+    days: { dow: string; date: string; name: string; minutes: number | null; status: 'done' | 'today' | 'planned' | 'rest'; focus?: string | null;
+      /** Everything after `spec` is absent on a copy cached before Dec 2026. */
+      exercises: { name: string; spec: string; exercise?: string; sets?: number | string | null; reps?: string | null; notes?: string | null; targetWeightKg?: number | null }[] }[];
   };
   archive: {
     count: number;
@@ -82,7 +84,8 @@ export interface NutritionPlanSummary {
   };
   supplements: { name: string; dose: string; when: string | null }[];
   sources: { id: number; type: string; title: string; detail?: string | null; url?: string | null; disclaimer?: string | null }[];
-  plan: { summary?: string; focusNutrients?: { key: string; why?: string }[] };
+  /** origin 'onboarding': set from their goal at sign-up, before the gut check-in. */
+  plan: { origin?: 'onboarding'; summary?: string; focusNutrients?: { key: string; why?: string; foods?: string[] }[] };
   generatedAt: string;
 }
 
@@ -113,6 +116,11 @@ export const v2Api = {
     try { return await apiFetch('/nutrition/plan', { silent404: true } as any) as NutritionPlanSummary; }
     catch (e: any) { if (e?.status === 404 || /no nutrition plan/i.test(String(e?.message))) return null; throw e; }
   },
+
+  homeBase: (): Promise<HomeBase | null> => apiFetch('/me/home-base').then((r: any) => r?.homeBase ?? null),
+  /** Replaces what's saved; null removes it. */
+  setHomeBase: (h: HomeBase | null): Promise<HomeBase | null> =>
+    apiFetch('/me/home-base', h ? { method: 'PUT', body: JSON.stringify(h) } : { method: 'DELETE' }).then((r: any) => r?.homeBase ?? null),
 
   trainingOverview: (): Promise<TrainingOverview> => apiFetch('/training/overview'),
   /** GET /training/freestyle — the no-program home (T-04): sessions as trained, lift trends. */

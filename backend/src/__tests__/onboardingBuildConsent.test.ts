@@ -7,7 +7,7 @@ import express from 'express';
 import request from 'supertest';
 
 const user = { findUnique: vi.fn(), update: vi.fn(async () => ({})) };
-vi.mock('@prisma/client', () => ({ PrismaClient: vi.fn(function (this: any) { this.user = user; }) }));
+vi.mock('@prisma/client', () => ({ PrismaClient: vi.fn(function (this: any) { this.user = user; this.workoutLog = { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) }; }) }));
 vi.mock('../middleware/requireAuth.js', () => ({ requireAuth: (req: any, _res: any, next: any) => { req.user = { id: 'u1', tier: 'pro' }; next(); } }));
 vi.mock('../middleware/rateLimiter.js', () => ({ aiLimiter: (_req: any, _res: any, next: any) => next() }));
 vi.mock('../services/cacheService.js', () => ({ cacheClearByPrefix: vi.fn(), cacheDelete: vi.fn() }));
@@ -35,5 +35,18 @@ describe('POST /coach/onboarding/build records the Terms clickwrap', () => {
     user.findUnique.mockResolvedValue({ acceptedTermsAt: new Date('2026-10-01') });
     await request(app).post('/api/coach/onboarding/build').send({ goal: 'lose belly fat', answers: {} });
     expect(user.update.mock.calls.some((c: any) => c[0].data.acceptedTermsAt)).toBe(false);
+  });
+  it('keeps a city and gym already on file when the intake replaces the profile', async () => {
+    const homeBase = { city: 'Toronto', gymName: 'GoodLife', gymArea: null, gymHours: null };
+    user.findUnique.mockResolvedValue({ acceptedTermsAt: new Date('2026-10-01'), coachProfile: JSON.stringify({ homeBase, old: 1 }) });
+    await request(app).post('/api/coach/onboarding/build').send({ goal: 'lose belly fat', answers: { days: '3' } });
+    const saved = user.update.mock.calls.map((c: any) => c[0].data.coachProfile).filter(Boolean).map((x: string) => JSON.parse(x));
+    expect(saved[0].homeBase).toEqual(homeBase);
+    expect(saved[0].old).toBeUndefined();
+  });
+  it('the "what I can use" step starts from what they already switched off', async () => {
+    user.findUnique.mockResolvedValue({ coachProfile: JSON.stringify({ consent: { nutrition: false } }) });
+    const r = await request(app).post('/api/coach/onboarding/gaps').send({ goal: 'get stronger' });
+    expect(Object.fromEntries(r.body.consent.map((c: any) => [c.key, c.on]))).toEqual({ logs: true, health: true, research: true, nutrition: false });
   });
 });

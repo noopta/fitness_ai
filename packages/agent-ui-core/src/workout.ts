@@ -251,6 +251,50 @@ export function exerciseProgress(s: WorkoutState, plan: PlanExercise[]): number[
   return plan.map((p, i) => Math.min(1, s.log.filter((l) => l.ex === i).length / Math.max(1, p.sets)));
 }
 
+// ── The whole session at a glance ────────────────────────────────────────────
+// Begin runs one set at a time (Dec 2026: users couldn't look at the rest of the
+// workout). These feed the day page before a session and "Full workout" during one.
+
+/** Where to start a lift, in the display unit: the program's target, else the last top set. Null = no history. */
+export function workingLoad(last: { target?: { targetWeightKg?: number | null } | null; exposures?: { top?: { weightKg?: number | null } | null }[] | null } | null | undefined, fromKg: (kg: number) => number, step: number): number | null {
+  const kg = last?.target?.targetWeightKg ?? last?.exposures?.[0]?.top?.weightKg ?? null;
+  return kg && kg > 0 ? Math.round(fromKg(kg) / step) * step || null : null;
+}
+
+/** "185 lbs", "Bodyweight", "Bodyweight + 10 lbs"; null when a lift that takes a weight has none yet. */
+export function loadLabel(load: number | null | undefined, kind: LoadKind | undefined, unit: string): string | null {
+  if (kind === 'bodyweight') return load ? `Bodyweight + ${load} ${unit}` : 'Bodyweight';
+  return load ? `${load} ${unit}` : null;
+}
+
+export interface OutlineRow {
+  name: string;
+  status: 'done' | 'current' | 'next';
+  done: number;
+  sets: number;
+  reps: number | string;
+  load: number | null;
+  kind: LoadKind;
+  logged: { load: number | null; reps: number | string; missed: boolean }[];
+}
+
+/** Every lift in the session, with what's done and what's left. */
+export function sessionOutline(s: WorkoutState, plan: PlanExercise[]): OutlineRow[] {
+  const running = s.step === 'set' || s.step === 'rest';
+  return plan.map((p, i) => {
+    const logged = s.log.filter((l) => l.ex === i);
+    return {
+      name: p.name,
+      status: logged.length >= p.sets ? 'done' : running && i === s.ex ? 'current' : 'next',
+      done: logged.length, sets: p.sets,
+      reps: s.reps?.[i] ?? p.reps,
+      load: s.loads[i] ?? null,
+      kind: p.kind ?? (p.load ? 'weighted' : 'bodyweight'),
+      logged: logged.map((l) => ({ load: l.load, reps: l.reps, missed: l.rating === 'miss' })),
+    };
+  });
+}
+
 export interface SessionSummary {
   minutes: number;
   sets: number;

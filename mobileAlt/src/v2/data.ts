@@ -36,6 +36,7 @@ export const qk = {
   diagnostics: ['v2', 'diagnostics'] as const,
   memory: ['v2', 'memory'] as const,
   bodyWeight: ['v2', 'bodyWeight'] as const,
+  homeBase: ['v2', 'homeBase'] as const,
   streak: ['v2', 'streak'] as const,
   trainingOverview: ['v2', 'training', 'overview'] as const,
   checkins: ['v2', 'checkins'] as const,
@@ -95,6 +96,8 @@ const narrationPoll = (q: any) => (q.state.data?.narrationPending ? 3_000 : fals
 export const useNpDay = () => { const date = todayStr(); return useQuery({ queryKey: [...qk.npDay, date], queryFn: () => nutritionProfileApi.getDay(date), staleTime: STALE, refetchInterval: narrationPoll }); };
 export const useNpWeek = () => { const date = todayStr(); return useQuery({ queryKey: ['v2', 'np', 'week', date], queryFn: () => nutritionProfileApi.getDay(date, '7d'), staleTime: 5 * 60_000, refetchInterval: narrationPoll }); };
 export const useNpEffect = (id: string) => useQuery({ queryKey: qk.npEffect(id), queryFn: () => nutritionProfileApi.getEffect(id, todayStr(), '7d' as any), staleTime: STALE, enabled: !!id });
+/** The city and gym they typed, or null. */
+export const useHomeBase = () => useQuery({ queryKey: qk.homeBase, queryFn: () => v2Api.homeBase(), staleTime: STALE });
 export const useNutritionPlan = () => useQuery({ queryKey: qk.nutritionPlan, queryFn: () => v2Api.nutritionPlan(), staleTime: STALE });
 export const useNpNutrient = (key: string) => useQuery({ queryKey: qk.npNutrient(key), queryFn: () => nutritionProfileApi.getNutrient(key, todayStr(), '7d' as any), staleTime: STALE, enabled: !!key });
 // Feed tab (bug fixes 5 Oct, 3a): friends' posts, 20 a page, paged by the server's cursor.

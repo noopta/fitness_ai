@@ -1,7 +1,7 @@
 // Account (design handoff "remaining agentic capabilities", Area 4).
 //
 // A-01 Account — You → Account. Everything that was chat-only gets a row:
-//   photo, name, username, email; food region and "add workout calories
+//   photo, name, username, email; food region, location and gym, and "add workout calories
 //   back"; terms and privacy, the version; and Delete
 //   account, always the last row (App Store guideline 5.1.1(v): deletion is
 //   three taps from You).
@@ -30,6 +30,8 @@ import { Pressable } from '../../primitives/Pressable';
 import { TextAction } from '../../primitives/TextAction';
 import { Sheet, PromptSheet } from '../../primitives/Sheet';
 import { useAuth } from '../../../context/AuthContext';
+import { useHomeBase } from '../../data';
+import { homeBaseLabel } from '@axiom/agent-ui-core';
 import { authApi, apiFetch } from '../../../lib/api';
 import { haptics } from '../../haptics';
 import { contactSupport, SUPPORT_EMAIL } from '../../../lib/openExternal';
@@ -60,6 +62,7 @@ export function AccountPage() {
   const [burn, setBurn] = useState<boolean>(!!u.subtractWorkoutBurnFromCalories);
   // On this phone only (stored locally), default on.
   const [sounds, setSounds] = useChatSounds();
+  const homeBase = useHomeBase();
   const region = FOOD_REGIONS.find((r) => r.value === (u.foodRegion ?? 'global')) ?? FOOD_REGIONS[0];
 
   const [cropping, setCropping] = useState<Picked | null>(null);
@@ -130,6 +133,7 @@ export function AccountPage() {
 
       <View style={{ marginTop: 26 }}><Eyebrow>Preferences</Eyebrow></View>
       <Row name="Food region" value={region.label} onPress={() => setRegionOpen(true)} />
+      <Row name="Location and gym" sub={homeBaseLabel(homeBase.data) ?? 'For gym hours and food near you'} onPress={() => router.push({ pathname: '/(v2)/p/[key]', params: { key: 'gym' } } as any)} />
       <View style={styles.switchRow}>
         <View style={{ flex: 1 }}>
           <Text style={T.rowStrong}>Add workout calories back</Text>

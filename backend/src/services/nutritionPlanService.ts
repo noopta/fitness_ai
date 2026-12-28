@@ -11,6 +11,7 @@ import { buildRAGContext } from './ragService.js';
 import { buildPodcastContext, PODCAST_DISCLAIMER, type PodcastReference } from './podcast/podcastRagService.js';
 import { floorNutritionPlan } from './llmService.js';
 import { parseJsonObjectColumn } from './jsonColumn.js';
+import { PLAN_DISCLAIMER } from './goalNutrition.js';
 import {
   computeMicroTargets,
   type MicroTargetInput,
@@ -84,8 +85,7 @@ export interface GeneratedNutritionPlan {
   seeProfessional: boolean;
 }
 
-const DISCLAIMER =
-  'General wellness guidance, not medical advice. Estimates carry ±30% uncertainty.';
+const DISCLAIMER = PLAN_DISCLAIMER;
 
 export function assessmentToTargetInput(
   assessment: NutritionAssessment,
