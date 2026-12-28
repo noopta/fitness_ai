@@ -3,6 +3,7 @@
 // cold-start gates read, that identity and tier survive it, and that a
 // failing reset never costs the tester their sign-in.
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // featureFlags reads env at module load, so this must run before the static
@@ -11,32 +12,24 @@ vi.hoisted(() => {
   process.env.ONBOARDING_TEST_ACCOUNTS = 'onboarding.test@axiomtraining.io, u-by-id';
 });
 
-const { prismaUser, prismaSession, prismaFeatureUsage, prismaAgentConversation,
-        prismaAgentMemory, prismaNutritionPlan, prismaAdaptationProposal } = vi.hoisted(() => ({
+const { prismaUser, models } = vi.hoisted(() => ({
   prismaUser: { update: vi.fn().mockResolvedValue({}) },
-  prismaSession: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-  prismaFeatureUsage: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-  prismaAgentConversation: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-  prismaAgentMemory: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-  prismaNutritionPlan: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-  prismaAdaptationProposal: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+  models: {} as Record<string, { deleteMany: any }>,
 }));
 
 vi.mock('@prisma/client', () => {
   const PrismaClient = vi.fn(function (this: any) {
     this.user = prismaUser;
-    this.session = prismaSession;
-    this.featureUsage = prismaFeatureUsage;
-    this.agentConversation = prismaAgentConversation;
-    this.agentMemory = prismaAgentMemory;
-    this.nutritionPlan = prismaNutritionPlan;
-    this.adaptationProposal = prismaAdaptationProposal;
+    // Every other model is created on first use.
+    return new Proxy(this, {
+      get: (t, p: string) => (p in t ? t[p] : (models[p] ??= { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) })),
+    });
   });
   return { PrismaClient };
 });
 
 const { isOnboardingTestAccount } = await import('../services/featureFlags.js');
-const { resetOnboardingTestAccount } = await import('../services/onboardingTestReset.js');
+const { resetOnboardingTestAccount, WIPED_MODELS, KEPT_MODELS, NEW_USER_STATE, KEPT_USER_COLUMNS } = await import('../services/onboardingTestReset.js');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -72,7 +65,7 @@ describe('resetOnboardingTestAccount', () => {
     const reset = await resetOnboardingTestAccount('someone-else', 'real.user@example.com');
     expect(reset).toBe(false);
     expect(prismaUser.update).not.toHaveBeenCalled();
-    expect(prismaSession.deleteMany).not.toHaveBeenCalled();
+    for (const m of Object.values(models)) expect(m.deleteMany).not.toHaveBeenCalled();
   });
 
   it('blanks the columns the cold-start gates read', async () => {
@@ -100,17 +93,50 @@ describe('resetOnboardingTestAccount', () => {
   it('never touches identity or tier', async () => {
     await resetOnboardingTestAccount('u-1', 'onboarding.test@axiomtraining.io');
     const data = prismaUser.update.mock.calls[0][0].data;
-    for (const field of ['email', 'hashedPassword', 'googleId', 'appleId', 'emailVerified', 'tier']) {
+    for (const field of KEPT_USER_COLUMNS) {
       expect(data).not.toHaveProperty(field);
     }
   });
 
-  it('deletes the diagnostic and coach artifacts', async () => {
+  it('wipes every table the account has data in', async () => {
     await resetOnboardingTestAccount('u-1', 'onboarding.test@axiomtraining.io');
-    for (const m of [prismaSession, prismaFeatureUsage, prismaAgentConversation,
-                     prismaAgentMemory, prismaNutritionPlan, prismaAdaptationProposal]) {
-      expect(m.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u-1' } });
+    for (const m of WIPED_MODELS) {
+      expect(models[m].deleteMany, m).toHaveBeenCalledWith({ where: { userId: 'u-1' } });
     }
+    expect(models.friendship.deleteMany).toHaveBeenCalledWith({
+      where: { OR: [{ requesterId: 'u-1' }, { addresseeId: 'u-1' }] },
+    });
+  });
+
+  // An empty or userId-less filter would delete other people's rows.
+  it('scopes every delete to the test account', async () => {
+    await resetOnboardingTestAccount('u-1', 'onboarding.test@axiomtraining.io');
+    for (const [name, m] of Object.entries(models)) {
+      for (const [{ where }] of m.deleteMany.mock.calls) {
+        const clauses = where.OR ?? [where];
+        expect(clauses.length, name).toBeGreaterThan(0);
+        for (const c of clauses) expect(Object.values(c), name).toEqual(['u-1']);
+      }
+    }
+  });
+
+  it('asks for consent again and counts as signed up now', async () => {
+    const before = Date.now();
+    await resetOnboardingTestAccount('u-1', 'onboarding.test@axiomtraining.io');
+    const data = prismaUser.update.mock.calls[0][0].data;
+    expect(data.acceptedTermsAt).toBeNull();
+    expect(data.healthConsentAt).toBeNull();
+    expect(data.createdAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('keeps wiping when one table fails, and reports it', async () => {
+    await resetOnboardingTestAccount('u-1', 'onboarding.test@axiomtraining.io');
+    vi.clearAllMocks();
+    models.workoutLog.deleteMany.mockRejectedValueOnce(new Error('locked'));
+    const reset = await resetOnboardingTestAccount('u-1', 'onboarding.test@axiomtraining.io');
+    expect(reset).toBe(false);
+    expect(models.userConsent.deleteMany).toHaveBeenCalled();
+    expect(prismaUser.update).toHaveBeenCalled();
   });
 
   // A failed wipe must degrade to "stale test account", never to "locked out".
@@ -119,5 +145,26 @@ describe('resetOnboardingTestAccount', () => {
     await expect(
       resetOnboardingTestAccount('u-1', 'onboarding.test@axiomtraining.io'),
     ).resolves.toBe(false);
+  });
+});
+
+// New features add tables and columns; without this the reset silently goes
+// stale and the "new" account starts carrying old data again.
+describe('reset covers the schema', () => {
+  const schema = readFileSync(new URL('../../prisma/schema.prisma', import.meta.url), 'utf8');
+  const blocks = [...schema.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)].map(([, name, body]) => ({ name, body }));
+
+  it('every table with a userId is wiped or deliberately kept', () => {
+    const withUserId = blocks
+      .filter((b) => /^\s+userId\s/m.test(b.body))
+      .map((b) => b.name[0].toLowerCase() + b.name.slice(1));
+    expect(withUserId.length).toBeGreaterThan(30);
+    expect([...WIPED_MODELS, ...Object.keys(KEPT_MODELS)].sort()).toEqual(withUserId.sort());
+  });
+
+  it('every User column is reset or deliberately kept', () => {
+    const user = blocks.find((b) => b.name === 'User')!;
+    const columns = [...user.body.matchAll(/^\s+(\w+)\s+(?:String|Int|Float|Boolean|DateTime|BigInt)\b/gm)].map((m) => m[1]);
+    expect([...Object.keys(NEW_USER_STATE), 'createdAt', ...KEPT_USER_COLUMNS].sort()).toEqual(columns.sort());
   });
 });
