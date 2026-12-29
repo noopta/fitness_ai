@@ -29,7 +29,7 @@ export const LEARN_LINKS = [
 export const COMPARE_LINKS = [
   { href: '/vs/hevy', label: 'Axiom vs Hevy' },
   { href: '/vs/strong', label: 'Axiom vs Strong' },
-  { href: '/vs/fitbod', label: 'Axiom vs Fitbod' },
+  { href: '/blog/axiom-vs-fitbod', label: 'Axiom vs Fitbod' },
   { href: '/vs/myfitnesspal', label: 'Axiom vs MyFitnessPal' },
   { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
   { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },

@@ -9,7 +9,7 @@ import { Navbar } from '@/components/Navbar';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { SEO } from '@/components/SEO';
-import { appStoreUrl, trackStoreClick } from '@/lib/appLinks';
+import { appStoreUrl, storeClickPing, trackStoreClick } from '@/lib/appLinks';
 
 // Post-registration email verification: the account exists but no session is
 // issued until the 6-digit code from the email is submitted. Reached from
@@ -97,7 +97,7 @@ export default function VerifyEmail() {
             <p className="text-sm text-muted-foreground">
               We don't know which account to verify.
             </p>
-            <a href={appStoreUrl("web-verify_email")} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'verify_email')} className="text-primary hover:underline text-sm">
+            <a href={appStoreUrl("web-verify_email")} ping={storeClickPing("verify_email")} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'verify_email')} className="text-primary hover:underline text-sm">
               Sign up in the Axiom app
             </a>
           </Card>
@@ -161,7 +161,7 @@ export default function VerifyEmail() {
 
             <p className="text-xs text-muted-foreground text-center">
               Wrong email?{' '}
-              <a href={appStoreUrl("web-verify_email")} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'verify_email')} className="text-primary hover:underline">
+              <a href={appStoreUrl("web-verify_email")} ping={storeClickPing("verify_email")} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'verify_email')} className="text-primary hover:underline">
                 Start over in the app
               </a>
             </p>

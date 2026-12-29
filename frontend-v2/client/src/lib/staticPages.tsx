@@ -16,9 +16,12 @@ import remarkGfm from 'remark-gfm';
 export const SITE_URL = 'https://axiomtraining.io';
 /** Static pages are plain HTML (no app bundle), so the store link is repeated here, not imported from lib/appLinks. */
 const STORE_BASE = 'https://apps.apple.com/app/id6761032954';
-/** Campaign-tagged (ct=web-geo) once VITE_APPSTORE_PT is set at build time; see lib/appLinks.ts. */
+/** Campaign-tagged with the page's own slug once VITE_APPSTORE_PT is set at build time; see lib/appLinks.ts. */
 const STORE_PT = (typeof process !== 'undefined' ? process.env?.VITE_APPSTORE_PT ?? '' : '').trim();
-export const APP_STORE_URL = STORE_PT ? `${STORE_BASE}?pt=${encodeURIComponent(STORE_PT)}&ct=web-geo&mt=8` : STORE_BASE;
+/** "/blog/axiom-vs-fitbod" → "blog-axiom-vs-fitbod": which page a click or download came from. */
+export const pagePlacement = (slug: string): string => slug.replace(/^\/+/, '').replace(/[^a-z0-9_-]+/g, '-').slice(0, 60);
+/** Apple keeps at most 40 characters of ct. */
+export const pageStoreUrl = (slug: string, pt = STORE_PT): string => (pt ? `${STORE_BASE}?pt=${encodeURIComponent(pt)}&ct=${`web-${pagePlacement(slug)}`.slice(0, 40)}&mt=8` : STORE_BASE);
 /** Apple's Smart App Banner: an "Open / Get" bar for iPhone Safari visitors. */
 export const SMART_BANNER = '<meta name="apple-itunes-app" content="app-id=6761032954" />';
 
@@ -138,7 +141,7 @@ export const NAV: NavLink[] = [
 export const COMPARE: NavLink[] = [
   { href: '/vs/hevy', label: 'Axiom vs Hevy' },
   { href: '/vs/strong', label: 'Axiom vs Strong' },
-  { href: '/vs/fitbod', label: 'Axiom vs Fitbod' },
+  { href: '/blog/axiom-vs-fitbod', label: 'Axiom vs Fitbod' },
   { href: '/vs/myfitnesspal', label: 'Axiom vs MyFitnessPal' },
   { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
   { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },
@@ -179,7 +182,7 @@ ${SMART_BANNER}
 <style>${CSS}</style>
 </head>
 <body>
-<header class="site"><div class="wrap"><a class="brand" href="/">Axiom</a><nav>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</nav><a class="cta" href="${APP_STORE_URL}" target="_blank" rel="noopener">Get the app</a></div></header>
+<header class="site"><div class="wrap"><a class="brand" href="/">Axiom</a><nav>${NAV.map((n) => `<a href="${n.href}">${esc(n.label)}</a>`).join('')}</nav><a class="cta" href="${esc(pageStoreUrl(meta.slug))}" ping="/c/app-store?p=${pagePlacement(meta.slug)}" target="_blank" rel="noopener">Get the app</a></div></header>
 <main><div class="wrap">
 ${meta.last_checked ? `<p class="meta">Updated ${esc(meta.last_checked)}</p>\n` : ''}${renderBody(page.body)}
 </div></main>

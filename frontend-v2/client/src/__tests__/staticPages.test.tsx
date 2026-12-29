@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, renderShellPage, SITE_URL, COMPARE } from '@/lib/staticPages';
+import { parsePage, renderPage, renderBody, withSitemapUrls, anchor, slugFromFile, isPageFile, renderShellPage, SITE_URL, COMPARE, pageStoreUrl } from '@/lib/staticPages';
 import { SiteFooter, LEARN_LINKS, COMPARE_LINKS } from '@/components/landing/SiteFooter';
 
 const PAGE = `---
@@ -87,6 +87,13 @@ describe('renderPage', () => {
   it('links home, the reference pages and sign-up', () => {
     for (const href of ['/', '/how-axiom-works', '/nutrition-profiling', '/pricing', 'https://apps.apple.com/app/id6761032954']) expect(html).toContain(`href="${href}"`);
     expect(html).not.toContain('href="/register"');
+  });
+  it('counts App Store clicks per page, with and without the Apple campaign token', () => {
+    expect(html).toContain('ping="/c/app-store?p=how-axiom-works"');
+    expect(pageStoreUrl('/blog/axiom-vs-fitbod', '')).toBe('https://apps.apple.com/app/id6761032954');
+    const ct = new URL(pageStoreUrl('/blog/best-ai-strength-training-apps-2026', '123')).searchParams.get('ct')!;
+    expect(ct).toBe('web-blog-best-ai-strength-training-apps-');
+    expect(ct.length).toBeLessThanOrEqual(40);
   });
   it('anchor() matches GitHub-style ids', () => {
     expect(anchor('How long does it take to set up an AI strength program?')).toBe('how-long-does-it-take-to-set-up-an-ai-strength-program');

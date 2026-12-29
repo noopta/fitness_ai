@@ -3,6 +3,8 @@ import { AXIOM, UPDATED } from "./_axiomFacts";
 
 const config: VsPageConfig = {
   slug: "fitbod",
+  // The article is the page AI engines cite; nginx redirects this URL to it.
+  canonical: "/blog/axiom-vs-fitbod",
   competitorName: "Fitbod",
   competitorSubtitle: "AI workout generator",
   title: "Axiom vs Fitbod (2026): Which AI Training App Is Better?",

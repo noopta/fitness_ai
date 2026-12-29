@@ -10,7 +10,7 @@ Sources (read-only):
 Usage: weekly_report.py [--days 7] [--dry-run]
 Cron (box): 0 13 * * 1  python3 /home/ubuntu/fitness_ai_repo/aeo/scripts/weekly_report.py
 """
-import argparse, collections, glob, gzip, json, re, sqlite3, time, urllib.request
+import argparse, collections, glob, gzip, json, os, re, sqlite3, time, urllib.request
 from datetime import datetime, timedelta, timezone
 
 REPO = "/home/ubuntu/fitness_ai_repo"
@@ -20,6 +20,11 @@ BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "
 AI_REF = {"chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "perplexity.ai": "Perplexity", "claude.ai": "Claude",
           "gemini.google.com": "Gemini", "copilot.microsoft.com": "Copilot"}
 SEARCH_REF = {"google.": "Google", "bing.com": "Bing", "duckduckgo.com": "DuckDuckGo"}
+# Link previews (a ChatGPT link pasted into a chat) are not visits. Apple's use a Facebook/Twitter bot user agent.
+PREVIEW = re.compile(r"facebookexternalhit|facebot|twitterbot|link preview|slackbot|whatsapp|telegrambot|discordbot|linkedinbot", re.I)
+CLICK = re.compile(r"^/c/app-store\?p=([a-z0-9_-]{1,60})$")
+# Weekly totals only, no IP addresses: the logs themselves are deleted after 14 days (privacy policy).
+HISTORY = "/home/ubuntu/.axiom-growth-history.jsonl"
 LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
 
 
@@ -37,7 +42,8 @@ def env(path):
 
 def nginx(since):
     bots, ai, search, pages = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
-    seen = set()
+    landed, clicks = collections.Counter(), collections.Counter()
+    seen, clicked = set(), set()
     for f in sorted(glob.glob(LOGS)):
         op = gzip.open if f.endswith(".gz") else open
         with op(f, "rt", errors="replace") as fh:
@@ -55,6 +61,16 @@ def nginx(since):
                     if status == "200" and not path.startswith(("/assets", "/robots", "/sitemap")):
                         pages[path.split("?")[0]] += 1
                     continue
+                if PREVIEW.search(ua):
+                    continue
+                click = CLICK.match(path) if m.group(3) == "POST" else None
+                if click:
+                    # Once per person, page and day.
+                    ck = (m.group(1), ts.date(), click.group(1))
+                    if ck not in clicked:
+                        clicked.add(ck)
+                        clicks[click.group(1)] += 1
+                    continue
                 # Count page loads only: each page also pulls ~10 assets carrying the same referrer.
                 if re.search(r"\.(js|css|png|jpe?g|webp|svg|ico|woff2?|json|txt|xml|map)$", path.split("?")[0]) or path.startswith("/api/"):
                     continue
@@ -67,14 +83,16 @@ def nginx(since):
                 seen.add(key)
                 if "utm_source=chatgpt.com" in path:
                     ai["ChatGPT"] += 1
+                    landed[path.split("?")[0]] += 1
                     continue
                 for dom, name in AI_REF.items():
                     if dom in ref:
                         ai[name] += 1
+                        landed[path.split("?")[0]] += 1
                 for dom, name in SEARCH_REF.items():
                     if dom in ref and "axiomtraining" not in ref:
                         search[name] += 1
-    return bots, ai, search, pages
+    return bots, ai, search, pages, landed, clicks
 
 
 def hogql(key, q):
@@ -105,6 +123,19 @@ def db(days):
     return new, paying
 
 
+def remember(row, path=HISTORY):
+    """Append one week's totals, replacing an earlier run for the same end date."""
+    rows = []
+    if os.path.exists(path):
+        with open(path) as fh:
+            rows = [json.loads(l) for l in fh if l.strip()]
+    rows = [r for r in rows if r.get("to") != row["to"]] + [row]
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        fh.writelines(json.dumps(r) + "\n" for r in rows)
+    os.replace(tmp, path)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=7)
@@ -112,7 +143,7 @@ def main():
     a = ap.parse_args()
     since = datetime.now(timezone.utc) - timedelta(days=a.days)
     be = env(f"{REPO}/backend/.env")
-    bots, ai, search, pages = nginx(since)
+    bots, ai, search, pages, landed, clicks = nginx(since)
     ph = posthog(be.get("POSTHOG_PERSONAL_API_KEY", ""), a.days)
     new, paying = db(a.days)
 
@@ -120,6 +151,9 @@ def main():
     L.append("AI search (server logs)")
     L.append("• AI crawler visits: " + (", ".join(f"{k} {v}" for k, v in bots.most_common(6)) or "none"))
     L.append("• Visits from AI assistants: " + (", ".join(f"{k} {v}" for k, v in ai.most_common()) or "0"))
+    if landed:
+        L.append("• AI visitors landed on: " + ", ".join(f"{p} {n}" for p, n in landed.most_common(5)))
+    L.append("• App Store clicks from the site: " + (", ".join(f"{p} {n}" for p, n in clicks.most_common(6)) or "0"))
     L.append("• Visits from search: " + (", ".join(f"{k} {v}" for k, v in search.most_common()) or "0"))
     if pages:
         L.append("• Most-crawled pages: " + ", ".join(p for p, _ in pages.most_common(5)))
@@ -130,7 +164,7 @@ def main():
         L.append(f"• Opened app {ev.get('Application Opened', 0)} → sign-up screen {ev.get('auth_screen_shown', 0)} → registered {ev.get('register', 0)} (logins {ev.get('login', 0)})")
         L.append(f"• Rating asks {ev.get('rating_ask_shown', 0)}, went to rate {ev.get('rating_ask_accepted', 0)}")
         L.append("• How they heard: " + (", ".join(f"{s} {n}" for s, n in src) or "no answers yet"))
-        L.append("• Website App Store clicks: " + (", ".join(f"{p} {n}" for p, n in web) or "0"))
+        L.append("• Website clicks, consented visitors only: " + (", ".join(f"{p} {n}" for p, n in web) or "0"))
         L.append("")
     L.append(f"Accounts: {new} new this week · {paying} paying Pro")
     L.append("App Store numbers (impressions, page views, downloads): App Store Connect → Analytics.")
@@ -138,6 +172,8 @@ def main():
     print(msg)
     if a.dry_run:
         return
+    remember({"from": f"{since:%Y-%m-%d}", "to": f"{datetime.now(timezone.utc):%Y-%m-%d}", "days": a.days, "ai_visits": dict(ai),
+              "ai_landing_pages": dict(landed), "app_store_clicks": dict(clicks), "search_visits": dict(search), "new_accounts": new})
     tg = env("/home/ubuntu/claude-telegram-bridge/.env")
     token, chats = tg.get("TELEGRAM_TOKEN"), [c for c in tg.get("ALLOWED_CHAT_IDS", "").split(",") if c.strip()]
     for c in chats[:1]:

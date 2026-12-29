@@ -20,6 +20,16 @@ export function appStoreUrl(campaign: string): string {
   const ct = campaign.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 40);
   return `${APP_STORE_URL}?pt=${encodeURIComponent(APP_STORE_PT)}&ct=${ct}&mt=8`;
 }
+/**
+ * Counts App Store clicks in our own server log, for the `ping` attribute of a
+ * store link: the browser POSTs here as it follows the link. No cookie, no
+ * identifier and no script, so it works on the static pages and does not
+ * depend on analytics consent. nginx answers 204; aeo/scripts/weekly_report.py
+ * adds the clicks up per placement.
+ */
+export function storeClickPing(placement: string): string {
+  return `/c/app-store?p=${placement.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)}`;
+}
 /** What the desktop QR code encodes. */
 export const APP_QR_URL = appStoreUrl("web-qr");
 /** Opens the installed app (mobileAlt app.json "scheme": "axiom"). */

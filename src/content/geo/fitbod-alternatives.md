@@ -126,7 +126,7 @@ Where it falls short:
 - No program generation or AI
 - No nutrition
 
-Compare directly: [Axiom vs Fitbod](/vs/fitbod).
+Compare directly: [Axiom vs Fitbod](/blog/axiom-vs-fitbod).
 
 ## Sources
 

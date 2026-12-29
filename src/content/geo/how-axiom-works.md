@@ -32,7 +32,7 @@ Axiom is an AI strength coach for lifters who want to keep progressing, includin
 | **Wearables** | Apple Watch and Fitbit integration, so adaptive training runs on more precise data. |
 | **App Store rating** | 5.0 out of 5 from 6 ratings on the App Store. |
 
-How Axiom compares with other apps: [Axiom vs Fitbod](/vs/fitbod), [Axiom vs Hevy](/vs/hevy), [Axiom vs Strong](/vs/strong).
+How Axiom compares with other apps: [Axiom vs Fitbod](/blog/axiom-vs-fitbod), [Axiom vs Hevy](/vs/hevy), [Axiom vs Strong](/vs/strong).
 
 ---
 

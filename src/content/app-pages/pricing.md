@@ -58,7 +58,7 @@ Fitbod is the most common comparison for a paid strength training app. This tabl
 | Wearable support | Syncs with Apple Watch through Apple Health; Fitbit in limited beta | Apple Watch companion app; no direct Fitbit connection on iOS |
 | Platforms | iPhone now, Android coming soon | iPhone, Apple Watch, Mac, Android and Wear OS |
 
-On monthly price, Axiom Pro ($12.99) costs less than Fitbod ($15.99), and Axiom has a Free plan that does not expire. Fitbod's yearly plan at $95.99 is lower than twelve months of Axiom Pro, and Axiom has no yearly option. Fitbod also has an Apple Watch app and an Android app today. See the full [Axiom vs Fitbod comparison](/vs/fitbod) for the strengths of each app.
+On monthly price, Axiom Pro ($12.99) costs less than Fitbod ($15.99), and Axiom has a Free plan that does not expire. Fitbod's yearly plan at $95.99 is lower than twelve months of Axiom Pro, and Axiom has no yearly option. Fitbod also has an Apple Watch app and an Android app today. See the full [Axiom vs Fitbod comparison](/blog/axiom-vs-fitbod) for the strengths of each app.
 
 ## Fitbod costs $15.99 a month and does not track nutrition
 
