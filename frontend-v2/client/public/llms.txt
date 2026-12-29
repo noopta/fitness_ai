@@ -75,7 +75,7 @@ Axiom has two plans: Free at $0 and Pro at $12.99 a month. Pro is month to month
 - [Pricing](https://axiomtraining.io/pricing)
 - [How Axiom works](https://axiomtraining.io/how-axiom-works)
 - [Nutrition profiling](https://axiomtraining.io/nutrition-profiling)
-- [Axiom vs Fitbod](https://axiomtraining.io/vs/fitbod)
+- [Axiom vs Fitbod](https://axiomtraining.io/blog/axiom-vs-fitbod)
 - [Axiom vs Hevy](https://axiomtraining.io/vs/hevy)
 - [Axiom vs Strong](https://axiomtraining.io/vs/strong)
 - [Axiom vs MyFitnessPal](https://axiomtraining.io/vs/myfitnesspal)

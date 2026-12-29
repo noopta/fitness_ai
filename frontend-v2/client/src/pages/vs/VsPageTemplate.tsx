@@ -33,6 +33,10 @@ export interface VsPageConfig {
   facts?: { label: string; axiom: string; competitor: string }[];
   /** Where each claim about the competitor comes from. */
   sources?: { label: string; url: string }[];
+  /** Another page that covers the same comparison: this one names it as the original. */
+  canonical?: string;
+  /** A head-to-head with a second rival, for "A or B?" questions that Axiom is a third answer to. */
+  threeWay?: { title: string; verdict: string; columns: [string, string, string]; rows: { label: string; cells: [string, string, string] }[] };
   /** When the facts were last checked, YYYY-MM-DD. */
   updated?: string;
 }
@@ -52,7 +56,7 @@ export function VsPage({ config }: { config: VsPageConfig }) {
       "@type": "Article",
       "headline": config.title,
       "description": config.metaDescription,
-      "url": `https://axiomtraining.io/vs/${config.slug}`,
+      "url": `https://axiomtraining.io${config.canonical ?? `/vs/${config.slug}`}`,
       ...(config.updated ? { "dateModified": config.updated } : {}),
       "author": { "@type": "Organization", "name": "Axiom" },
       "publisher": { "@type": "Organization", "name": "Axiom", "url": "https://axiomtraining.io" }
@@ -73,7 +77,7 @@ export function VsPage({ config }: { config: VsPageConfig }) {
       <SEO
         title={config.title}
         description={config.metaDescription}
-        canonical={`/vs/${config.slug}`}
+        canonical={config.canonical ?? `/vs/${config.slug}`}
         jsonLd={jsonLd}
       />
       <div className="min-h-screen bg-background">
@@ -131,6 +135,31 @@ export function VsPage({ config }: { config: VsPageConfig }) {
               </table>
             </div>
           ) : null}
+
+          {config.threeWay && (
+            <section className="mb-10" data-testid="three-way">
+              <h2 className="text-xl font-bold text-foreground mb-3">{config.threeWay.title}</h2>
+              <p className="text-sm text-muted-foreground leading-relaxed mb-4">{config.threeWay.verdict}</p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-muted">
+                      <th className="text-left px-4 py-3 font-semibold text-foreground"> </th>
+                      {config.threeWay.columns.map((c) => <th key={c} scope="col" className="text-left px-4 py-3 font-semibold text-foreground">{c}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {config.threeWay.rows.map((r, idx) => (
+                      <tr key={r.label} className={idx % 2 === 0 ? 'bg-background' : 'bg-muted/30'}>
+                        <th scope="row" className="text-left px-4 py-3 font-medium text-foreground align-top">{r.label}</th>
+                        {r.cells.map((c, i) => <td key={i} className="px-4 py-3 text-muted-foreground align-top">{c}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           {/* Feature comparison table */}
           <div className="overflow-x-auto mb-10">
