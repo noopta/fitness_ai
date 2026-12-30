@@ -22,6 +22,8 @@ AI_REF = {"chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "perplexity.ai
 SEARCH_REF = {"google.": "Google", "bing.com": "Bing", "duckduckgo.com": "DuckDuckGo"}
 # Link previews (a ChatGPT link pasted into a chat) are not visits. Apple's use a Facebook/Twitter bot user agent.
 PREVIEW = re.compile(r"facebookexternalhit|facebot|twitterbot|link preview|slackbot|whatsapp|telegrambot|discordbot|linkedinbot", re.I)
+# Research crawlers replay AI links (utm_source=chatgpt.com) without being in BOTS: drop anything that calls itself a bot.
+OTHER_BOT = re.compile(r"bot\b|crawler|spider|selftest|headless|python-requests|curl/", re.I)
 CLICK = re.compile(r"^/c/app-store\?p=([a-z0-9_-]{1,60})$")
 # Weekly totals only, no IP addresses: the logs themselves are deleted after 14 days (privacy policy).
 HISTORY = "/home/ubuntu/.axiom-growth-history.jsonl"
@@ -61,7 +63,7 @@ def nginx(since):
                     if status == "200" and not path.startswith(("/assets", "/robots", "/sitemap")):
                         pages[path.split("?")[0]] += 1
                     continue
-                if PREVIEW.search(ua):
+                if PREVIEW.search(ua) or OTHER_BOT.search(ua):
                     continue
                 click = CLICK.match(path) if m.group(3) == "POST" else None
                 if click:
@@ -166,7 +168,7 @@ def main():
         L.append("• How they heard: " + (", ".join(f"{s} {n}" for s, n in src) or "no answers yet"))
         L.append("• Website clicks, consented visitors only: " + (", ".join(f"{p} {n}" for p, n in web) or "0"))
         L.append("")
-    L.append(f"Accounts: {new} new this week · {paying} paying Pro")
+    L.append(f"Accounts: {new} new in {a.days} days · {paying} paying Pro")
     L.append("App Store numbers (impressions, page views, downloads): App Store Connect → Analytics.")
     msg = "\n".join(L)
     print(msg)
