@@ -128,4 +128,32 @@ have="$(ls "$W/www/shared/assets" | sort -u)"
 [ -n "$want" ] && [ "$want" = "$have" ] && echo "ok   web: shared asset pool = assets of kept releases ($(echo "$have" | wc -l))" || { echo "FAIL web: pool has [$have], want [$want]"; fail=1; }
 prev_asset="$(ls -1t "$W/www/releases"/*/.axiom-ok | sed -n 2p | xargs dirname | xargs -I{} ls {}/assets | head -1)"
 [ -n "$prev_asset" ] && [ ! -e "$W/www/current/assets/$prev_asset" ] && [ -e "$W/www/shared/assets/$prev_asset" ] && echo "ok   web: the previous release's chunk is still in the pool" || { echo "FAIL web: previous chunk $prev_asset not pooled"; fail=1; }
+# ── The 3D exercise demos' data (scripts/exercise-3d-data.sh), from a small stand-in repo ──
+L="$T/lib3d"; mkdir -p "$L/data"/{clips,equipment,rigs,skins}; git init -q "$L"
+for f in LICENSE data/catalog.json data/clips/a.bin data/equipment/e.bin data/rigs/r.bin data/skins/m.jpg; do echo x > "$L/$f"; done
+lib_commit() { git -C "$L" add -A && git -C "$L" -c user.email=t@t -c user.name=t commit -q -m "$1" && git -C "$L" rev-parse HEAD; }
+pin() { # library commit → the app's main asks for it
+  mkdir -p "$W/src/scripts" "$W/src/packages/agent-ui-core/src"; cp "$HERE/exercise-3d-data.sh" "$W/src/scripts/"
+  echo "export const DEMO_COMMIT = '$1';" > "$W/src/packages/agent-ui-core/src/exerciseDemoCatalog.ts"
+  (cd "$W/src" && git add -A && git -c user.email=t@t -c user.name=t commit -q -m "pin $1" && git push -q entire HEAD:main && git rev-parse HEAD)
+}
+DATA="$W/www/shared/assets/exercise-3d"; W3="$WE EXERCISE_3D_REPO=file://$L EXERCISE_3D_MIN_FREE_MB=1"
+GOOD="$(lib_commit good)"; S="$(pin "$GOOD")"
+check "3d: deploy-web fetches the data"       0 "web deploy complete"     $W3 SSH_ORIGINAL_COMMAND="deploy-web ${S:0:12}" bash "$HERE/deploy.sh"
+[ -s "$DATA/$GOOD/clips/a.bin" ] && [ -s "$DATA/$GOOD/LICENSE.txt" ] && [ "$(ls -A "$DATA")" = "$GOOD" ] && echo "ok   3d: data is in the pool with its licence, nothing left over" || { echo "FAIL 3d: pool has $(ls -A "$DATA" 2>&1)"; fail=1; }
+check "3d: a second deploy finds it in place" 0 "is in place"             $W3 WEB_FORCE=1 EXERCISE_3D_REPO=file:///nope SSH_ORIGINAL_COMMAND="deploy-web ${S:0:12}" bash "$HERE/deploy.sh"
+[ -s "$DATA/$GOOD/clips/a.bin" ] && echo "ok   3d: data survives a deploy" || { echo "FAIL 3d: a deploy removed the data"; fail=1; }
+echo '<script>' > "$L/data/clips/x.html"; HTML="$(lib_commit html)"; S="$(pin "$HTML")"
+check "3d: a page in the data is refused, the deploy goes on" 0 "unexpected files" $W3 SSH_ORIGINAL_COMMAND="deploy-web ${S:0:12}" bash "$HERE/deploy.sh"
+rm "$L/data/clips/x.html"; ln -s /etc/passwd "$L/data/clips/x.bin"; LINK="$(lib_commit link)"; S="$(pin "$LINK")"
+check "3d: a link in the data is refused"     0 "unexpected files"        $W3 SSH_ORIGINAL_COMMAND="deploy-web ${S:0:12}" bash "$HERE/deploy.sh"
+S="$(pin 0000000000000000000000000000000000000000)"
+check "3d: a failed fetch doesn't stop a deploy" 0 "web deploy complete"  $W3 SSH_ORIGINAL_COMMAND="deploy-web ${S:0:12}" bash "$HERE/deploy.sh"
+# A server that takes the connection and never answers.
+python3 -c 'import socket,sys,time; s=socket.socket(); s.bind(("127.0.0.1",0)); s.listen(); open(sys.argv[1],"w").write(str(s.getsockname()[1])); time.sleep(60)' "$W/port" & STALL=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$W/port" ] && break; sleep 0.3; done
+check "3d: a stalled fetch is given up on"    0 "web deploy complete"     $W3 WEB_FORCE=1 EXERCISE_3D_TIMEOUT=2 EXERCISE_3D_REPO="git://127.0.0.1:$(cat "$W/port")/x" SSH_ORIGINAL_COMMAND="deploy-web ${S:0:12}" timeout 40 bash "$HERE/deploy.sh"
+kill $STALL 2>/dev/null; wait $STALL 2>/dev/null
+check "3d: a full disk is refused"            0 "MB free, not fetching"   $W3 WEB_FORCE=1 EXERCISE_3D_MIN_FREE_MB=999999999 SSH_ORIGINAL_COMMAND="deploy-web ${S:0:12}" bash "$HERE/deploy.sh"
+[ "$(ls -A "$DATA")" = "$GOOD" ] && [ "$(git -C "$W/build" rev-parse HEAD)" = "$(cat "$W/www/current/.axiom-sha")" ] && echo "ok   3d: only checked data is served, and the site still updated" || { echo "FAIL 3d: pool has $(ls -A "$DATA")"; fail=1; }
 exit $fail

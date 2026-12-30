@@ -20,6 +20,7 @@ visitor ──https──▶ Cloudflare (proxy, cache, TLS) ──https──▶
 | Origin certificate | `/etc/ssl/axiomtraining/origin.{pem,key}` |
 | Build checkout | `/home/ubuntu/axiom-web`, a worktree of the prod repo with its own `frontend-v2/node_modules` |
 | Releases | `/var/www/axiomtraining/releases/<sha>`, and `current` is a symlink to one of them. `shared/assets` pools the hashed assets of every kept good release (hard links) |
+| 3D exercise data | `/var/www/axiomtraining/shared/assets/exercise-3d/<commit>` (about 300 MB), put there by `scripts/exercise-3d-data.sh` |
 
 The `zz-` prefix matters. nginx makes the first site it loads the default for
 requests that name no known host. The name keeps the API's file first.
@@ -44,6 +45,17 @@ block. Visitors still get the React page (same scripts). `/pricing` is the first
 Short URLs people guess for the reference articles (`/apple-watch`,
 `/best-ai-strength-training`, …) 301 to the real pages in
 `deploy/nginx/axiomtraining.io.conf`.
+
+## 3D exercise demos
+
+The app and the web app show lifts in 3D with TalktoFit 3D Exercises (MIT). The
+data is about 300 MB, so it is not in this repo or in the build.
+
+- `scripts/exercise-3d-data.sh` fetches the exact commit named by `DEMO_COMMIT` in `packages/agent-ui-core/src/exerciseDemoCatalog.ts`, keeps only data files, and moves it into place in one step. `deploy-web` runs it every time; with the data there it does nothing. If it fails the deploy carries on, and people get the video instead.
+- `/exercise-demo.html` is the page the phone app opens in a WebView. The web app draws the same thing itself.
+- Which of our exercise names map to which demo: `packages/agent-ui-core/src/exerciseDemo.ts`. Names are matched exactly or through its reviewed list, never by similarity.
+- To move to a newer version: clone the library at the new commit, read what changed in its player and data, run `node packages/agent-ui-core/scripts/gen-exercise-demos.mjs <clone>/data/catalog.json <commit>`, copy its player into `frontend-v2/client/src/exercise-demo/player/`, and run the tests. The old commit's folder can go a day after the deploy: only pages opened before it still use it.
+- Licence notices are in `frontend-v2/client/public/licenses.txt`, linked from Account in the app.
 
 ## Serving rules
 

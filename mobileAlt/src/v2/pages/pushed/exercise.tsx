@@ -1,13 +1,12 @@
-// Exercise, with video (handoff T-10). Tap any exercise in a day, the review
-// or Today. The video plays on the page itself; cues come from the program's
+// Exercise (handoff T-10). Tap any exercise in a day, the review or Today. The
+// lift shows on the page itself, in 3D or as a video; cues come from the program's
 // notes; Today is the prescription with the load the progression would use;
 // Last time is the logged top set. Swap offers alternatives (same muscle) and
 // shows the swap as a Proposal before anything changes.
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { View, Text, ActivityIndicator } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import YoutubeIframe from 'react-native-youtube-iframe';
 import { cuesFrom, type Card } from '@axiom/agent-ui-core';
 import { v2, T } from '../../theme';
 import { PushedPage } from '../../shell/Page';
@@ -15,7 +14,8 @@ import { Row, Eyebrow } from '../../primitives/Row';
 import { TextAction } from '../../primitives/TextAction';
 import { Sheet } from '../../primitives/Sheet';
 import { StandaloneCard } from '../../chat/StandaloneCard';
-import { useExerciseVideo, useInvalidate } from '../../data';
+import { useInvalidate } from '../../data';
+import { ExerciseVisual } from '../../exercise/ExerciseVisual';
 import { useUnits } from '../../../context/UnitsContext';
 import { v2Api } from '../../api';
 import { haptics } from '../../haptics';
@@ -29,16 +29,12 @@ const C = v2.color;
 const fmtDay = (d?: string) => { if (!d) return ''; const x = new Date(`${String(d).slice(0, 10)}T12:00:00`); return Number.isNaN(x.getTime()) ? String(d) : x.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); };
 
 export function ExercisePage({ name, params }: { name: string; params: Record<string, string> }) {
-  const { width } = useWindowDimensions();
   const { fromKg, unit } = useUnits();
-  const video = useExerciseVideo(name);
   const last = useQuery({ queryKey: ['v2', 'last', name.toLowerCase()], queryFn: () => v2Api.lastExercise(name).catch(() => null), staleTime: 60_000 });
-  const [failed, setFailed] = useState(false);
   const [swap, setSwap] = useState(false);
   const l: any = last.data;
   const targetKg = l?.target?.targetWeightKg ?? l?.exposures?.[0]?.top?.weightKg ?? null;
   const top = l?.exposures?.[0]?.top;
-  const vw = width - v2.space.gutter * 2;
   const cues = cuesFrom(params.notes);
   const sets = params.sets && params.sets !== 'undefined' ? params.sets : null;
   const reps = params.reps && params.reps !== 'undefined' ? params.reps : null;
@@ -51,11 +47,7 @@ export function ExercisePage({ name, params }: { name: string; params: Record<st
     <View style={{ flex: 1 }}>
     <PushedPage back={params.back || 'Back'} title={name}
       right={<TextAction muted arrow={false} size={15} onPress={() => { haptics.select(); setSwap(true); }}>Swap</TextAction>}
-      visual={video.data?.videoId && !failed ? (
-        <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: C.ink }}>
-          <YoutubeIframe height={Math.round((vw * 9) / 16)} width={vw} videoId={video.data.videoId} onError={() => setFailed(true)} webViewProps={{ allowsFullscreenVideo: true }} />
-        </View>
-      ) : video.isLoading ? <View style={[styles.videoBox, { height: Math.round((vw * 9) / 16) }]}><ActivityIndicator color={C.darkMuted} /></View> : null}>
+      visual={<ExerciseVisual name={name} from="exercise" />}>
       {cues.length ? (
         <>
           <Eyebrow>Cues</Eyebrow>
@@ -78,7 +70,6 @@ export function ExercisePage({ name, params }: { name: string; params: Record<st
           </View>
         </>
       ) : null}
-      {!video.isLoading && !video.data?.videoId ? <Text style={[T.caption, { marginTop: 24 }]}>No video for this one yet.</Text> : null}
       {!swapV2 ? <SwapExerciseSheet visible={swap} onClose={() => setSwap(false)} name={name} day={params.day || params.back} /> : null}
     </PushedPage>
     {swapV2 ? (
@@ -128,7 +119,3 @@ function SwapExerciseSheet({ visible, onClose, name, day }: { visible: boolean; 
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  videoBox: { borderRadius: 12, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' },
-});

@@ -155,6 +155,7 @@ export function AccountPage() {
         { text: 'Privacy policy', onPress: () => void WebBrowser.openBrowserAsync('https://axiomtraining.io/privacy') },
         { text: 'Cancel', style: 'cancel' },
       ])} />
+      <Row name="Open-source licences" onPress={() => void WebBrowser.openBrowserAsync('https://axiomtraining.io/licenses.txt')} />
       <Row name="Contact / Report a concern" sub={SUPPORT_EMAIL} value="→" onPress={() => contactSupport()} />
       <Row name="Version" value={versionLabel()} muted last />
 

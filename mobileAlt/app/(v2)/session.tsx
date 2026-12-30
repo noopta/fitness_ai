@@ -49,6 +49,7 @@ import type { ProgressMoment } from '@axiom/agent-ui-core';
 import { MomentPrompt, useOpenMoment } from '../../src/v2/moments/MomentPrompt';
 import { claimMoments } from '../../src/v2/moments/store';
 import { SwapSheet } from '../../src/v2/swap/SwapSheet';
+import { FormSheet } from '../../src/v2/exercise/ExerciseVisual';
 import { proactiveApi } from '../../src/v2/api';
 import { getTodaySwaps, setTodaySwap, swappedName } from '../../src/v2/todaySwaps';
 import { useAuth } from '../../src/context/AuthContext';
@@ -169,6 +170,8 @@ function SessionScreenInner() {
   const [swapping, setSwapping] = useState(false);
   // The whole workout, any time during it (Dec 2026: Begin ran set after set with no way to look ahead or back).
   const [viewing, setViewing] = useState(false);
+  const [form, setForm] = useState(false);
+  useEffect(() => { if (state.step !== 'set') setForm(false); }, [state.step]);
   const [flagged, setFlagged] = useState<string | null>(null);
   const sessionDay: string | null = seed ? null : sessionTitle(session?.name ?? session?.day ?? '').split(/[·—–/]/)[0].trim() || null;
   const swapTo = async (to: string) => {
@@ -387,7 +390,8 @@ function SessionScreenInner() {
               <Row name="Missed a rep" onPress={() => rate('miss')} arrow last />
             </View>
             {flagged ? <Text style={[T.caption, { marginTop: 16, color: v2.color.crimson }]}>{flagged}</Text> : null}
-            <View style={{ marginTop: 24 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 6, marginTop: 24 }}>
+              <TextAction muted size={15} arrow={false} onPress={() => setForm(true)}>See the form</TextAction>
               <TextAction muted size={15} arrow={false} onPress={askSkip}>Skip this exercise</TextAction>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 6, marginTop: 14 }}>
@@ -438,6 +442,7 @@ function SessionScreenInner() {
       <NumberSheet visible={editing === 'reps'} title="Reps" sub="How many you did — or will do — this set."
         current={String(parseInt(String(repsNow), 10) || '')} min={1} max={100}
         onSubmit={(n) => { dispatch({ type: 'set_reps', reps: n }); setEditing(null); }} onClose={() => setEditing(null)} />
+      {cur ? <FormSheet visible={form && state.step === 'set'} onClose={() => setForm(false)} name={cur.name} sub={cur.cue ?? undefined} from="session" /> : null}
       <WorkoutSheet visible={viewing && state.step !== 'done'} onClose={() => setViewing(false)} state={state} plan={P} title={sessionTitle(rawName ?? title)} unit={unit} />
       {swapV2 && cur ? (
         <SwapSheet visible={swapping} onClose={() => setSwapping(false)} name={cur.name}

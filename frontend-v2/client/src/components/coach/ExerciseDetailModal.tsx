@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Play, Loader2, Info, Dumbbell } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { authFetch } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/apiBase';
+import { useAuth } from '@/context/AuthContext';
+import { demoFor, demoSex } from '@axiom/exercise-demo';
+
+const ExerciseDemo3D = lazy(() => import('@/exercise-demo/ExerciseDemo3D'));
 
 const API_BASE = API_BASE_URL;
 
@@ -43,10 +47,25 @@ function intensityColor(intensity: string) {
   return 'bg-muted text-muted-foreground';
 }
 
+/** A failed download of the 3D code (say, a tab from before a deploy) must not take the page down. */
+class DemoBoundary extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFail(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
 export function ExerciseDetailModal({ exercise, onClose }: Props) {
   const [video, setVideo] = useState<VideoData | null>(null);
   const [videoLoading, setVideoLoading] = useState(true);
   const [videoExpanded, setVideoExpanded] = useState(false);
+  // The 3D demo when we have one for this lift; the video otherwise, or when asked for.
+  const demo = demoFor(exercise.exercise);
+  const [watch, setWatch] = useState(false);
+  const [demoFailed, setDemoFailed] = useState(false);
+  const show3d = !!demo && !watch && !demoFailed;
+  const coachProfile = useAuth().user?.coachProfile;
+  const sex = useMemo(() => { try { return demoSex(JSON.parse(coachProfile || '{}')?.gender); } catch { return demoSex(null); } }, [coachProfile]);
 
   useEffect(() => {
     const name = encodeURIComponent(exercise.exercise);
@@ -68,7 +87,7 @@ export function ExerciseDetailModal({ exercise, onClose }: Props) {
           onClick={onClose}
         />
         <motion.div
-          className="relative bg-background w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-2xl z-10 overflow-hidden"
+          className="relative bg-background w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-2xl z-10 max-h-[92dvh] overflow-y-auto overflow-x-hidden"
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 40 }}
@@ -107,21 +126,38 @@ export function ExerciseDetailModal({ exercise, onClose }: Props) {
 
           {/* Video section */}
           <div className="px-5 pb-5">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Tutorial Video</p>
-            {videoLoading && (
+            <div className="flex items-baseline justify-between mb-2">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{show3d ? 'How to do it' : 'Tutorial Video'}</p>
+              {demo && !demoFailed && (show3d ? !!video : true) && (
+                <button type="button" onClick={() => setWatch(w => !w)} className="text-xs font-medium text-primary hover:underline">
+                  {show3d ? 'Watch a video' : 'See it in 3D'}
+                </button>
+              )}
+            </div>
+            {show3d && (
+              <DemoBoundary onFail={() => setDemoFailed(true)}>
+                <Suspense fallback={<div className="h-72 rounded-xl bg-muted animate-pulse" />}>
+                  <ExerciseDemo3D demo={demo} sex={sex} onFail={() => setDemoFailed(true)} />
+                </Suspense>
+                {demo.name.toLowerCase() !== exercise.exercise.trim().toLowerCase() && (
+                  <p className="mt-3 text-xs text-muted-foreground">Shown: {demo.name}</p>
+                )}
+              </DemoBoundary>
+            )}
+            {!show3d && videoLoading && (
               <div className="h-36 rounded-xl bg-muted animate-pulse flex items-center justify-center">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
             )}
 
-            {!videoLoading && !video && (
+            {!show3d && !videoLoading && !video && (
               <div className="h-28 rounded-xl bg-muted/50 border flex flex-col items-center justify-center gap-1 text-muted-foreground">
                 <Play className="h-6 w-6 opacity-40" />
                 <p className="text-xs">No video available</p>
               </div>
             )}
 
-            {!videoLoading && video && (
+            {!show3d && !videoLoading && video && (
               videoExpanded ? (
                 <div className="relative rounded-xl overflow-hidden aspect-video">
                   <iframe

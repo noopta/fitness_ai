@@ -25,6 +25,7 @@ export default defineConfig({
       '@axiom/diagnostic-core': path.resolve(__dirname, '..', 'packages', 'diagnostic-core', 'src'),
       '@axiom/personal-training-core': path.resolve(__dirname, '..', 'packages', 'personal-training-core', 'src'),
       '@axiom/genui-core': path.resolve(__dirname, '..', 'packages', 'agent-ui-core', 'src', 'genui.ts'),
+      '@axiom/exercise-demo': path.resolve(__dirname, '..', 'packages', 'agent-ui-core', 'src', 'exerciseDemo.ts'),
     },
   },
 });

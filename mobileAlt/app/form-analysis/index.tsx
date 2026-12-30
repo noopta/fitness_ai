@@ -21,6 +21,8 @@ import { UpgradeSheet } from '../../src/components/UpgradeSheet';
 import { formAnalysisApi, authApi, type FormAnalysisPayload, type FormReferenceFrame } from '../../src/lib/api';
 import { posthog } from '../../src/lib/analytics';
 import { colors, fontSize, fontWeight, radius, spacing } from '../../src/constants/theme';
+import { demoFor, demoMistakeFor, type DemoMistake } from '@axiom/agent-ui-core';
+import { FormSheet } from '../../src/v2/exercise/ExerciseVisual';
 import { MedicalDisclaimer } from '../../src/components/ui/MedicalDisclaimer';
 
 // 'capture'    — upload picker
@@ -471,6 +473,9 @@ function ResultView({
   for (const frame of analysis.referenceFrames ?? []) {
     if (!framesByWeakness.has(frame.weaknessIndex)) framesByWeakness.set(frame.weaknessIndex, frame);
   }
+  // A fault the 3D demo of this lift can act out, next to the lift done right.
+  const demo = unknown ? null : demoFor(analysis.exercise);
+  const [showing, setShowing] = useState<DemoMistake | null>(null);
   return (
     <View style={{ gap: spacing.lg }}>
       <View style={styles.scoreCard}>
@@ -529,6 +534,7 @@ function ResultView({
         <Section title="What to fix">
           {(analysis.weaknesses ?? []).map((w, i) => {
             const frame = framesByWeakness.get(i);
+            const mistake = demoMistakeFor(demo, w.issue);
             return (
               <View key={i} style={styles.weakItem}>
                 <View style={styles.weakHead}>
@@ -536,6 +542,11 @@ function ResultView({
                   <Text style={styles.weakIssue}>{w.issue}</Text>
                 </View>
                 <Text style={styles.weakCue}>Cue: {w.cue}</Text>
+                {mistake ? (
+                  <TouchableOpacity onPress={() => setShowing(mistake)} hitSlop={8} accessibilityRole="button">
+                    <Text style={styles.weakDemo}>See it in 3D, wrong and right</Text>
+                  </TouchableOpacity>
+                ) : null}
                 {frame ? (
                   <View style={styles.frameWrap}>
                     <Image
@@ -584,6 +595,8 @@ function ResultView({
           <Text style={styles.deleteText}>Delete this analysis</Text>
         </TouchableOpacity>
       ) : null}
+
+      <FormSheet visible={!!showing} onClose={() => setShowing(null)} name={analysis.exercise} from="form_check" mistake={showing?.id} />
     </View>
   );
 }
@@ -714,6 +727,7 @@ const styles = StyleSheet.create({
   weakHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   sevDot: { width: 8, height: 8, borderRadius: 4 },
   weakIssue: { flex: 1, fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.foreground },
+  weakDemo: { fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.foreground, marginLeft: 16, marginTop: 4, textDecorationLine: 'underline' },
   weakCue: { fontSize: fontSize.sm, color: colors.mutedForeground, marginLeft: 16, lineHeight: 19 },
   // Reference stills. Portrait clips are the norm, so the frame is given a
   // tall aspect and letterboxed with resizeMode="contain" rather than cropped —
