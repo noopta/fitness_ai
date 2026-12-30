@@ -9,6 +9,7 @@ export * from './signed';
 export * from './portion';
 export * from './foodBasis';
 export * from './healthGap';
+export * from './healthExport';
 export * from './logger';
 export * from './training';
 export * from './fuel';

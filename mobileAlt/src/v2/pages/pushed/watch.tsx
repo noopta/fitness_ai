@@ -14,6 +14,8 @@ import { HEALTH_CONSENT_VERSION, healthGapNotice } from '@axiom/agent-ui-core';
 import { track } from '../../track';
 import { T } from '../../theme';
 import { apiFetch } from '../../../lib/api';
+import { useAuth } from '../../../context/AuthContext';
+import { canWriteHealth, healthWritesOn, requestHealthWrites, turnOnHealthWrites, turnOffHealthWrites, WRITE_TYPES } from '../../../health/appleHealthWrite';
 import { healthKit, connectAppleHealth, syncAppleHealth, lastAppleSync, forgetAppleSync, seedAppleHealth } from '../../../health/appleHealth';
 
 const STATUS: Record<string, string> = {
@@ -32,6 +34,7 @@ const ago = (t: number | string | null | undefined) => {
 /** Shown before Apple's own prompt (design C1, with the list matched to READ_TYPES). Wording to be checked against Apple's rules before submission. */
 const CONSENT: [string, string][] = [
   ['What’s read', 'Sleep, heart rate, HRV, breathing rate, VO2 max, workouts, steps and active energy'],
+  ['What’s saved', 'The workouts you log in Axiom, with their time and estimated calories. Only if you allow it.'],
   ['Who sees it', 'Anakin runs on Claude, made by Anthropic. Health values are sent to it to write your read. Not used to train models.'],
   ['What’s never done', 'No diagnosis. No changes without your OK. Never in analytics.'],
   ['Your control', 'Disconnect any time · keep or delete what synced'],
@@ -39,12 +42,17 @@ const CONSENT: [string, string][] = [
 
 export function WatchPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const uid = user?.id ?? '';
   const status = useQuery({ queryKey: ['v2', 'wearables', 'status'], queryFn: () => apiFetch('/wearables/status') as Promise<any> });
   const recovery = useQuery({ queryKey: ['v2', 'wearables', 'recovery'], queryFn: () => apiFetch('/wearables/recovery') as Promise<any> });
   const [busy, setBusy] = React.useState<string | null>(null);
   const [lastSync, setLastSync] = React.useState<number | null>(null);
-  React.useEffect(() => { void lastAppleSync().then(setLastSync); }, []);
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['v2', 'wearables'] }), lastAppleSync().then(setLastSync)]);
+  const [writing, setWriting] = React.useState(false);
+  const canWrite = canWriteHealth();
+  const loadLocal = React.useCallback(() => Promise.all([lastAppleSync().then(setLastSync), healthWritesOn(uid).then(setWriting)]), [uid]);
+  React.useEffect(() => { void loadLocal(); }, [loadLocal]);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['v2', 'wearables'] }), loadLocal()]);
 
   const conn = (p: string) => (status.data?.connections ?? []).find((c: any) => c.provider === p && c.status === 'connected');
   const apple = conn('apple_health');
@@ -64,15 +72,27 @@ export function WatchPage() {
     track('health_consent', { accepted: true });
     void run('connect', async () => {
       await apiFetch('/wearables/apple/consent', { method: 'POST', body: JSON.stringify({ version: HEALTH_CONSENT_VERSION }) });
-      if (await connectAppleHealth()) await syncAppleHealth(60);
+      if (!(await connectAppleHealth(canWrite ? WRITE_TYPES : []))) return;
+      await syncAppleHealth(60);
+      if (canWrite) await turnOnHealthWrites(uid);
     });
   };
   const notNow = () => { setConsenting(false); track('health_consent', { accepted: false }); };
-  const syncNow = () => run('sync', () => syncAppleHealth());
+  // Asking again shows Apple's prompt only for types they were never asked about.
+  const syncNow = () => run('sync', async () => { await connectAppleHealth(); await syncAppleHealth(); });
+  const toggleWrites = () => run('write', async () => {
+    if (writing) return turnOffHealthWrites(uid);
+    if (!(await requestHealthWrites(uid))) {
+      Alert.alert('Health isn’t letting Axiom save workouts', 'In the Health app, open Sharing → Apps → Axiom and turn on Workouts and Active Energy under “Allow Axiom to write”. Then try again.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Health', onPress: () => void Linking.openURL('x-apple-health://').catch(() => {}) },
+      ]);
+    }
+  });
   const disconnect = (provider: string, label: string) => Alert.alert(`Disconnect ${label}?`, 'Keep what was already synced, or delete it from Axiom too.', [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Keep data', onPress: () => void run('off', async () => { await apiFetch(`/wearables/${provider}/disconnect`, { method: 'POST', body: JSON.stringify({ deleteData: false }) }); if (provider === 'apple_health') await forgetAppleSync(); }) },
-    { text: 'Delete data', style: 'destructive', onPress: () => void run('off', async () => { await apiFetch(`/wearables/${provider}/disconnect`, { method: 'POST', body: JSON.stringify({ deleteData: true }) }); if (provider === 'apple_health') await forgetAppleSync(); }) },
+    { text: 'Keep data', onPress: () => void run('off', async () => { await apiFetch(`/wearables/${provider}/disconnect`, { method: 'POST', body: JSON.stringify({ deleteData: false }) }); if (provider === 'apple_health') { await forgetAppleSync(); await turnOffHealthWrites(uid); } }) },
+    { text: 'Delete data', style: 'destructive', onPress: () => void run('off', async () => { await apiFetch(`/wearables/${provider}/disconnect`, { method: 'POST', body: JSON.stringify({ deleteData: true }) }); if (provider === 'apple_health') { await forgetAppleSync(); await turnOffHealthWrites(uid); } }) },
   ]);
   // Google's sign-in runs in the browser; when the user comes back, reload.
   const connectFitbit = () => run('fitbit', async () => {
@@ -108,6 +128,9 @@ export function WatchPage() {
       {Platform.OS === 'ios' ? (
         apple ? (<>
           <Row name="Apple Health" sub={`Synced ${ago(lastSync ?? apple.lastSyncAt)}`} value={busy === 'sync' ? 'Syncing…' : 'Sync now'} onPress={hkReady ? () => void syncNow() : undefined} />
+          <Row name="Save my workouts to Health" onPress={canWrite ? () => void toggleWrites() : undefined}
+            sub={canWrite ? 'What you log here, unless your watch recorded it' : 'Needs the next app update from the App Store'}
+            value={!canWrite ? undefined : busy === 'write' ? '…' : writing ? 'On' : 'Off'} />
           <Row name="Disconnect Apple Health" sub="Also turn off access in the Health app → Sharing → Apps" onPress={() => disconnect('apple_health', 'Apple Health')} />
         </>) : hkReady ? (
           <Row name="Connect Apple Health" sub="Apple Watch, iPhone and apps that write to Health" value={busy === 'connect' ? 'Connecting…' : undefined} onPress={() => setConsenting(true)} />

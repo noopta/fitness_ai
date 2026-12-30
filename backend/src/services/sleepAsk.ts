@@ -22,6 +22,12 @@ export async function sleepAskedOn(userId: string): Promise<string | null> {
   return typeof v === 'string' ? v : null;
 }
 
+/** Minutes a watch recorded for the night that ended today, or null. Then there's nothing to ask. */
+export async function watchSleepMinutes(userId: string, today: string): Promise<number | null> {
+  const row = await prisma.wearableDay.findFirst({ where: { userId, date: today, provider: { not: 'simulator' }, sleepMinutes: { gt: 0 } }, select: { sleepMinutes: true } });
+  return row?.sleepMinutes ?? null;
+}
+
 export async function markSleepAsked(userId: string, today: string): Promise<void> {
   await mergeBlobKeys(userId, { [SLEEP_ASKED_KEY]: today });
 }

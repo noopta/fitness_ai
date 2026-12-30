@@ -17,7 +17,7 @@ import { cacheGet, cacheSet } from '../services/cacheService.js';
 import type { Receipt } from '../agent/receipts.js';
 import { sessionMinutes } from '../services/sessionMinutes.js';
 import { requestToday } from '../services/userTimezone.js';
-import { markSleepAsked, sleepAskAllowed, sleepAskedOn } from '../services/sleepAsk.js';
+import { markSleepAsked, sleepAskAllowed, sleepAskedOn, watchSleepMinutes } from '../services/sleepAsk.js';
 
 const router = Router();
 
@@ -209,7 +209,8 @@ router.get('/coach/brief', requireAuth, async (req, res) => {
     const checkedInToday = ctx.lastWellness?.date === date;
     // Once a day: not after a check-in, and not again once chat has shown it (POST /coach/brief/ask-shown) or the agent asked.
     const askedOn = await sleepAskedOn(userId).catch(() => null);
-    const ask = sleepAskAllowed(askedOn ? { sleepAskedOn: askedOn } : {}, date, checkedInToday) && session?.isToday
+    const watchSlept = await watchSleepMinutes(userId, date).catch(() => null);
+    const ask = !watchSlept && sleepAskAllowed(askedOn ? { sleepAskedOn: askedOn } : {}, date, checkedInToday) && session?.isToday
       ? { key: 'sleep', question: 'How did you sleep?', reason: session.name ? `Under 6 hours makes ${shortSessionName(session.name).toLowerCase()} a deload, not a test.` : 'Under 6 hours makes today a deload, not a test.', options: ['Under 6 hours', '6–7 hours', '7 or more'] }
       : null;
     const brief: Brief = {

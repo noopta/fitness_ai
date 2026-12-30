@@ -3,14 +3,17 @@
 // estimated from another answer. Sleep is the one Anakin needs to adjust the
 // day, so it's the one that has to be there.
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { v2, T } from '../../theme';
 import { PushedPage } from '../../shell/Page';
 import { Pressable } from '../../primitives/Pressable';
 import { TextAction } from '../../primitives/TextAction';
-import { coachApi } from '../../../lib/api';
+import { Row } from '../../primitives/Row';
+import { coachApi, apiFetch } from '../../../lib/api';
+import { useHealthConnect } from '../../../health/useHealthConnect';
 import { todayStr } from '../../../lib/localDate';
 import { useInvalidate } from '../../data';
 import { haptics } from '../../haptics';
@@ -45,6 +48,17 @@ export function CheckinPage() {
   const [mood, setMood] = useState<number | null>(null);
   const [stress, setStress] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  // A watch already knows the night: start from it. Theirs to change.
+  const health = useHealthConnect();
+  const nights = useQuery({ queryKey: ['v2', 'wearables', 'days', 2], enabled: health.available, queryFn: () => apiFetch('/wearables/days?days=2') as Promise<{ days: { date: string; provider: string; sleepMinutes: number | null }[] }> });
+  const slept = nights.data?.days.find((d) => d.date === todayStr() && d.provider !== 'simulator')?.sleepMinutes ?? null;
+  const filled = useRef(false);
+  useEffect(() => {
+    if (!slept || filled.current) return;
+    filled.current = true;
+    const h = slept / 60;
+    setSleep((cur) => cur ?? (h < 5 ? 0 : h < 6 ? 1 : h < 7 ? 2 : h < 8 ? 3 : 4));
+  }, [slept]);
   const day = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
   const save = async () => {
@@ -66,11 +80,13 @@ export function CheckinPage() {
 
   return (
     <PushedPage back="Back" meta={day} title="How are you today?">
-      <Scale title="Sleep" value={sleep} labels={SLEEP.map((x) => x.label)} onPick={setSleep} />
+      <Scale title="Sleep" value={sleep} labels={SLEEP.map((x) => x.label)} onPick={(i) => { filled.current = true; setSleep(i); }} />
+      {slept ? <Text style={[T.caption, { marginTop: 8 }]}>Your watch recorded {Math.floor(slept / 60)} h {slept % 60} min.</Text> : null}
       <Scale title="Energy" value={energy} labels={FIVE} onPick={setEnergy} />
       <Scale title="Mood" value={mood} labels={FIVE} onPick={setMood} />
       <Scale title="Stress" value={stress} labels={FIVE} onPick={setStress} />
       <Text style={[T.caption, { marginTop: 18 }]}>Leave any of them blank. I adjust today from what you give me.</Text>
+      {health.offer ? <View style={{ marginTop: 24 }}><Row name="Fill in sleep from Apple Health" sub="From your watch or a sleep app" onPress={health.open} last /></View> : null}
       <View style={styles.actions}>
         <TextAction primary onPress={() => void save()} loading={busy}>Save</TextAction>
         <TextAction muted arrow={false} onPress={() => router.back()}>Skip</TextAction>
