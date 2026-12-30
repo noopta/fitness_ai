@@ -34,6 +34,20 @@ describe("one Axiom vs Fitbod page", () => {
   });
 });
 
+describe("best AI strength training apps post", () => {
+  const post = read("src/content/geo/best-ai-strength-training-apps-2026.md");
+  it("never says Axiom runs on Android or the web", () => {
+    const axiom = post.slice(post.indexOf("## 1. Axiom"), post.indexOf("## 2. "));
+    expect(axiom).toContain("**Platforms:** iPhone. Android is coming soon.");
+    expect(axiom).not.toMatch(/iOS, Android/);
+  });
+  it("compares the rivals people ask about, and links pages that exist", () => {
+    for (const h of ["### JuggernautAI vs Alpha Progression", "### Fitbod vs JuggernautAI", "### Alpha Progression vs FitnessAI", "### Dr. Muscle vs Fitbod"]) expect(post).toContain(h);
+    expect(read("src/content/geo/axiom-vs-fitnessai.md")).toContain('slug: "axiom-vs-fitnessai"');
+    expect(read("src/content/geo/dr-muscle-alternatives.md")).toContain('slug: "/dr-muscle-alternatives"');
+  });
+});
+
 describe("App Store click counting", () => {
   it("cleans the placement", () => {
     expect(storeClickPing("vs")).toBe("/c/app-store?p=vs");

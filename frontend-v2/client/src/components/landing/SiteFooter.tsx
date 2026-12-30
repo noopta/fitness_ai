@@ -34,10 +34,12 @@ export const COMPARE_LINKS = [
   { href: '/vs/cal-ai', label: 'Axiom vs Cal AI' },
   { href: '/vs/juggernaut-ai', label: 'Axiom vs JuggernautAI' },
   { href: '/vs/boostcamp', label: 'Axiom vs Boostcamp' },
+  { href: '/blog/axiom-vs-fitnessai', label: 'Axiom vs FitnessAI' },
   { href: '/fitbod-alternatives', label: 'Fitbod alternatives' },
   { href: '/hevy-alternatives', label: 'Hevy alternatives' },
   { href: '/myfitnesspal-alternatives', label: 'MyFitnessPal alternatives' },
   { href: '/juggernaut-ai-alternatives', label: 'JuggernautAI alternatives' },
+  { href: '/dr-muscle-alternatives', label: 'Dr. Muscle alternatives' },
   { href: '/ai-fitness-app-prices-2026', label: 'AI fitness app prices (2026)' },
   { href: '/workout-and-calorie-tracker-in-one-app', label: 'Workouts and calories in one app' },
 ] as const;
