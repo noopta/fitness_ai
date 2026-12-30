@@ -49,6 +49,11 @@ export const READ_TYPES = [...Object.values(Q), SLEEP, WORKOUT] as const;
 /** Only the dev seed writes; released builds never ask to write. */
 const SEED_TYPES = [Q.rhr, Q.hrv, Q.steps, Q.active, SLEEP, WORKOUT] as const;
 
+/** On the workouts and calories Axiom saves (HKMetadataKeyExternalUUID): the log's id. */
+export const LOG_ID_KEY = 'HKExternalUUID';
+/** Set once this phone has saved a workout to Health; from then on our own calories are left out of what we read. */
+export const EVER_WROTE = 'appleHealth.everWrote';
+
 const LAST_SYNC = 'appleHealth.lastSyncAt';
 const RESEND_DAYS = 3;
 
@@ -56,11 +61,11 @@ const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pa
 const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const daysAgo = (n: number) => { const d = startOfDay(new Date()); d.setDate(d.getDate() - n); return d; };
 
-/** Ask for read access. Resolves true when the sheet was shown/answered (Apple never says what was granted). */
-export async function connectAppleHealth(): Promise<boolean> {
+/** Ask for read access, and to save the given types. Resolves true when the sheet was shown/answered (Apple never says what was granted). */
+export async function connectAppleHealth(toShare: readonly string[] = []): Promise<boolean> {
   const mod = healthKit();
   if (!mod) return false;
-  await mod.requestAuthorization({ toRead: READ_TYPES as any });
+  await mod.requestAuthorization({ ...(toShare.length ? { toShare: toShare as any } : {}), toRead: READ_TYPES as any });
   return true;
 }
 
@@ -69,10 +74,10 @@ type Day = Record<string, any> & { date: string };
 type ReadReport = { failed: string[]; empty: string[] };
 
 /** One statistics collection, per local day, into days[date][key]. */
-async function perDay(mod: HK, id: string, stat: 'cumulativeSum' | 'discreteAverage' | 'mostRecent', unit: string, from: Date, to: Date, key: string, days: Map<string, Day>, report: ReadReport) {
+async function perDay(mod: HK, id: string, stat: 'cumulativeSum' | 'discreteAverage' | 'mostRecent', unit: string, from: Date, to: Date, key: string, days: Map<string, Day>, report: ReadReport, notOurs = false) {
   let found = false;
   try {
-    const rows = await mod.queryStatisticsCollectionForQuantity(id as any, [stat], startOfDay(from), { day: 1 }, { filter: { date: { startDate: from, endDate: to } }, unit } as any);
+    const rows = await mod.queryStatisticsCollectionForQuantity(id as any, [stat], startOfDay(from), { day: 1 }, { filter: { date: { startDate: from, endDate: to }, ...(notOurs ? { NOT: [{ sources: [mod.currentAppSource()] }] } : {}) }, unit } as any);
     for (const r of rows) {
       const q = stat === 'cumulativeSum' ? r.sumQuantity : stat === 'discreteAverage' ? r.averageQuantity : r.mostRecentQuantity;
       if (!r.startDate || q?.quantity == null) continue;
@@ -125,6 +130,7 @@ async function workouts(mod: HK, from: Date, to: Date, report: ReadReport) {
   if (!ws.length) report.empty.push('workouts');
   const out = [];
   for (const w of ws) {
+    if (w.metadata?.[LOG_ID_KEY] && w.sourceRevision?.source?.bundleIdentifier === mod.currentAppSource().bundleIdentifier) continue; // logged in Axiom: the server has it
     let avgHr: number | undefined, maxHr: number | undefined;
     try {
       const hr = await w.getStatistic(Q.hr, 'count/min');
@@ -154,7 +160,7 @@ export async function syncAppleHealth(daysBack?: number): Promise<{ days: number
   const days = new Map<string, Day>();
   const report: ReadReport = { failed: [], empty: [] };
   await perDay(mod, Q.steps, 'cumulativeSum', 'count', from, to, 'steps', days, report);
-  await perDay(mod, Q.active, 'cumulativeSum', 'kcal', from, to, 'activeKcal', days, report);
+  await perDay(mod, Q.active, 'cumulativeSum', 'kcal', from, to, 'activeKcal', days, report, (await AsyncStorage.getItem(EVER_WROTE).catch(() => null)) === '1');
   await perDay(mod, Q.rhr, 'discreteAverage', 'count/min', from, to, 'restingHr', days, report);
   await perDay(mod, Q.hrv, 'discreteAverage', 'ms', from, to, 'hrvMs', days, report);
   await perDay(mod, Q.resp, 'discreteAverage', 'count/min', from, to, 'respiratoryRate', days, report);

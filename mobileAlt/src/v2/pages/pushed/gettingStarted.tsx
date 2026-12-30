@@ -15,6 +15,7 @@ import { useCredits } from '../../credits';
 import { useGettingStarted, useGettingStartedHidden, gettingStartedKey, type GettingStartedStep } from '../../gettingStarted';
 import { enablePushNotifications } from '../../../lib/usePushNotifications';
 import { haptics } from '../../haptics';
+import { useHealthConnect } from '../../../health/useHealthConnect';
 
 export function GettingStartedPage() {
   const router = useRouter();
@@ -22,6 +23,7 @@ export function GettingStartedPage() {
   const shell = useShellOptional();
   const gs = useGettingStarted();
   const credits = useCredits();
+  const health = useHealthConnect();
   const [, hide] = useGettingStartedHidden();
 
   const ask = (m: string) => {
@@ -89,6 +91,12 @@ export function GettingStartedPage() {
             last={i === all.length - 1} testID={`gs-${s.key}`} />
         ))}
       </View>
+      {health.offer ? (
+        <View style={{ marginTop: 28 }}>
+          <Eyebrow>If you wear a watch</Eyebrow>
+          <View style={{ marginTop: 8 }}><Row name="Connect Apple Health" sub="Sleep, heart rate and workouts" onPress={health.open} last testID="gs-health" /></View>
+        </View>
+      ) : null}
       {d ? (
         <TextAction arrow={false} size={15} style={{ marginTop: 28, alignSelf: 'center' }}
           onPress={() => { hide(); if (router.canGoBack()) router.back(); else router.replace('/(v2)' as any); }}>

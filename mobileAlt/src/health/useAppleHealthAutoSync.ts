@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AppState, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { healthKit, syncAppleHealth, lastAppleSync } from './appleHealth';
+import { syncHealthWrites } from './appleHealthWrite';
 
 const EVERY_MS = 15 * 60_000;
 
@@ -30,8 +31,13 @@ export function useAppleHealthAutoSync() {
       } catch { /* try again next foreground */ }
       running.current = false;
     };
-    void maybeSync();
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void maybeSync(); });
-    return () => sub.remove();
+    // Workouts logged in Axiom go the other way, if they turned that on: when the app opens, and after each log.
+    const write = () => { void syncHealthWrites(user.id).catch(() => { /* next time */ }); };
+    void maybeSync(); write();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') { void maybeSync(); write(); } });
+    const unlog = qc.getQueryCache().subscribe((e) => {
+      if (e.type === 'updated' && e.action.type === 'invalidate' && e.query.queryKey[0] === 'v2' && e.query.queryKey[1] === 'workouts') write();
+    });
+    return () => { sub.remove(); unlog(); };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -702,9 +702,10 @@ export const HEALTH_TOOLS = [
     receipt: () => ({ verb: 'Checked', text: 'No check-in today' }),
     execute: async (_input, userId) => {
       const ctx = await ctxOf(userId);
-      const { markSleepAsked, sleepAskAllowed, sleepAskedOn } = await import('../../services/sleepAsk.js');
+      const { markSleepAsked, sleepAskAllowed, sleepAskedOn, watchSleepMinutes } = await import('../../services/sleepAsk.js');
       const [askedOn, last] = await Promise.all([sleepAskedOn(userId), prisma.wellnessCheckin.findFirst({ where: { userId, date: ctx.today }, select: { id: true } })]);
       if (!sleepAskAllowed(askedOn ? { sleepAskedOn: askedOn } : {}, ctx.today, !!last)) return { skipped: last ? 'They already checked in today.' : 'Already asked about sleep today — don\'t ask again.' };
+      if (await watchSleepMinutes(userId, ctx.today).catch(() => null)) return { skipped: 'Their watch recorded last night\'s sleep. Read it with read_recovery instead of asking.' };
       await markSleepAsked(userId, ctx.today);
       return { ok: true };
     },

@@ -6,7 +6,7 @@ export interface HealthReadReport { failed: string[]; empty: string[] }
 /** Words for the types that matter to the read. Workouts, VO2 and the rest stay quiet: plenty of people have none. */
 const NAMES: Record<string, string> = { sleep: 'sleep', restingHr: 'heart rate', hrv: 'heart rate', hrvMs: 'heart rate' };
 
-export const HEALTH_CONSENT_VERSION = '2026-11';
+export const HEALTH_CONSENT_VERSION = '2026-12';
 
 /** The report stored on the connection, or null for anything that isn't one (Fitbit's lastError is plain text). */
 export function parseHealthReport(raw: string | null | undefined): HealthReadReport | null {

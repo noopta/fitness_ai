@@ -171,6 +171,15 @@ export function estimateWorkoutCalories(
   return Math.round(totalKcal);
 }
 
+/** How long a session took, from its sets (rests included) or its timed blocks. */
+export function estimateWorkoutMinutes(exercises: ExerciseInput[]): number {
+  return exercises.reduce((total, ex) => {
+    const sets = Math.max(1, Number(ex?.sets ?? 1) || 1);
+    const timed = String(ex?.reps ?? '').match(/(\d+(?:\.\d+)?)\s*(?:min|mins|minutes)\b/i);
+    return total + (timed ? Number(timed[1]) * sets : (sets * lookupMetRule(String(ex?.name ?? '')).secsPerSet) / 60);
+  }, 0);
+}
+
 /**
  * Tiny report variant — useful when we want to show the user a per-exercise
  * breakdown ("squat ≈ 80 kcal · bench ≈ 50 kcal · …"). Not wired in yet but

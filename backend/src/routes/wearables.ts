@@ -8,6 +8,7 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { wearablesAvailableFor, wearablesSimulatorFor } from '../services/featureFlags.js';
 import { syncSchema, PROVIDERS, type Provider } from '../services/wearables/types.js';
 import { ingest, disconnect, recordConsent, recordReadReport } from '../services/wearables/ingest.js';
+import { exportWorkouts } from '../services/wearables/exportWorkouts.js';
 import { recoveryFor, watchDays } from '../services/wearables/recovery.js';
 import { runSimulation, SCENARIOS, SCENARIO_LABEL } from '../services/wearables/simulator.js';
 import { todayForTz } from '../services/localDate.js';
@@ -53,6 +54,14 @@ router.post('/wearables/apple/consent', requireAuth, gate, async (req, res) => {
   if (!body.success) return res.status(400).json({ error: 'Missing consent version.' });
   await recordConsent(req.user!.id, 'apple_health', body.data.version);
   res.json({ ok: true });
+});
+
+// GET /api/wearables/apple/export?since=ISO — their Axiom workouts, for the phone to save into Apple Health.
+router.get('/wearables/apple/export', requireAuth, gate, async (req, res) => {
+  const t = Date.parse(String(req.query.since ?? ''));
+  if (!Number.isFinite(t)) return res.status(400).json({ error: 'Missing since.' });
+  const since = new Date(Math.max(t, Date.now() - 31 * 86_400_000));
+  res.json({ workouts: await exportWorkouts(req.user!.id, since) });
 });
 
 // POST /api/wearables/:provider/disconnect { deleteData? }

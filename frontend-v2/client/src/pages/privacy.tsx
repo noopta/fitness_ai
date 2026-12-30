@@ -81,6 +81,7 @@ export default function Privacy() {
         </List>
         <p className="mt-2">
           If you choose to connect Apple Health, we read your sleep, heart rate, heart rate variability, breathing rate, VO2 max, workouts, steps and active energy (see below).
+          If you also allow it, the app saves the workouts you log in Axiom to Apple Health, with their time and estimated calories.
           We do <strong>not</strong> collect your precise location or contacts, and we read nothing from Apple Health or a wearable unless you connect it.
           We do not perform facial recognition or create biometric identifiers from your video; videos are analysed for movement quality only.
         </p>
@@ -94,7 +95,7 @@ export default function Privacy() {
         <List>
           <li><strong>Who sees it:</strong> health values are sent to Anthropic (Claude), which runs Anakin, to write your read and answer your questions. Anthropic processes them for us as a service provider.</li>
           <li><strong>What we never do:</strong> we do not sell it, use it for advertising or marketing, or send it to analytics providers such as PostHog. We do not use it to diagnose anything.</li>
-          <li><strong>Your control:</strong> you can disconnect in the app at any time and choose to keep or delete what has synced. You can also turn off access in the Health app under Sharing, Apps. Deleting your account deletes this data.</li>
+          <li><strong>Your control:</strong> you can disconnect in the app at any time and choose to keep or delete what has synced. You can also turn off access in the Health app under Sharing, Apps. Workouts Axiom saved to Apple Health stay there until you delete them. Deleting your account deletes this data.</li>
         </List>
       </Section>
 
