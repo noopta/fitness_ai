@@ -30,6 +30,7 @@ import { swapOn } from '../services/swap/flag.js';
 import { rehabOn } from '../services/rehab/flag.js';
 import { genuiOn, genuiPureEnabled } from '../services/genui/flag.js';
 import { needsRehabCard, REHAB_CARD_NUDGE, lastAssistantText } from './rehabNudge.js';
+import { holdPositionOn, HOLD_POSITION_RULES } from './pushback/rules.js';
 
 // Sonnet is the right cost/quality point for a coaching agent — Opus is
 // overkill for "read my macros and advise", and the latency is better. Pin
@@ -433,13 +434,14 @@ export async function runAgentTurn(
     },
   }] : [];
 
-  const [ctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
+  const [ctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail, holdOn] = await Promise.all([
     assembleContext(userId, { userMessage: depth === 0 ? userMessage : undefined }),
     logReviewOn(userId),
     swapOn(userId),
     rehabOn(userId),
     opts.cardContract === 2 ? genuiOn(userId) : Promise.resolve(false),
     proactiveContextText(userId),
+    holdPositionOn(userId),
   ]);
   const tctx: ToolCtx = ctx.now
     ? { userId, unit: ctx.profile.unitPreference, tz: ctx.now.tz, today: ctx.now.date }
@@ -467,6 +469,7 @@ export async function runAgentTurn(
         swpOn ? SWAP_RULES : '',
         rehabAllowed ? REHAB_RULES : '',
         genuiRulesFor(genuiAllowed),
+        holdOn ? HOLD_POSITION_RULES : '',
         opts.systemAddendum ?? '',
       ].filter(Boolean).join('\n\n');
   const ctxParts = renderContextParts(ctx);
@@ -711,13 +714,14 @@ export async function streamAgentTurn(
   const turnStartMs = Date.now();
   let ttftMs: number | undefined;
   const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
-  const [ctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail] = await Promise.all([
+  const [ctx, logRevOn, swpOn, rehabAllowed, genuiAllowed, proactiveTail, holdOn] = await Promise.all([
     assembleContext(userId, { userMessage }),
     logReviewOn(userId),
     swapOn(userId),
     rehabOn(userId),
     contract === 2 ? genuiOn(userId) : Promise.resolve(false),
     proactiveContextText(userId),
+    holdPositionOn(userId),
   ]);
   const tctx: ToolCtx = ctx.now
     ? { userId, unit: ctx.profile.unitPreference, tz: ctx.now.tz, today: ctx.now.date }
@@ -728,6 +732,7 @@ export async function streamAgentTurn(
     swpOn ? SWAP_RULES : '',
     rehabAllowed ? REHAB_RULES : '',
     genuiRulesFor(genuiAllowed),
+    holdOn ? HOLD_POSITION_RULES : '',
     opts.systemAddendum ?? '',
   ].filter(Boolean).join('\n\n');
   const ctxParts = renderContextParts(ctx);
